@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { QUALITY, WorldView } from '../render/world';
 import { Dialog, DialogSpec, closeDialogs, topDialog } from '../ui/dialog';
+import { Toasts } from '../ui/toast';
 import { Input } from './input';
 import { Settings, loadSettings } from './settings';
 import { store } from './store';
@@ -26,6 +27,7 @@ export class App {
   readonly world: WorldView;
   settings: Settings = loadSettings();
   screen: Screen | null = null;
+  readonly toasts = new Toasts();
   width = 1;
   height = 1;
   /** smoothed frames per second */
@@ -36,6 +38,7 @@ export class App {
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
     this.canvas = canvas;
     this.ui = ui;
+    ui.append(this.toasts.root);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;

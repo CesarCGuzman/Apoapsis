@@ -14,6 +14,11 @@ import { store } from './store';
 
 let ball: Ball | null = null;
 
+export interface FlightHooks {
+  /** return to the hangar with this design */
+  hangar(d: Design | null): void;
+}
+
 export class FlightScreen implements Screen {
   readonly view: FlightView;
   readonly hud: Hud;
@@ -23,7 +28,7 @@ export class FlightScreen implements Screen {
   private warned = 0;
   private curtain: Curtain | null;
 
-  constructor(readonly app: App, public sim: Sim) {
+  constructor(readonly app: App, public sim: Sim, readonly hooks: FlightHooks) {
     ball ??= new Ball();
     this.view = new FlightView(app.world, sim);
     this.view.shakeScale = app.settings.shake ? 1 : 0;
@@ -32,19 +37,19 @@ export class FlightScreen implements Screen {
       stage: () => this.stage(), legs: () => this.sim.toggleLegs(), map: () => this.toggleMap(), save: () => this.quicksave(), load: () => this.quickload(), pause: () => this.pause(), help: () => this.help(),
       frame: () => this.frameSwitch(), dropNode: () => { this.sim.nodes.shift(); }, warpNext: () => this.warp(WARPS.length - 1),
     });
-    this.map = new MapView(app.world, sim, (m) => this.hud.toast(m));
+    this.map = new MapView(app.world, sim, (m) => app.toasts.say(m));
     this.map.close();
     app.ui.append(this.map.layer, this.hud.root);
     this.hud.side.append(this.map.panel);
     this.curtain = new Curtain(app.ui, sim.launched === null ? 'Rolling out to the pad' : 'Picking up where you left off');
   }
 
-  static start(app: App, d: Design): FlightScreen { return new FlightScreen(app, Sim.launch(d)); }
+  static start(app: App, d: Design, hooks: FlightHooks): FlightScreen { return new FlightScreen(app, Sim.launch(d), hooks); }
 
   private hold(h: Hold): void { this.sim.setHold(this.sim.ctl.hold === h ? 'off' : h); }
   private warp(i: number): void {
     const why = this.sim.setWarp(i);
-    if (why && i > 0) this.hud.toast(why);
+    if (why && i > 0) this.app.toasts.say(why);
   }
   toggleMap(): void {
     this.mapOpen = !this.mapOpen;
@@ -60,7 +65,7 @@ export class FlightScreen implements Screen {
   }
   private stage(): void {
     if (this.sim.over) return;
-    if (!this.view.act(() => this.sim.stage())) this.hud.toast('No stages left');
+    if (!this.view.act(() => this.sim.stage())) this.app.toasts.say('No stages left');
     this.events();
   }
 
@@ -73,31 +78,31 @@ export class FlightScreen implements Screen {
   }
 
   private tell(e: SimEvent): void {
-    if (e.kind === 'soi') this.hud.toast(e.to === 'tessel' ? 'Back in Tessel’s pull' : `Entering the pull of ${BODIES[e.to].name}`);
-    else if (e.kind === 'warpDown') this.hud.toast(`Warp stopped: ${e.why}`);
-    else if (e.kind === 'broke') this.hud.toast('The rocket snapped under side load', 'bad');
-    else if (e.kind === 'chuteLost') this.hud.toast('A parachute was torn away', 'bad');
-    else if (e.kind === 'landed') this.hud.toast(`${e.water ? 'Splashdown' : 'Touchdown'} on ${BODIES[e.body].name}`, 'good');
-    else if (e.kind === 'explode' && performance.now() - this.warned > 1500) { this.warned = performance.now(); this.hud.toast(`${e.part} destroyed: ${e.cause}`, 'bad'); }
+    if (e.kind === 'soi') this.app.toasts.say(e.to === 'tessel' ? 'Back in Tessel’s pull' : `Entering the pull of ${BODIES[e.to].name}`);
+    else if (e.kind === 'warpDown') this.app.toasts.say(`Warp stopped: ${e.why}`);
+    else if (e.kind === 'broke') this.app.toasts.say('The rocket snapped under side load', 'bad');
+    else if (e.kind === 'chuteLost') this.app.toasts.say('A parachute was torn away', 'bad');
+    else if (e.kind === 'landed') this.app.toasts.say(`${e.water ? 'Splashdown' : 'Touchdown'} on ${BODIES[e.body].name}`, 'good');
+    else if (e.kind === 'explode' && performance.now() - this.warned > 1500) { this.warned = performance.now(); this.app.toasts.say(`${e.part} destroyed: ${e.cause}`, 'bad'); }
   }
 
   // ---- saving, pausing and starting over
 
   private quicksave(): void {
-    if (this.sim.over) { this.hud.toast('Nothing left to save'); return; }
+    if (this.sim.over) { this.app.toasts.say('Nothing left to save'); return; }
     const r = store.set('quick', this.sim.snapshot());
-    this.hud.toast(r.ok ? 'Quicksaved' : `Quicksaved for now. ${r.why}`, r.ok ? 'good' : 'bad');
+    this.app.toasts.say(r.ok ? 'Quicksaved' : `Quicksaved for now. ${r.why}`, r.ok ? 'good' : 'bad');
   }
   private quickload(): void {
     const raw = store.get('quick');
-    if (!raw) { this.hud.toast('No quicksave yet. Press F6 to make one.'); return; }
+    if (!raw) { this.app.toasts.say('No quicksave yet. Press F6 to make one.'); return; }
     try {
       const sim = Sim.restore(raw);
-      this.app.go(new FlightScreen(this.app, sim));
-    } catch (e) { this.hud.toast((e as Error).message, 'bad'); }
+      this.app.go(new FlightScreen(this.app, sim, this.hooks));
+    } catch (e) { this.app.toasts.say((e as Error).message, 'bad'); }
   }
   relaunch(): void {
-    if (this.sim.design) this.app.go(FlightScreen.start(this.app, this.sim.design));
+    if (this.sim.design) this.app.go(FlightScreen.start(this.app, this.sim.design, this.hooks));
   }
   private pause(): void {
     this.paused = true;
@@ -109,6 +114,7 @@ export class FlightScreen implements Screen {
         { label: 'Quicksave', hint: 'F6', disabled: !!this.sim.over, run: () => { resume(); this.quicksave(); } },
         { label: 'Quickload', hint: 'F8', disabled: !store.get('quick'), run: () => { resume(); this.quickload(); } },
         { label: 'Revert to launch', hint: 'Back to the pad with a full tank', run: () => this.relaunch() },
+        { label: 'Revert to hangar', hint: 'Change the rocket', run: () => this.hooks.hangar(this.sim.design) },
         { label: 'Controls', hint: 'H', run: () => { resume(); this.help(); } },
       ],
     });

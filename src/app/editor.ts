@@ -1,0 +1,701 @@
+/** The hangar: pick parts, snap them together, order the stages and send the result to the pad. */
+import * as THREE from 'three';
+import { BODIES, BodyId } from '../core/bodies';
+import {
+  Design, DesignPart, Fragment, Mount, attach, autoStage, byId, canSide, checkDesign, cloneDesign, def, designCost, detach, emptyDesign,
+  freeNodes, moveToStage, nodeY, parseDesign, placeRoot, placements, shiftStage, siblings, singlePart, subtree,
+} from '../core/design';
+import { CATEGORIES, Category, PART, PARTS, PartDef } from '../core/parts';
+import { liteParts, stageParts, stageStats } from '../core/staging';
+import { clamp } from '../core/vec';
+import { Hangar } from '../render/hangar';
+import { partIcons } from '../render/icons3d';
+import { HULL, partObject } from '../render/vesselview';
+import { showDesigns } from '../ui/designlist';
+import { flag, h, mass, money, span, speed, text } from '../ui/dom';
+import { icon } from '../ui/icons';
+import type { App, Screen } from './app';
+import { store } from './store';
+
+const SYMS = [1, 2, 3, 4, 6];
+const STEP = Math.PI / 12;
+type Env = 'launch' | 'vac' | 'cinder' | 'wisp';
+const ENVS: { id: Env; name: string; body: BodyId; tip: string }[] = [
+  { id: 'launch', name: 'Launch', body: 'tessel', tip: 'First stage at sea level, the rest in vacuum' }, { id: 'vac', name: 'Vacuum', body: 'tessel', tip: 'Every stage in vacuum, against Tessel’s gravity' },
+  { id: 'cinder', name: 'Cinder', body: 'cinder', tip: 'Every stage in vacuum, against Cinder’s gravity' }, { id: 'wisp', name: 'Wisp', body: 'wisp', tip: 'Every stage in vacuum, against Wisp’s gravity' },
+];
+
+let hangar: Hangar | null = null;
+
+/** What the player may use. Sandbox allows everything. */
+export interface Rules {
+  unlocked(id: string): boolean;
+  /** why a part is locked */
+  lockNote(id: string): string;
+  /** null when money does not matter */
+  funds(): number | null;
+}
+
+export interface EditorHooks {
+  rules: Rules;
+  launch(d: Design): void;
+  menu(): void;
+  help(): void;
+  /** extra buttons for the top bar, such as the mission board */
+  extras?: HTMLElement[];
+}
+
+export class Editor implements Screen {
+  readonly root: HTMLElement;
+  design: Design;
+  held: Fragment | null = null;
+  private yaw = 0;
+  private sym = 1;
+  private snap = true;
+  private env: Env = 'launch';
+  private cat: Category = 'command';
+  private history: string[] = [];
+  private at = -1;
+  private room: Hangar;
+  private meshes = new Map<number, THREE.Group>();
+  private ghosts: THREE.Group[] = [];
+  private dots: THREE.Mesh[] = [];
+  private mount: Mount | null = null;
+  private mouse = { x: 0, y: 0, over: false };
+  private press: { x: number; y: number; moved: boolean; button: number } | null = null;
+  private hover = 0;
+  private lit = new Set<number>();
+  private az = -0.95;
+  private el = 0.12;
+  private dist = 26;
+  private distNow = 26;
+  private look = 5;
+  private lookNow = 5;
+  private pan = 0;
+  private lift = 0;
+  private liftNow = 0;
+  private clock = 0;
+  private ray = new THREE.Raycaster();
+  private hot: THREE.MeshStandardMaterial;
+  private good: THREE.MeshStandardMaterial;
+  private free: THREE.MeshStandardMaterial;
+
+  private name = h('input', { type: 'text', class: 'rocket-name', maxlength: '40', 'aria-label': 'Rocket name', spellcheck: 'false' });
+  private list = h('div', { class: 'part-list' });
+  private tabs = new Map<Category, HTMLButtonElement>();
+  private info = h('div', { class: 'part-info hidden' });
+  private stagesEl = h('div', { class: 'stages' });
+  private totals = h('div', { class: 'totals' });
+  private issues = h('div', { class: 'issues' });
+  private symBtns = new Map<number, HTMLButtonElement>();
+  private envBtns = new Map<Env, HTMLButtonElement>();
+  private snapBtn: HTMLButtonElement;
+  private undoBtn: HTMLButtonElement;
+  private redoBtn: HTMLButtonElement;
+  private autoBtn: HTMLButtonElement;
+  private launchBtn: HTMLButtonElement;
+  private tip = h('div', { class: 'cursor-tip hidden' });
+  private hint = h('div', { class: 'hint' });
+  private carry: { ids: number[]; el: HTMLElement; x: number; y: number; moved: boolean } | null = null;
+  private icons: Map<string, HTMLCanvasElement>;
+
+  constructor(private app: App, private hooks: EditorHooks, start?: Design | null) {
+    this.room = hangar ??= new Hangar();
+    this.icons = partIcons(app.renderer);
+    this.hot = HULL.clone();
+    this.hot.emissive.set(0x5a2a10);
+    this.good = HULL.clone();
+    this.good.emissive.set(0x0f4a44);
+    this.good.transparent = true;
+    this.good.opacity = 0.86;
+    this.free = HULL.clone();
+    this.free.transparent = true;
+    this.free.opacity = 0.62;
+    this.design = start ? cloneDesign(start) : parseDesign(store.get('bench')) ?? emptyDesign();
+
+    const tool = (name: string, tip: string, fn: () => void): HTMLButtonElement =>
+      h('button', { class: 'tool', title: tip, 'aria-label': tip, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); fn(); } }, icon(name, 20) as unknown as Node);
+    const word = (name: string, tip: string, fn: () => void): HTMLButtonElement =>
+      h('button', { class: 'tool word', title: tip, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); fn(); } }, name);
+    this.undoBtn = tool('undo', 'Undo (Ctrl+Z)', () => this.undo());
+    this.redoBtn = tool('redo', 'Redo (Ctrl+Y)', () => this.redo());
+    this.name.addEventListener('change', () => { this.design.name = this.name.value.trim().slice(0, 40) || 'Untitled Rocket'; this.name.value = this.design.name; this.commit(); });
+    this.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.name.blur(); });
+    const bar = h('div', { class: 'hangar-bar paper' }, tool('pause', 'Menu (Esc)', hooks.menu), this.name,
+      word('New', 'Start with an empty hangar', () => this.blank()), word('Open', 'Open a saved rocket or one of the three ready-made ones', () => this.openList()),
+      word('Save', 'Save this rocket', () => this.save()), this.undoBtn, this.redoBtn, ...(hooks.extras ?? []), tool('help', 'Controls (H)', hooks.help));
+
+    const tabs = h('div', { class: 'tabs', role: 'tablist' });
+    for (const c of CATEGORIES) {
+      const b = h('button', { role: 'tab', onclick: () => { this.cat = c.id; this.drawParts(); b.blur(); } }, c.name);
+      this.tabs.set(c.id, b);
+      tabs.append(b);
+    }
+    const left = h('aside', { class: 'paper parts' }, tabs, this.list);
+    left.addEventListener('pointerup', () => { if (this.held && this.press === null && this.fromList && performance.now() - this.fromList > 350) this.drop(); });
+
+    const envs = h('div', { class: 'chips' });
+    for (const e of ENVS) {
+      const b = h('button', { class: 'pchip', title: e.tip, onclick: () => { this.env = e.id; b.blur(); this.drawStages(); } }, e.name);
+      this.envBtns.set(e.id, b);
+      envs.append(b);
+    }
+    this.autoBtn = h('button', { class: 'pchip', title: 'Let the hangar work out the order', onclick: () => { this.design.custom = false; autoStage(this.design); this.commit(); } }, 'Auto order');
+    this.launchBtn = h('button', { class: 'launch', onclick: () => this.launch() }, 'Launch');
+    const right = h('aside', { class: 'paper staging' },
+      h('div', { class: 'staging-head' }, h('h3', null, 'Stages'), this.autoBtn), envs,
+      this.stagesEl, this.totals, this.issues, this.launchBtn);
+
+    const syms = h('div', { class: 'paper symbar' }, h('span', null, 'Symmetry'));
+    for (const n of SYMS) {
+      const b = h('button', { class: 'pchip', title: `Side parts come in ${n === 1 ? 'ones' : `sets of ${n}`} (C)`, onclick: () => { this.setSym(n); b.blur(); } }, `${n}×`);
+      this.symBtns.set(n, b);
+      syms.append(b);
+    }
+    this.snapBtn = h('button', { class: 'pchip', title: 'Snap side parts to 15° steps', onclick: () => { this.snap = !this.snap; flag(this.snapBtn, 'on', this.snap); this.snapBtn.blur(); } }, 'Angle snap');
+    syms.append(this.snapBtn);
+    this.root = h('div', { class: 'hangar-ui' }, bar, left, right, syms, this.info, this.hint, this.tip);
+    app.ui.append(this.root);
+    window.addEventListener('pointermove', this.chipMove);
+    window.addEventListener('pointerup', this.chipUp);
+    window.addEventListener('pointermove', this.follow);
+
+    this.setSym(1);
+    flag(this.snapBtn, 'on', true);
+    this.drawParts();
+    this.commit();
+    this.frameRocket();
+    this.liftNow = this.lift;
+    this.lookNow = this.look;
+    this.distNow = this.dist;
+  }
+
+  // ---- history and storage
+
+  private commit(): void {
+    this.history = this.history.slice(0, this.at + 1);
+    const s = JSON.stringify(this.design);
+    if (this.history[this.at] !== s) { this.history.push(s); if (this.history.length > 200) this.history.shift(); this.at = this.history.length - 1; }
+    store.set('bench', this.design);
+    this.refresh();
+  }
+  private restore(i: number): void {
+    this.at = clamp(i, 0, this.history.length - 1);
+    this.design = JSON.parse(this.history[this.at]) as Design;
+    this.held = null;
+    store.set('bench', this.design);
+    this.refresh();
+  }
+  undo(): void { if (this.held) this.restore(this.at); else if (this.at > 0) this.restore(this.at - 1); }
+  redo(): void { if (!this.held && this.at < this.history.length - 1) this.restore(this.at + 1); }
+
+  private blank(): void {
+    this.design = emptyDesign();
+    this.held = null;
+    this.commit();
+    this.frameRocket();
+  }
+
+  private saved(): Record<string, unknown> { const r = store.get<Record<string, unknown>>('designs'); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; }
+  private loadedAs = '';
+  private save(): void {
+    if (!this.design.parts.length) { this.app.toasts.say('Nothing to save yet'); return; }
+    const all = this.saved();
+    const name = this.design.name;
+    const put = (): void => {
+      all[name] = this.design;
+      const r = store.set('designs', all);
+      this.loadedAs = name;
+      this.app.toasts.say(r.ok ? `Saved ${name}` : `${name} was not saved for good. ${r.why}`, r.ok ? 'good' : 'bad');
+    };
+    if (Object.hasOwn(all, name) && this.loadedAs !== name && JSON.stringify(all[name]) !== JSON.stringify(this.design))
+      this.app.dialog({ title: `Replace ${name}?`, body: ['A different rocket is already saved under this name.'], choices: [{ label: 'Replace it', primary: true, run: put }, { label: 'Keep both', hint: 'Cancel, then rename this one' }] });
+    else put();
+  }
+
+  private openList(): void {
+    showDesigns(this.app, {
+      saved: this.saved(), rules: this.hooks.rules,
+      open: (d, name) => { this.held = null; this.design = cloneDesign(d); this.loadedAs = name; this.commit(); this.frameRocket(); },
+      remove: (name) => { const all = this.saved(); delete all[name]; store.set('designs', all); },
+    });
+  }
+
+  private launch(): void {
+    if (this.held) this.restore(this.at);
+    const d = this.design;
+    const bad = checkDesign(d).filter((i) => i.level === 'error').map((i) => i.text);
+    const locked = [...new Set(d.parts.filter((p) => !this.hooks.rules.unlocked(p.type)).map((p) => PART[p.type].name))];
+    if (locked.length) bad.push(`Not unlocked yet: ${locked.join(', ')}.`);
+    const funds = this.hooks.rules.funds();
+    if (funds !== null && designCost(d) > funds) bad.push(`Costs ${money(designCost(d))} cogs and you have ${money(funds)}.`);
+    if (bad.length) { this.app.dialog({ title: 'Not ready to launch', body: bad, choices: [{ label: 'Back to work', primary: true }] }); return; }
+    store.set('bench', d);
+    this.hooks.launch(cloneDesign(d));
+  }
+
+  // ---- holding and placing
+
+  private fromList = 0;
+  pick(type: string): void {
+    if (!this.hooks.rules.unlocked(type)) { this.app.toasts.say(this.hooks.rules.lockNote(type)); return; }
+    if (this.held) this.restore(this.at);
+    this.fromList = performance.now();
+    this.hold(singlePart(type));
+  }
+  private hold(f: Fragment | null): void {
+    this.held = f;
+    this.yaw = 0;
+    this.mount = null;
+    this.hover = 0;
+    this.refresh();
+  }
+  /** Throw away whatever is in hand. */
+  private drop(): void {
+    if (!this.held) return;
+    this.held = null;
+    this.commit();
+  }
+  private setSym(n: number): void {
+    this.sym = n;
+    for (const [k, b] of this.symBtns) flag(b, 'on', k === n);
+    this.aim();
+  }
+
+  private click(e: PointerEvent): void {
+    if (e.button === 2) {
+      if (this.held) this.drop();
+      else if (this.hover) this.remove(this.hover);
+      return;
+    }
+    if (e.button !== 0) return;
+    if (this.held) {
+      this.aim();
+      if (!this.design.parts.length) placeRoot(this.design, this.held);
+      else if (this.mount) attach(this.design, this.held, this.mount);
+      else { this.app.toasts.say('Move it close to a glowing joint, or onto the side of a part'); return; }
+      const again = e.shiftKey ? this.held : null;
+      this.held = null;
+      this.commit();
+      if (again) this.hold(again);
+      this.frameRocket(true);
+      return;
+    }
+    const id = this.under();
+    if (!id) return;
+    if (e.altKey) {
+      const f = detach(cloneDesign(this.design), id);
+      if (f) this.hold(f);
+      return;
+    }
+    const f = detach(this.design, id);
+    if (!f) return;
+    if (SYMS.includes(f.copies) && f.copies > 1) this.setSym(f.copies);
+    this.hold(f);
+  }
+  private remove(id: number): void {
+    detach(this.design, id);
+    this.hover = 0;
+    this.commit();
+  }
+
+  private point(): THREE.Vector2 { return new THREE.Vector2((this.mouse.x / this.app.width) * 2 - 1, 1 - (this.mouse.y / this.app.height) * 2); }
+  private hit(): { id: number; at: THREE.Vector3 } | null {
+    this.ray.setFromCamera(this.point(), this.room.camera);
+    const list: THREE.Object3D[] = [];
+    for (const g of this.meshes.values()) for (const c of g.children) if (c.name === 'hull') list.push(c);
+    const r = this.ray.intersectObjects(list, false)[0];
+    return r ? { id: r.object.parent!.userData.part as number, at: r.point } : null;
+  }
+  private under(): number { return this.mouse.over ? this.hit()?.id ?? 0 : 0; }
+
+  /** Find the best joint for the held piece under the cursor. */
+  private aim(): void {
+    this.mount = null;
+    const f = this.held;
+    if (!f || !this.design.parts.length) return;
+    const rd = def(f.parts[0]);
+    const cam = this.room.camera;
+    const px = (x: number, y: number, z: number): { x: number; y: number } => {
+      const v = new THREE.Vector3(x, y + this.liftNow, z).project(cam);
+      return { x: (v.x * 0.5 + 0.5) * this.app.width, y: (0.5 - v.y * 0.5) * this.app.height };
+    };
+    const open = freeNodes({ ...this.design, parts: f.parts }, f.parts[0]);
+    let best = Infinity;
+    let stack: Mount | null = null;
+    for (const p of this.design.parts) {
+      for (const pn of freeNodes(this.design, p)) {
+        const cn = pn === 'top' ? 'bottom' : 'top';
+        if (!open.includes(cn)) continue;
+        const m: Mount = { kind: 'stack', parent: p.id, pn, cn, yaw: this.yaw };
+        const spot = placements(this.design, f, m).find((s) => s.parent === p);
+        if (!spot) continue;
+        const a = px(spot.pos.x, spot.pos.y, spot.pos.z);
+        const j = px(p.pos.x, p.pos.y + nodeY(def(p), pn), p.pos.z);
+        const d = Math.min(Math.hypot(a.x - this.mouse.x, a.y - this.mouse.y), Math.hypot(j.x - this.mouse.x, j.y - this.mouse.y));
+        if (d < best) { best = d; stack = m; }
+      }
+    }
+    let side: Mount | null = null;
+    const hit = rd.side ? this.hit() : null;
+    const on = hit && byId(this.design, hit.id);
+    if (hit && on && canSide(rd, def(on))) {
+      const pd = def(on);
+      const room = Math.abs(pd.h - rd.h) / 2;
+      const max = rd.h < pd.h ? room + 0.1 : pd.h / 2;
+      let y = clamp(hit.at.y - this.liftNow - on.pos.y, -max, max);
+      const nice = [room, -room, 0].find((q) => Math.abs(q - y) < 0.13);
+      y = nice ?? Math.round(y * 20) / 20;
+      let angle = Math.atan2(-(hit.at.z - on.pos.z), hit.at.x - on.pos.x) - on.yaw;
+      if (this.snap) angle = Math.round(angle / STEP) * STEP;
+      side = { kind: 'side', parent: on.id, y, angle: angle + this.yaw, count: this.sym };
+    }
+    const k = this.app.height / 768;
+    this.mount = side ? (best < 26 * k ? stack : side) : best < 110 * k ? stack : null;
+  }
+
+  // ---- pointer and keys
+
+  /** Track the cursor even while it is over the panels. */
+  private follow = (e: PointerEvent): void => {
+    this.mouse = { x: e.clientX, y: e.clientY, over: e.target === this.app.canvas };
+  };
+  pointer(kind: 'down' | 'move' | 'up' | 'leave', e: PointerEvent): boolean {
+    if (kind === 'leave') return false;
+    this.mouse = { x: e.clientX, y: e.clientY, over: true };
+    if (kind === 'down') this.press = { x: e.clientX, y: e.clientY, moved: false, button: e.button };
+    if (kind === 'move' && this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 5) this.press.moved = true;
+    if (kind === 'up') {
+      const p = this.press;
+      this.press = null;
+      if (p && !p.moved) this.click(e);
+      else if (!p && this.held && performance.now() - this.fromList > 350) this.click(e); // dragged straight out of the list
+    }
+    return false;
+  }
+  drag(dx: number, dy: number, e: PointerEvent): void {
+    if (!this.press?.moved) return;
+    if (e.buttons & 6) this.pan = clamp(this.pan + dy * this.distNow * 0.0014, -25, 25);
+    else {
+      this.az += dx * 0.006;
+      this.el = clamp(this.el + dy * 0.005, -0.12, 1.3);
+    }
+  }
+  wheel(f: number): void { this.dist = clamp(this.dist * f, 5, 31); }
+
+  key(code: string, e: KeyboardEvent): boolean {
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl) {
+      if (code === 'KeyZ') { if (e.shiftKey) this.redo(); else this.undo(); return true; }
+      if (code === 'KeyY') { this.redo(); return true; }
+      if (code === 'KeyS') { this.save(); return true; }
+      return false;
+    }
+    switch (code) {
+      case 'Escape': if (this.held) this.restore(this.at); else this.hooks.menu(); return true;
+      case 'KeyQ': this.yaw += STEP; return true;
+      case 'KeyE': this.yaw -= STEP; return true;
+      case 'KeyC': this.setSym(SYMS[(SYMS.indexOf(this.sym) + 1) % SYMS.length]); return true;
+      case 'KeyH': this.hooks.help(); return true;
+      case 'Delete': case 'Backspace':
+        if (this.held) this.drop();
+        else if (this.hover) this.remove(this.hover);
+        return true;
+    }
+    return false;
+  }
+
+  // ---- 3D
+
+  private refresh(): void {
+    const g = this.room.stand;
+    g.clear();
+    this.meshes.clear();
+    for (const p of this.design.parts) {
+      const o = partObject(p, this.design.parts);
+      this.meshes.set(p.id, o);
+      g.add(o);
+    }
+    for (const q of this.ghosts) q.removeFromParent();
+    this.ghosts = [];
+    this.dots = [];
+    if (this.held) {
+      this.addGhost();
+      const open = freeNodes({ ...this.design, parts: this.held.parts }, this.held.parts[0]);
+      for (const p of this.design.parts) for (const pn of freeNodes(this.design, p)) {
+        if (!open.includes(pn === 'top' ? 'bottom' : 'top')) continue;
+        const d = new THREE.Mesh(new THREE.OctahedronGeometry(0.17), new THREE.MeshBasicMaterial({ color: 0x7df0dd, depthTest: false, transparent: true, opacity: 0.95, toneMapped: false }));
+        d.position.set(p.pos.x, p.pos.y + nodeY(def(p), pn), p.pos.z);
+        d.renderOrder = 5;
+        g.add(d);
+        this.dots.push(d);
+      }
+    }
+    let low = 0;
+    if (this.design.parts.length) low = Math.min(...this.design.parts.map((p) => p.pos.y - def(p).h / 2));
+    // The rest of the rocket stays where it is while a piece is in hand.
+    if (!this.held || !this.design.parts.length) this.lift = 0.2 - low;
+    this.name.value = this.design.name;
+    this.undoBtn.disabled = this.at <= 0;
+    this.redoBtn.disabled = this.at >= this.history.length - 1;
+    this.lit.clear();
+    this.drawStages();
+    this.drawHint();
+  }
+  private addGhost(): void {
+    const g = new THREE.Group();
+    for (const p of this.held!.parts) g.add(partObject(p, this.held!.parts));
+    g.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = false; });
+    this.room.stand.add(g);
+    this.ghosts.push(g);
+  }
+  private tint(g: THREE.Object3D, m: THREE.Material): void { g.traverse((o) => { if (o instanceof THREE.Mesh && o.material !== m) o.material = m; }); }
+
+  private frameRocket(soft = false): void {
+    let lo = 0;
+    let hi = 2;
+    if (this.design.parts.length) {
+      lo = Math.min(...this.design.parts.map((p) => p.pos.y - def(p).h / 2));
+      hi = Math.max(...this.design.parts.map((p) => p.pos.y + def(p).h / 2));
+    }
+    const tall = hi - lo;
+    this.look = tall / 2 + 0.4;
+    if (!soft) this.pan = 0;
+    const need = clamp(tall * 1.65 + 5, 9, 31);
+    if (!soft || need > this.dist) this.dist = need;
+  }
+
+  frame(dt: number): void {
+    this.clock += dt;
+    const k = this.app.input;
+    this.pan = clamp(this.pan + (k.axis('ArrowUp', 'ArrowDown') + k.axis('KeyW', 'KeyS')) * dt * 8, -25, 25);
+    this.az += k.axis('ArrowLeft', 'ArrowRight') * dt * 1.6 + k.axis('KeyA', 'KeyD') * dt * 1.6;
+    const e = Math.min(1, dt * 8);
+    this.liftNow += (this.lift - this.liftNow) * e;
+    this.lookNow += (clamp(this.look + this.pan, 0.5, 34) - this.lookNow) * e;
+    this.distNow += (this.dist - this.distNow) * e;
+    this.room.stand.position.y = this.liftNow;
+    const cam = this.room.camera;
+    const ce = Math.cos(this.el);
+    cam.aspect = this.app.width / this.app.height;
+    cam.position.set(Math.cos(this.az) * ce * this.distNow, Math.max(0.5, this.lookNow + Math.sin(this.el) * this.distNow), -Math.sin(this.az) * ce * this.distNow);
+    cam.lookAt(0, this.lookNow, 0);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    this.room.update(this.clock);
+
+    this.aim();
+    this.placeGhosts();
+    const over = !this.held && !this.press?.moved && !this.carry ? this.under() : 0;
+    this.hover = over;
+    const want = over ? subtree(this.design, over).flatMap((p) => siblings(this.design, p)) : [...this.lit].map((i) => byId(this.design, i)).filter((p): p is DesignPart => !!p);
+    const ids = new Set(want.map((p) => p.id));
+    for (const [id, g] of this.meshes) this.tint(g, ids.has(id) ? this.hot : HULL);
+    this.drawTip(over);
+    const s = 1 + Math.sin(this.clock * 6) * 0.18;
+    for (const d of this.dots) { d.scale.setScalar(s); d.rotation.y = this.clock * 2; }
+    this.app.renderer.render(this.room.scene, cam);
+  }
+
+  private placeGhosts(): void {
+    const f = this.held;
+    if (!f) return;
+    const spots = this.mount ? placements(this.design, f, this.mount) : [];
+    const n = Math.max(1, spots.length);
+    while (this.ghosts.length < n) this.addGhost();
+    this.ghosts.forEach((g, i) => {
+      g.visible = i < n && (this.mouse.over || spots.length > 0);
+      if (!g.visible) return;
+      if (spots[i]) {
+        g.position.set(spots[i].pos.x, spots[i].pos.y, spots[i].pos.z);
+        g.rotation.y = spots[i].yaw;
+        this.tint(g, this.good);
+      } else {
+        // Loose: float in the plane through the rocket that faces the camera.
+        this.ray.setFromCamera(this.point(), this.room.camera);
+        const n2 = this.room.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+        const at = new THREE.Vector3();
+        if (this.ray.ray.intersectPlane(new THREE.Plane(n2, 0), at)) g.position.set(at.x, Math.max(at.y - this.liftNow, 0.1 - this.liftNow), at.z);
+        g.rotation.y = this.yaw;
+        this.tint(g, this.design.parts.length ? this.free : this.good);
+      }
+    });
+  }
+
+  // ---- panels
+
+  private drawParts(): void {
+    for (const [c, b] of this.tabs) { flag(b, 'on', c === this.cat); b.setAttribute('aria-selected', String(c === this.cat)); }
+    this.list.replaceChildren(...PARTS.filter((p) => p.cat === this.cat).map((p) => {
+      const ok = this.hooks.rules.unlocked(p.id);
+      const pic = h('canvas', { width: 84, height: 84 });
+      const src = this.icons.get(p.id)!;
+      pic.width = src.width;
+      pic.height = src.height;
+      pic.getContext('2d')!.drawImage(src, 0, 0);
+      const card = h('button', { class: `part${ok ? '' : ' locked'}`, 'data-part': p.id }, pic,
+        h('span', { class: 'pname' }, p.name), h('span', { class: 'psub' }, ok ? this.brief(p) : h('i', null, icon('lock', 13) as unknown as Node, 'Locked')));
+      // Works both as click-to-carry and as press-and-drag.
+      card.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); this.pick(p.id); } });
+      card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.pick(p.id); } });
+      card.addEventListener('pointerenter', () => this.showInfo(p, card));
+      card.addEventListener('focus', () => this.showInfo(p, card));
+      card.addEventListener('pointerleave', () => flag(this.info, 'hidden', true));
+      card.addEventListener('blur', () => flag(this.info, 'hidden', true));
+      return card;
+    }));
+  }
+  private brief(p: PartDef): string {
+    if (p.engine) return `${Math.round(p.engine.thrust / 1000)} kN`;
+    if (p.fuel) return `${(p.fuel / 1000).toFixed(1)} t fuel`;
+    return mass(p.mass + (p.ablator ?? 0));
+  }
+  private facts(p: PartDef): [string, string][] {
+    const f: [string, string][] = [['Mass', p.fuel ? `${mass(p.mass + p.fuel)} full, ${mass(p.mass)} dry` : mass(p.mass + (p.ablator ?? 0))]];
+    if (p.engine) {
+      const e = p.engine;
+      f.push(['Thrust', `${Math.round((e.thrust * e.ispSea) / e.ispVac / 1000)} kN sea level, ${Math.round(e.thrust / 1000)} kN vacuum`], ['Efficiency', `${e.ispSea} s sea level, ${e.ispVac} s vacuum`]);
+      f.push(['Steering', e.gimbal ? `${e.gimbal}° nozzle swing` : 'Fixed nozzle']);
+    }
+    if (p.crew) f.push(['Crew', `${p.crew} Bolt${p.crew > 1 ? 's' : ''}`]);
+    if (p.torque) f.push(['Turning force', `${(p.torque / 1000).toFixed(1)} kN·m`]);
+    if (p.ablator) f.push(['Ablator', `${p.ablator} kg`]);
+    f.push(['Survives', `${p.tol} m/s impact, ${p.maxTemp} K`], ['Attaches', p.nodes.length && p.side ? 'End to end or on a side' : p.nodes.length ? 'End to end' : 'On a side'], ['Cost', `${money(p.cost)} cogs`]);
+    return f;
+  }
+  private showInfo(p: PartDef, card: HTMLElement): void {
+    const ok = this.hooks.rules.unlocked(p.id);
+    this.info.replaceChildren(h('h3', null, p.name), h('p', null, p.desc), h('dl', null, ...this.facts(p).flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b)])), ok ? '' : h('p', { class: 'lock' }, this.hooks.rules.lockNote(p.id)));
+    flag(this.info, 'hidden', false);
+    const r = card.getBoundingClientRect();
+    const top = clamp(r.top, 8, this.app.height - this.info.offsetHeight - 8);
+    this.info.style.top = `${top}px`;
+  }
+
+  private drawTip(id: number): void {
+    const p = id ? byId(this.design, id) : undefined;
+    flag(this.tip, 'hidden', !p);
+    if (!p) return;
+    const n = subtree(this.design, id).length;
+    text(this.tip, `${def(p).name}${n > 1 ? ` + ${n - 1} attached` : ''}`);
+    this.tip.style.transform = `translate(${this.mouse.x + 16}px, ${this.mouse.y + 14}px)`;
+  }
+  private drawHint(): void {
+    const f = this.held;
+    const s = !f ? (this.design.parts.length ? 'Click a part to pick it up. Right-click deletes it. Alt-click copies it.' : 'Pick a command pod on the left, then click in the hangar to put it down.')
+      : !this.design.parts.length ? 'Click anywhere to put down the first part'
+        : `Placing ${def(f.parts[0]).name}. Glowing joints accept it${def(f.parts[0]).side ? ', and so do the sides of tanks and pods' : ''}. Right-click or Del discards it, Esc cancels.`;
+    text(this.hint, s);
+  }
+
+  private drawStages(): void {
+    const d = this.design;
+    const env = ENVS.find((e) => e.id === this.env)!;
+    for (const [k, b] of this.envBtns) flag(b, 'on', k === this.env);
+    const lite = liteParts(d.parts);
+    const stats = stageStats(lite, d.stages, BODIES[env.body].g, 0).stats.map((x) => ({ ...x }));
+    const first = stats.findIndex((x) => x.burn > 0);
+    if (this.env === 'launch' && first >= 0) {
+      const sea = stageStats(lite, d.stages, BODIES.tessel.g, 1).stats[first];
+      Object.assign(stats[first], sea, { dv: sea.dvAt });
+    }
+    const groups = stageParts(lite, d.stages);
+    const rows: HTMLElement[] = [h('div', { class: 'gap', 'data-gap': String(d.stages.length) }, 'Drop here for a new last stage')];
+    for (let i = d.stages.length - 1; i >= 0; i--) {
+      const st = stats[i];
+      const parts = groups[i].map((id) => byId(d, id)!);
+      const m = parts.reduce((s, p) => s + def(p).mass + def(p).fuel + (def(p).ablator ?? 0), 0);
+      const c = parts.reduce((s, p) => s + def(p).cost, 0);
+      const chips = new Map<string, number[]>();
+      for (const id of d.stages[i]) {
+        const p = byId(d, id)!;
+        const key = p.sym ? `s${p.sym}` : `p${id}`;
+        chips.set(key, [...(chips.get(key) ?? []), id]);
+      }
+      const move = (by: 1 | -1, name: string, ic: string): HTMLElement => h('button', { class: 'mini', disabled: !d.stages[i + by], title: name, 'aria-label': name, onclick: () => { shiftStage(d, i, by); this.commit(); } }, icon(ic, 14) as unknown as Node);
+      rows.push(h('div', { class: `stage${i === 0 ? ' first' : ''}`, 'data-stage': String(i) },
+        h('div', { class: 'stage-head' }, h('span', { class: 'num' }, String(d.stages.length - i)), h('b', null, st.dv > 1 ? speed(st.dv) : 'No burn'),
+          st.twr > 0 ? h('span', { class: st.twr < 1 && ((this.env === 'launch' && i === first) || env.body !== 'tessel') ? 'low' : '', title: `Thrust-to-weight: ${st.twr.toFixed(2)} at ignition, ${st.twrMax.toFixed(2)} at burnout` }, `TWR ${st.twr.toFixed(2)}`) : null,
+          h('span', { class: 'movers' }, move(1, 'Fire this stage later', 'up'), move(-1, 'Fire this stage sooner', 'down'))),
+        h('div', { class: 'stage-chips' }, ...[...chips.values()].map((ids) => this.chip(ids))),
+        h('div', { class: 'stage-foot' }, ...(m > 0 ? [h('span', null, mass(m)), h('span', null, `${money(c)} cogs`)] : [h('span', null, 'Separation only')]), st.burn > 0 ? h('span', null, `${span(st.burn)} burn`) : null)));
+      rows.push(h('div', { class: 'gap', 'data-gap': String(i) }, i === 0 ? 'Drop here to fire first' : 'Drop here for a new stage'));
+    }
+    this.stagesEl.replaceChildren(...(d.stages.length ? rows : [h('p', { class: 'empty' }, 'Engines, decouplers and parachutes you add will line up here. The bottom stage fires first.')]));
+    flag(this.autoBtn, 'on', !d.custom);
+
+    const wet = d.parts.reduce((s, p) => s + def(p).mass + def(p).fuel + (def(p).ablator ?? 0), 0);
+    const dv = stats.reduce((s, x) => s + x.dv, 0);
+    const cost = designCost(d);
+    const funds = this.hooks.rules.funds();
+    const fact = (a: string, b: string, cls = ''): HTMLElement => h('div', { class: cls }, h('span', null, a), h('b', null, b));
+    this.totals.replaceChildren(fact('Total Δv', speed(dv)), fact('Mass', mass(wet)), fact('Cost', money(cost), funds !== null && cost > funds ? 'over' : ''), fact(funds === null ? 'Parts' : 'You have', funds === null ? String(d.parts.length) : money(funds)));
+    this.issues.replaceChildren(...checkDesign(d).map((i) => h('p', { class: i.level }, i.text)));
+    this.launchBtn.disabled = !d.parts.length || !!this.held;
+  }
+
+  private chip(ids: number[]): HTMLElement {
+    const p = byId(this.design, ids[0])!;
+    const d = def(p);
+    const ic = d.engine ? (d.engine.solid ? 'solid' : 'engine') : d.decoupler ? 'decoupler' : 'chute';
+    const el = h('button', { class: `schip ${ic}`, title: 'Drag to another stage, or use the arrow keys' }, icon(ic, 16) as unknown as Node, h('span', null, d.name.replace(/ (Engine|Booster)$/, '')), ids.length > 1 ? h('em', null, `×${ids.length}`) : null);
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const ghost = el.cloneNode(true) as HTMLElement;
+      ghost.classList.add('flying');
+      this.carry = { ids, el: ghost, x: e.clientX, y: e.clientY, moved: false };
+    });
+    el.addEventListener('keydown', (e) => {
+      const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+      if (!by) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const from = this.design.stages.findIndex((s) => s.includes(ids[0]));
+      moveToStage(this.design, ids, from + by, !this.design.stages[from + by]);
+      this.commit();
+    });
+    el.addEventListener('pointerenter', () => { this.lit = new Set(ids); });
+    el.addEventListener('pointerleave', () => { this.lit.clear(); });
+    return el;
+  }
+  private chipMove = (e: PointerEvent): void => {
+    const g = this.carry;
+    if (!g) return;
+    if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return;
+    if (!g.moved) { g.moved = true; this.root.append(g.el); flag(this.stagesEl, 'dragging', true); }
+    g.el.style.transform = `translate(${e.clientX - 20}px, ${e.clientY - 14}px)`;
+    const t = this.dropTarget(e);
+    for (const c of this.stagesEl.children) flag(c, 'aim', c === t);
+  };
+  private dropTarget(e: PointerEvent): HTMLElement | null {
+    for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+      const t = (el as HTMLElement).closest<HTMLElement>('[data-stage],[data-gap]');
+      if (t) return t;
+    }
+    return null;
+  }
+  private chipUp = (e: PointerEvent): void => {
+    const g = this.carry;
+    if (!g) return;
+    this.carry = null;
+    g.el.remove();
+    flag(this.stagesEl, 'dragging', false);
+    if (!g.moved) return;
+    const t = this.dropTarget(e);
+    if (t?.dataset.stage !== undefined) moveToStage(this.design, g.ids, Number(t.dataset.stage));
+    else if (t?.dataset.gap !== undefined) moveToStage(this.design, g.ids, Number(t.dataset.gap), true);
+    else return;
+    this.commit();
+  };
+
+  busy(): boolean { return false; }
+  leave(): void {
+    window.removeEventListener('pointermove', this.chipMove);
+    window.removeEventListener('pointerup', this.chipUp);
+    window.removeEventListener('pointermove', this.follow);
+    this.room.stand.clear();
+    this.root.remove();
+    for (const m of [this.hot, this.good, this.free]) m.dispose();
+  }
+}

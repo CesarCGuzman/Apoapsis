@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { BODIES, G0, PAD_TOP, airDensity, localFrame, surfaceVel, toFixed, toInertial } from '../src/core/bodies';
-import { attach, autoStage, detach, parseDesign, singlePart } from '../src/core/design';
+import { attach, autoStage, detach, moveToStage, parseDesign, shiftStage, singlePart } from '../src/core/design';
 import { PARTS } from '../src/core/parts';
 import { DT, Sim } from '../src/core/sim';
-import { liteParts, stageStats } from '../src/core/staging';
+import { liteParts, stageParts, stageStats } from '../src/core/staging';
 import { Builder, STOCK, cinderLander, orbital, suborbital } from '../src/core/stock';
 import { groundAt, gridSize, faceDir, gridHeight } from '../src/core/terrain';
 import { add, addS, angleBetween, dist, dot, len, norm, qbasis, neg, scale, sub, v3 } from '../src/core/vec';
@@ -303,6 +303,26 @@ describe('design editing', () => {
     expect(d.stages.flat()).toHaveLength(order.flat().length + 2);
     autoStage(d);
     expect(d.stages[0]).not.toEqual(order[0]);
+  });
+
+  test('stage breakdown adds up to the whole rocket, and stages can be rearranged', () => {
+    const d = cinderLander();
+    const rows = stageParts(liteParts(d.parts), d.stages);
+    expect(rows.flat().sort((a, b) => a - b)).toEqual(d.parts.map((p) => p.id).sort((a, b) => a - b));
+    // First the heavy booster goes, last of all the pod comes home.
+    expect(rows[0].map((id) => d.parts.find((p) => p.id === id)!.type)).toContain('kiln');
+    expect(rows[rows.length - 1].map((id) => d.parts.find((p) => p.id === id)!.type)).toContain('pod');
+    const chute = d.parts.find((p) => p.type === 'chute')!.id;
+    const n = d.stages.length;
+    moveToStage(d, [chute], 0, true);
+    expect(d.stages[0]).toEqual([chute]);
+    expect(d.stages).toHaveLength(n);
+    shiftStage(d, 0, 1);
+    expect(d.stages[1]).toEqual([chute]);
+    moveToStage(d, [chute], 0);
+    expect(d.stages).toHaveLength(n - 1);
+    expect(d.stages[0]).toContain(chute);
+    expect(d.custom).toBe(true);
   });
 
   test('damaged saves are rejected instead of crashing', () => {

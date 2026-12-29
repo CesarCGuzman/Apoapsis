@@ -145,6 +145,32 @@ export function stageStats(partsIn: Lite[], stagesIn: number[][], g: number, pre
   return { stats, phases };
 }
 
+/**
+ * Which parts each stage is made of: whatever gets thrown away when the next stage fires. The last stage
+ * keeps everything that is left, so the lists always add up to the whole rocket.
+ */
+export function stageParts(partsIn: Lite[], stages: number[][]): number[][] {
+  let parts = partsIn.map((p) => ({ ...p }));
+  const out: number[][] = stages.map(() => []);
+  if (!stages.length) return [parts.map((p) => p.id)];
+  stages.forEach((row, i) => {
+    const cut = new Set<number>();
+    for (const id of row) {
+      const p = parts.find((q) => q.id === id);
+      const c = p ? severs(parts, p) : null;
+      if (c !== null) cut.add(c);
+    }
+    if (!cut.size) return;
+    const ctl = controlPart(parts) ?? parts[0];
+    const gone = new Set<number>();
+    for (const c of components(parts, cut)) if (!c.includes(ctl)) c.forEach((p) => gone.add(p.id));
+    out[Math.max(0, i - 1)].push(...gone);
+    parts = parts.filter((p) => !gone.has(p.id)).map((p) => (p.parent !== null && (gone.has(p.parent) || cut.has(p.id)) ? { ...p, parent: null, joint: { kind: 'root' as const } } : p));
+  });
+  out[stages.length - 1].push(...parts.map((p) => p.id));
+  return out;
+}
+
 /** Seconds of full-throttle burning needed for `dv`, spending the given phases in order. NaN if there is not enough. */
 export function burnTime(phases: BurnPhase[], dv: number): number {
   let left = dv;

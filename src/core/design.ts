@@ -35,7 +35,8 @@ export interface Design {
 export interface Fragment { parts: DesignPart[]; copies: number }
 
 export type Mount =
-  | { kind: 'stack'; parent: number; pn: StackNode; cn: StackNode }
+  /** yaw: turn about the stack axis relative to the parent */
+  | { kind: 'stack'; parent: number; pn: StackNode; cn: StackNode; yaw?: number }
   /** y: height on the parent hull; angle: direction in the parent's own frame; count: radial symmetry */
   | { kind: 'side'; parent: number; y: number; angle: number; count: number };
 
@@ -96,7 +97,7 @@ export function placements(d: Design, f: Fragment, m: Mount): { parent: DesignPa
     const pd = def(parent);
     if (m.kind === 'stack') {
       const y = nodeY(pd, m.pn) - nodeY(rd, m.cn);
-      out.push({ parent, pos: add(parent.pos, v3(0, y, 0)), yaw: parent.yaw, joint: { kind: 'stack', pn: m.pn, cn: m.cn } });
+      out.push({ parent, pos: add(parent.pos, v3(0, y, 0)), yaw: parent.yaw + (m.yaw ?? 0), joint: { kind: 'stack', pn: m.pn, cn: m.cn } });
     } else if (pd.decoupler === 'radial') {
       const off = rotY(v3(LATCH_OUT + rd.r, m.y, 0), parent.yaw);
       out.push({ parent, pos: add(parent.pos, off), yaw: parent.yaw, joint: { kind: 'side' } });
@@ -316,6 +317,27 @@ export function restage(d: Design): void {
     else mine.push(fresh);
   }
   d.stages = mine;
+}
+
+/** Move staged parts into stage `to`, or into a stage of their own inserted there. Marks the order as the player's. */
+export function moveToStage(d: Design, ids: number[], to: number, fresh = false): void {
+  const set = new Set(ids);
+  const rows = d.stages.map((s) => s.filter((i) => !set.has(i)));
+  if (fresh) rows.splice(Math.max(0, Math.min(rows.length, to)), 0, [...ids]);
+  else {
+    if (!rows[to]) return;
+    rows[to].push(...ids);
+  }
+  d.stages = rows.filter((s) => s.length > 0);
+  d.custom = true;
+}
+
+/** Swap a whole stage with its neighbour. */
+export function shiftStage(d: Design, i: number, by: 1 | -1): void {
+  const j = i + by;
+  if (!d.stages[i] || !d.stages[j]) return;
+  [d.stages[i], d.stages[j]] = [d.stages[j], d.stages[i]];
+  d.custom = true;
 }
 
 export const designCost = (d: Design): number => d.parts.reduce((s, p) => s + def(p).cost, 0);

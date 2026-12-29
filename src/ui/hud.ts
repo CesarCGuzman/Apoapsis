@@ -1,5 +1,5 @@
 /** The flight dashboard. Reads the simulation and reports button presses; it never changes the simulation itself. */
-import { BODIES, airPressure } from '../core/bodies';
+import { airPressure } from '../core/bodies';
 import { PART } from '../core/parts';
 import { Hold, Sim, WARPS } from '../core/sim';
 import { StageStat, stageStats } from '../core/staging';
@@ -116,7 +116,6 @@ export class Hud {
   private nodeDv = h('b');
   private nodeT = h('span');
   private nodeBar = h('i');
-  private toasts = h('div', { class: 'toasts' });
   private alarm = h('div', { class: 'alarm hidden' });
   private slow = 1;
   private stats: StageStat[] = [];
@@ -177,19 +176,10 @@ export class Hud {
         h('button', { class: 'small', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.dropNode(); } }, 'Remove')));
     const rail = h('div', { class: 'rail' }, this.node, this.ladder,
       h('button', { class: 'stage-btn', title: 'Fire the next stage', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.stage(); } }, h('span', null, 'Stage'), h('kbd', null, 'Space')));
-    this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.toasts, this.alarm, dash);
+    this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, dash);
   }
 
   ballRect(): DOMRect { return this.hole.getBoundingClientRect(); }
-
-  toast(msg: string, kind: '' | 'good' | 'bad' = '', ms = 4200): void {
-    for (const t of [...this.toasts.children]) if (t.textContent === msg) t.remove();
-    const el = h('div', { class: `toast ${kind}` }, msg);
-    this.toasts.append(el);
-    while (this.toasts.children.length > 3) this.toasts.firstElementChild!.remove();
-    setTimeout(() => el.classList.add('gone'), ms);
-    setTimeout(() => el.remove(), ms + 500);
-  }
 
   setMap(on: boolean): void { flag(this.root, 'in-map', on); flag(this.mapBtn, 'on', on); }
 
@@ -346,7 +336,4 @@ export class Hud {
     else text(this.nodeT, sim.thrusting() ? `Burning · ${span(bt)} left` : `Burn now · ${span(bt)}`);
     flag(this.node, 'now', start < 10 && !(n.rem && left < 1));
   }
-
-  /** Which body's name to show in messages. */
-  static bodyName(id: keyof typeof BODIES): string { return BODIES[id].name; }
 }
