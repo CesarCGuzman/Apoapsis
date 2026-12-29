@@ -168,7 +168,7 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
         // Facet the light a little so the ground reads as low-poly without shimmering far away.
         vec3 fn = normalize(cross(dFdx(vRel), dFdy(vRel)));
         if (dot(fn, up) < 0.0) fn = -fn;
-        n = normalize(mix(n, fn, 0.45 * smoothstep(2500.0, 150.0, length(vRel))));
+        n = normalize(mix(n, fn, 0.45 * smoothstep(2500.0, 150.0, length(vRel)) * smoothstep(0.25, 0.55, dot(fn, up))));
         vec3 dv = normalize(vRel);
         // Five octaves of breakup. Each fades out before its repeat becomes visible, and the
         // integer rotations keep them from lining up with one another or the mesh.
@@ -289,7 +289,7 @@ export class PlanetMesh {
     const g0 = (c.i * N * s) % wrap;
     const g1 = (c.j * N * s) % wrap;
     // Biome tint varies slowly, so a coarse lattice with interpolation is plenty.
-    const BL = 4;
+    const BL = c.level < 9 ? 8 : 4;
     const bio: number[] = [];
     for (let j = 0; j <= BL; j++) for (let i = 0; i <= BL; i++) bio.push(biome(b, faceDir(c.face, (2 * (c.i + i / BL)) / 2 ** c.level - 1, (2 * (c.j + j / BL)) / 2 ** c.level - 1)));
     let maxR = 0;

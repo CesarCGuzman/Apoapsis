@@ -1,0 +1,351 @@
+/** The flight dashboard. Reads the simulation and reports button presses; it never changes the simulation itself. */
+import { BODIES, airPressure } from '../core/bodies';
+import { PART } from '../core/parts';
+import { Hold, Sim, WARPS } from '../core/sim';
+import { StageStat, stageStats } from '../core/staging';
+import { nodeSize } from '../core/trajectory';
+import { dot, len, norm, qrot, v3 } from '../core/vec';
+import { localFrame } from '../core/bodies';
+import type { VPart } from '../core/vessel';
+import { clock, dist, flag, h, signed, span, speed, text } from './dom';
+import { TINT, icon } from './icons';
+
+export interface HudActions {
+  hold(h: Hold): void;
+  warp(step: number): void;
+  warpTo(index: number): void;
+  stage(): void;
+  legs(): void;
+  map?(): void;
+  save(): void;
+  load(): void;
+  pause(): void;
+  help(): void;
+  frame(): void;
+  dropNode(): void;
+  warpNext(): void;
+}
+
+const HOLDS: { id: Hold; name: string; tip: string }[] = [
+  { id: 'stability', name: 'Steady', tip: 'Steady (T): stop turning and hold this attitude' },
+  { id: 'prograde', name: 'Prograde', tip: 'Point along your motion: speeds you up and raises the far side of the orbit' },
+  { id: 'retrograde', name: 'Retrograde', tip: 'Point against your motion: slows you down' },
+  { id: 'normal', name: 'Normal', tip: 'Point north of the orbit: tilts it' },
+  { id: 'antinormal', name: 'Antinormal', tip: 'Point south of the orbit: tilts it the other way' },
+  { id: 'radialOut', name: 'Radial out', tip: 'Point away from the orbit' },
+  { id: 'radialIn', name: 'Radial in', tip: 'Point into the orbit' },
+  { id: 'maneuver', name: 'Maneuver', tip: 'Point along the planned burn' },
+];
+
+const partIcon = (type: string): string | null => {
+  const d = PART[type];
+  if (d.engine) return d.engine.solid ? 'solid' : 'engine';
+  if (d.decoupler) return 'decoupler';
+  if (d.chute) return 'chute';
+  return null;
+};
+
+function arc(cls: string, from: number, to: number, r: number, width: number, color: string): SVGPathElement {
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  const pt = (a: number): string => `${(Math.cos((a * Math.PI) / 180) * r).toFixed(2)} ${(-Math.sin((a * Math.PI) / 180) * r).toFixed(2)}`;
+  p.setAttribute('d', `M${pt(from)}A${r} ${r} 0 0 ${to > from ? 0 : 1} ${pt(to)}`);
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke', color);
+  p.setAttribute('stroke-width', String(width));
+  p.setAttribute('pathLength', '100');
+  p.setAttribute('class', cls);
+  return p;
+}
+
+class Readout {
+  readonly value = h('b');
+  readonly sub = h('small');
+  readonly label: HTMLElement;
+  readonly root: HTMLElement;
+  constructor(label: string, big = false) {
+    this.label = h('span', null, label);
+    this.root = h('div', { class: `readout${big ? ' big' : ''}` }, this.label, this.value, this.sub);
+  }
+  set(v: string, sub = ''): void { text(this.value, v); text(this.sub, sub); }
+}
+
+class Bar {
+  private fill = h('i');
+  readonly value = h('b');
+  readonly root: HTMLElement;
+  constructor(label: string, readonly cls: string) {
+    this.root = h('div', { class: `bar ${cls}` }, h('span', null, label), h('div', { class: 'track' }, this.fill), this.value);
+  }
+  set(k: number, label: string, warn = false): void {
+    const w = `${(Math.max(0, Math.min(1, k)) * 100).toFixed(1)}%`;
+    if (this.fill.style.width !== w) this.fill.style.width = w;
+    text(this.value, label);
+    flag(this.root, 'warn', warn);
+  }
+}
+
+export class Hud {
+  readonly root: HTMLElement;
+  readonly side = h('div', { class: 'hud-side' });
+  private hole = h('div', { class: 'ball-hole' });
+  private alt = new Readout('Altitude', true);
+  private ground = new Readout('Above ground');
+  private spd = new Readout('Speed', true);
+  private climb = new Readout('Climb rate');
+  private ap = new Readout('Apoapsis', true);
+  private pe = new Readout('Periapsis', true);
+  private dv = new Readout('Stage Δv');
+  private twr = new Readout('Thrust / weight');
+  private heat = new Bar('Heat', 'heat');
+  private g = new Bar('G-load', 'gload');
+  private throttle = arc('gauge', 232, 128, 100, 9, '#ff8a4c');
+  private fuel = arc('gauge', -52, 52, 100, 9, '#63cfc0');
+  private thrTxt = h('b');
+  private fuelTxt = h('b');
+  private head = h('div', { class: 'heading' });
+  private holds = new Map<Hold, HTMLButtonElement>();
+  private legsBtn: HTMLButtonElement;
+  private time = h('div', { class: 'clock' });
+  private where = h('div', { class: 'where' });
+  private warpTxt = h('b');
+  private pips: HTMLElement[] = [];
+  private ladder = h('div', { class: 'ladder' });
+  private ladderKey = '';
+  private ladderStats: HTMLElement[] = [];
+  private node = h('div', { class: 'node-card hidden' });
+  private nodeDv = h('b');
+  private nodeT = h('span');
+  private nodeBar = h('i');
+  private toasts = h('div', { class: 'toasts' });
+  private alarm = h('div', { class: 'alarm hidden' });
+  private slow = 1;
+  private stats: StageStat[] = [];
+  private stageCap = 0;
+  private stageKey = '';
+  private mapBtn: HTMLButtonElement;
+
+  constructor(act: HudActions) {
+    const btn = (name: string, tip: string, fn: () => void, cls = ''): HTMLButtonElement =>
+      h('button', { class: `round ${cls}`, title: tip, 'aria-label': tip, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); fn(); } }, icon(name, 20) as unknown as Node);
+    const holdRow = h('div', { class: 'holds' }, h('em', null, 'Hold'));
+    for (const o of HOLDS) {
+      const b = btn(o.id, o.tip, () => act.hold(o.id), 'hold');
+      b.style.setProperty('--tint', TINT[o.id]);
+      this.holds.set(o.id, b);
+      holdRow.append(b);
+    }
+    this.legsBtn = btn('legs', 'Landing legs (G)', act.legs, 'legs');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '-112 -112 224 224');
+    svg.setAttribute('class', 'bezel');
+    const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    ring.setAttribute('r', '100');
+    ring.setAttribute('class', 'ring');
+    const nose = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    nose.setAttribute('d', 'M-34 0H-14L-7 8M34 0H14L7 8M0 -1.5V1.5');
+    nose.setAttribute('class', 'nose');
+    svg.append(ring, arc('track', 232, 128, 100, 9, '#4a342b'), arc('track', -52, 52, 100, 9, '#4a342b'), this.throttle, this.fuel, nose);
+    this.spd.label.classList.add('link');
+    this.spd.label.title = 'Click to switch between surface and orbital speed';
+    this.spd.label.addEventListener('click', act.frame);
+
+    const dash = h('div', { class: 'dash' },
+      h('section', { class: 'panel left' },
+        h('div', { class: 'grid' }, this.alt.root, this.spd.root, this.ground.root, this.climb.root), holdRow),
+      h('div', { class: 'ball' }, this.hole, svg as unknown as Node, this.head,
+        h('div', { class: 'tag thr' }, this.thrTxt, h('small', null, 'throttle')), h('div', { class: 'tag fuel' }, this.fuelTxt, h('small', null, 'stage fuel'))),
+      h('section', { class: 'panel right' },
+        h('div', { class: 'grid' }, this.ap.root, this.pe.root, this.dv.root, this.twr.root),
+        h('div', { class: 'bars' }, this.heat.root, this.g.root, this.legsBtn)));
+
+    for (let i = 0; i < WARPS.length; i++) {
+      const p = h('button', { class: 'pip', title: `${WARPS[i].toLocaleString('en-US')}×`, 'aria-label': `Time warp ${WARPS[i]}`, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpTo(i); } });
+      this.pips.push(p);
+    }
+    const top = h('div', { class: 'topbar panel' },
+      h('div', null, this.time, this.where),
+      h('div', { class: 'warp', title: 'Time warp: comma and period' }, h('kbd', null, ','), ...this.pips, h('kbd', null, '.'), this.warpTxt));
+    this.mapBtn = btn('map', 'Map (M)', () => act.map?.());
+    flag(this.mapBtn, 'hidden', !act.map);
+    const menu = h('div', { class: 'corner' }, this.mapBtn, btn('save', 'Quicksave (F6)', act.save), btn('load', 'Quickload (F8)', act.load), btn('help', 'Controls (H)', act.help), btn('pause', 'Pause (Esc)', act.pause));
+
+    this.node.append(
+      h('div', { class: 'node-head' }, icon('maneuver', 16, TINT.maneuver) as unknown as Node, h('span', null, 'Maneuver'), this.nodeDv),
+      h('div', { class: 'track' }, this.nodeBar), this.nodeT,
+      h('div', { class: 'row' },
+        h('button', { class: 'small', title: 'Warp until 20 seconds before the burn', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpNext(); } }, 'Warp to burn'),
+        h('button', { class: 'small', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.dropNode(); } }, 'Remove')));
+    const rail = h('div', { class: 'rail' }, this.node, this.ladder,
+      h('button', { class: 'stage-btn', title: 'Fire the next stage', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.stage(); } }, h('span', null, 'Stage'), h('kbd', null, 'Space')));
+    this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.toasts, this.alarm, dash);
+  }
+
+  ballRect(): DOMRect { return this.hole.getBoundingClientRect(); }
+
+  toast(msg: string, kind: '' | 'good' | 'bad' = '', ms = 4200): void {
+    for (const t of [...this.toasts.children]) if (t.textContent === msg) t.remove();
+    const el = h('div', { class: `toast ${kind}` }, msg);
+    this.toasts.append(el);
+    while (this.toasts.children.length > 3) this.toasts.firstElementChild!.remove();
+    setTimeout(() => el.classList.add('gone'), ms);
+    setTimeout(() => el.remove(), ms + 500);
+  }
+
+  setMap(on: boolean): void { flag(this.root, 'in-map', on); flag(this.mapBtn, 'on', on); }
+
+  update(sim: Sim, dt: number): void {
+    const v = sim.ship;
+    const gauge = (p: SVGPathElement, k: number): void => p.setAttribute('stroke-dasharray', `${(Math.max(0, Math.min(1, k)) * 100).toFixed(1)} 200`);
+    gauge(this.throttle, sim.ctl.throttle);
+    text(this.thrTxt, `${Math.round(sim.ctl.throttle * 100)}%`);
+    for (const [id, b] of this.holds) flag(b, 'on', sim.ctl.hold === id);
+    this.slow += dt;
+    if (this.slow < 0.1) return;
+    this.slow = 0;
+
+    const up = norm(v.pos);
+    const alt = sim.altitude;
+    const gh = Math.max(0, sim.groundHeight());
+    this.alt.set(dist(alt));
+    this.ground.set(gh < 100 ? `${gh.toFixed(1)} m` : dist(gh));
+    const surf = sim.usesSurfaceFrame();
+    const vel = surf ? sim.surfaceVelocity() : v.vel;
+    text(this.spd.label, `${surf ? 'Surface' : 'Orbital'} speed`);
+    this.spd.set(speed(len(vel)));
+    const vs = dot(sim.surfaceVelocity(), up);
+    this.climb.set(v.rest ? '0.0 m/s' : signed(vs));
+
+    const R = sim.body.radius;
+    if (v.rest || v.parts.length === 0) {
+      this.ap.set('—', 'not flying');
+      this.pe.set('—', '');
+    } else {
+      const o = sim.orbit();
+      const e = o.el;
+      if (e.e < 1 && e.ra < sim.body.soi) this.ap.set(dist(e.ra - R), `in ${span(o.nextAp(sim.time) - sim.time)}`);
+      else this.ap.set('Escape', sim.body.parent ? `leaving ${sim.body.name}` : 'leaving Tessel');
+      const tp = o.nextPe(sim.time) - sim.time;
+      this.pe.set(dist(e.rp - R), e.rp < 0.02 * R ? '' : tp >= 0 ? `in ${span(tp)}` : 'behind you');
+    }
+
+    const press = airPressure(sim.body, alt);
+    this.stats = v.parts.length ? stageStats(v.parts, v.stages, sim.body.g, press, true).stats : [];
+    const now = this.stats[0];
+    const total = this.stats.reduce((s, x) => s + x.dv, 0);
+    this.dv.set(now ? speed(now.dv) : '—', now && this.stats.length > 1 ? `${speed(total)} in all` : '');
+    this.twr.set(now && now.twr > 0 ? now.twr.toFixed(2) : '—', now && now.burn > 0 ? `${span(now.burn)} of burn` : 'no engine lit');
+
+    const key = v.stages.length + ':' + v.parts.length;
+    if (key !== this.stageKey) { this.stageKey = key; this.stageCap = 0; }
+    const left = this.stageFuel(sim);
+    this.stageCap = Math.max(this.stageCap, left.cap);
+    const k = this.stageCap > 0 ? left.fuel / this.stageCap : 0;
+    gauge(this.fuel, k);
+    text(this.fuelTxt, `${Math.round(k * 100)}%`);
+
+    const f = localFrame(v.pos);
+    const nose = qrot(v.q, v3(0, 1, 0));
+    const e = dot(nose, f.east);
+    const n = dot(nose, f.north);
+    const hd = (Math.atan2(e, n) * 180) / Math.PI;
+    const pitch = (Math.asin(Math.max(-1, Math.min(1, dot(nose, f.up)))) * 180) / Math.PI;
+    text(this.head, `${pitch > 88.5 ? '—' : `${String(Math.round((hd + 360) % 360) % 360).padStart(3, '0')}°`}  ${pitch < -0.5 ? '−' : ''}${Math.abs(Math.round(pitch))}°`);
+
+    this.heat.set(sim.heat, `${Math.round(sim.heat * 100)}%`, sim.heat > 0.75);
+    this.g.set(sim.gForce / 10, `${sim.gForce.toFixed(1)}`, sim.gForce > 8);
+    const legs = v.parts.some((p) => PART[p.type].leg);
+    flag(this.legsBtn, 'hidden', !legs);
+    flag(this.legsBtn, 'on', v.legsDown);
+
+    text(this.time, `T+ ${clock(sim.launched === null ? 0 : sim.time - sim.launched)}`);
+    text(this.where, `${v.name} · ${this.situation(sim, gh)}`);
+    this.pips.forEach((p, i) => flag(p, 'on', i <= sim.warp));
+    text(this.warpTxt, `${WARPS[sim.warp].toLocaleString('en-US')}×`);
+    this.drawLadder(sim);
+    this.drawNode(sim);
+    const warn = sim.over ? '' : sim.airLoad > 0.7 ? 'Too much side load: point into the wind' : sim.heat > 0.8 ? 'Overheating' : '';
+    text(this.alarm, warn);
+    flag(this.alarm, 'hidden', !warn);
+  }
+
+  private situation(sim: Sim, gh: number): string {
+    const b = sim.body.name;
+    const v = sim.ship;
+    if (sim.over) return 'signal lost';
+    if (sim.launched === null) return 'on the pad';
+    if (v.rest) return v.rest.water ? `afloat on ${b}` : `landed on ${b}`;
+    const el = sim.orbit().el;
+    const floor = sim.body.radius + (sim.body.atmo?.top ?? 0);
+    if (el.e >= 1 || el.ra > sim.body.soi) return sim.body.parent ? `passing ${b}` : `leaving ${b}`;
+    if (el.rp > floor) return `in orbit around ${b}`;
+    if (sim.body.atmo && sim.altitude < sim.body.atmo.top) return `flying over ${b}`;
+    return gh < 60 ? `just above ${b}` : `suborbital over ${b}`;
+  }
+
+  /** Propellant within reach of the engines burning now, or of the next ones to light. */
+  private stageFuel(sim: Sim): { fuel: number; cap: number } {
+    const v = sim.ship;
+    const lit = v.parts.filter((p) => PART[p.type].engine && p.lit);
+    let use = lit;
+    if (!lit.some((p) => sim.hasFuel(v, p))) {
+      for (const s of v.stages) {
+        const e = s.map((i) => v.parts.find((p) => p.id === i)).filter((p): p is VPart => !!p && !!PART[p.type].engine);
+        if (e.length) { if (!lit.length) use = e; break; }
+      }
+    }
+    const tanks = new Set<VPart>();
+    for (const p of use) for (const t of v.fuelGroups.get(p.id) ?? []) tanks.add(t);
+    let fuel = 0;
+    let cap = 0;
+    for (const t of tanks) { fuel += t.fuel; cap += PART[t.type].fuel; }
+    return { fuel, cap };
+  }
+
+  private drawLadder(sim: Sim): void {
+    const v = sim.ship;
+    const key = JSON.stringify(v.stages) + v.parts.length;
+    if (key !== this.ladderKey) {
+      this.ladderKey = key;
+      this.ladder.replaceChildren();
+      this.ladderStats = [];
+      v.stages.forEach((s, i) => {
+        const count = new Map<string, number>();
+        for (const id of s) {
+          const p = v.parts.find((q) => q.id === id);
+          const ic = p && partIcon(p.type);
+          if (ic) count.set(ic, (count.get(ic) ?? 0) + 1);
+        }
+        const stat = h('small');
+        this.ladderStats[i] = stat;
+        const row = h('div', { class: `rung${i === 0 ? ' next' : ''}` },
+          h('span', { class: 'num' }, String(v.stages.length - i)),
+          h('span', { class: 'items' }, ...[...count].map(([ic, n]) => h('span', null, icon(ic, 18) as unknown as Node, n > 1 ? `×${n}` : ''))), stat);
+        this.ladder.prepend(row);
+      });
+    }
+    v.stages.forEach((_, i) => {
+      const st = this.stats[i + 1];
+      if (this.ladderStats[i]) text(this.ladderStats[i], st && st.dv > 1 ? speed(st.dv) : '');
+    });
+  }
+
+  private drawNode(sim: Sim): void {
+    const n = sim.nodes[0];
+    flag(this.node, 'hidden', !n);
+    if (!n) return;
+    const left = len(sim.nodeDelta(n));
+    const total = n.rem ? n.total : nodeSize(n);
+    text(this.nodeDv, speed(left));
+    this.nodeBar.style.width = `${Math.min(100, (left / Math.max(total, 0.01)) * 100).toFixed(1)}%`;
+    const bt = sim.nodeBurnTime(n);
+    const start = sim.nodeStart(n) - sim.time;
+    if (n.rem && left < Math.max(1, total * 0.004)) text(this.nodeT, 'Burn complete: cut the engine');
+    else if (Number.isNaN(bt)) text(this.nodeT, `Not enough propellant · node in ${span(n.t - sim.time)}`);
+    else if (start > 0) text(this.nodeT, `Start burn in ${span(start)} · lasts ${span(bt)}`);
+    else text(this.nodeT, sim.thrusting() ? `Burning · ${span(bt)} left` : `Burn now · ${span(bt)}`);
+    flag(this.node, 'now', start < 10 && !(n.rem && left < 1));
+  }
+
+  /** Which body's name to show in messages. */
+  static bodyName(id: keyof typeof BODIES): string { return BODIES[id].name; }
+}
