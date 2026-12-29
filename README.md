@@ -1,6 +1,6 @@
 # Apoapsis
 
-An original 3D rocket-building and spaceflight game for desktop browsers. Build a rocket in the hangar, fly it off
+A 3D rocket-building and spaceflight game for desktop browsers. Build a rocket in the hangar, fly it off
 the planet Tessel, plan burns on the map, and take a crew of small round robots called Bolts to the moons Cinder and Wisp.
 
 **Play it in your browser: https://cesarcguzman.github.io/Apoapsis/**
