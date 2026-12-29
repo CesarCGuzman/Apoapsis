@@ -1,0 +1,128 @@
+import { V3, Quat, add, cross, qyaw, rotY, scale, sub, v3 } from './vec';
+import type { StateVec } from './orbit';
+
+export const G0 = 9.81;
+export type BodyId = 'tessel' | 'cinder' | 'wisp';
+
+export interface Atmosphere { top: number; rho0: number; H: number; p0: number }
+
+export interface Body {
+  id: BodyId;
+  name: string;
+  radius: number;
+  g: number;
+  mu: number;
+  /** sphere of influence radius; the home planet's is unbounded */
+  soi: number;
+  parent: BodyId | null;
+  orbitRadius: number;
+  /** angle along the orbit at t = 0 */
+  phase0: number;
+  /** orbital angular rate, rad/s */
+  rate: number;
+  /** axial spin rate about +Y, rad/s */
+  spin: number;
+  spin0: number;
+  atmo: Atmosphere | null;
+  /** No terrain rises above this height (metres). */
+  maxTerrain: number;
+  hasOcean: boolean;
+  /** quadtree depth whose cells are the collision grid */
+  maxLevel: number;
+}
+
+const MU_T = 9.81 * 500_000 ** 2;
+const moon = (id: BodyId, name: string, radius: number, g: number, orbitRadius: number, phase0: number, maxTerrain: number, maxLevel: number): Body => {
+  const mu = g * radius * radius;
+  const rate = Math.sqrt(MU_T / orbitRadius ** 3);
+  return {
+    id, name, radius, g, mu, parent: 'tessel', orbitRadius, phase0, rate,
+    soi: orbitRadius * Math.pow(mu / MU_T, 0.4),
+    // Tidally locked: one spin per orbit.
+    spin: rate, spin0: phase0,
+    atmo: null, maxTerrain, hasOcean: false, maxLevel,
+  };
+};
+
+/** Launch site direction in Tessel's body-fixed frame (longitude on the equator). */
+export const SITE_LON = 2.3833;
+export const SITE_HEIGHT = 42;
+export const PAD_RADIUS = 14;
+export const PAD_TOP = SITE_HEIGHT + 2;
+export const SITE_DIR: V3 = v3(Math.cos(SITE_LON), 0, -Math.sin(SITE_LON));
+
+/** One Tessel day: six hours. */
+const TESSEL_SPIN = (Math.PI * 2) / 21600;
+
+export const BODIES: Record<BodyId, Body> = {
+  tessel: {
+    id: 'tessel', name: 'Tessel', radius: 500_000, g: 9.81, mu: MU_T, soi: Infinity, parent: null,
+    orbitRadius: 0, phase0: 0, rate: 0, spin: TESSEL_SPIN, spin0: 0,
+    atmo: { top: 60_000, rho0: 1.225, H: 7000, p0: 1.225 * 9.81 * 7000 },
+    maxTerrain: 6500, hasOcean: true, maxLevel: 14,
+  },
+  cinder: moon('cinder', 'Cinder', 150_000, 1.6, 9_000_000, 2.6, 2600, 12),
+  wisp: moon('wisp', 'Wisp', 60_000, 0.4, 20_000_000, 5.1, 1400, 11),
+};
+export const BODY_LIST: Body[] = [BODIES.tessel, BODIES.cinder, BODIES.wisp];
+export const MOONS: Body[] = [BODIES.cinder, BODIES.wisp];
+
+/** Direction from any body to the sun, inertial frame. The sun is treated as infinitely far away. */
+export const SUN_DIR: V3 = (() => {
+  const a = SITE_LON + 0.72;
+  const y = 0.2;
+  const c = Math.sqrt(1 - y * y);
+  return v3(Math.cos(a) * c, y, -Math.sin(a) * c);
+})();
+
+/** Body position and velocity relative to Tessel, the root of the system. */
+export function bodyState(b: Body, t: number): StateVec {
+  if (!b.parent) return { r: v3(), v: v3() };
+  const a = b.phase0 + b.rate * t;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const R = b.orbitRadius;
+  const w = R * b.rate;
+  return { r: v3(R * c, 0, -R * s), v: v3(-w * s, 0, -w * c) };
+}
+
+export const spinAngle = (b: Body, t: number): number => (b.spin0 + b.spin * t) % (Math.PI * 2);
+export const spinQuat = (b: Body, t: number): Quat => qyaw(spinAngle(b, t));
+export const toFixed = (b: Body, r: V3, t: number): V3 => rotY(r, -spinAngle(b, t));
+export const toInertial = (b: Body, r: V3, t: number): V3 => rotY(r, spinAngle(b, t));
+/** Velocity of the co-rotating surface or air at inertial position r. */
+export const surfaceVel = (b: Body, r: V3): V3 => cross(v3(0, b.spin, 0), r);
+
+/** Re-express a state relative to another body at the same instant. */
+export function changeFrame(s: StateVec, from: Body, to: Body, t: number): StateVec {
+  if (from === to) return s;
+  const a = bodyState(from, t);
+  const b = bodyState(to, t);
+  return { r: add(s.r, sub(a.r, b.r)), v: add(s.v, sub(a.v, b.v)) };
+}
+
+/**
+ * Air density: exponential with a 7 km scale height, trimmed so it reaches exactly zero at the
+ * 60 km edge instead of jumping. The trim changes sea level by nothing and 30 km by under 2%.
+ */
+export function airDensity(b: Body, alt: number): number {
+  const a = b.atmo;
+  if (!a || alt >= a.top) return 0;
+  const h = Math.max(alt, -500);
+  const edge = Math.exp(-a.top / a.H);
+  const x = Math.max(0, h / a.top);
+  return a.rho0 * Math.max(0, Math.exp(-h / a.H) - edge * x * x);
+}
+/** Pressure relative to sea level, 0..1. */
+export const airPressure = (b: Body, alt: number): number => (b.atmo ? airDensity(b, alt) / b.atmo.rho0 : 0);
+export const SOUND_SPEED = 320;
+
+/** Local east / north / up unit vectors at inertial position r. */
+export function localFrame(r: V3): { east: V3; north: V3; up: V3 } {
+  const l = Math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z) || 1;
+  const up = scale(r, 1 / l);
+  let e = v3(up.z, 0, -up.x);
+  const el = Math.sqrt(e.x * e.x + e.z * e.z);
+  e = el > 1e-9 ? scale(e, 1 / el) : v3(1, 0, 0);
+  return { east: e, up, north: cross(up, e) };
+}

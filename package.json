@@ -1,0 +1,24 @@
+{
+  "name": "apoapsis",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Apoapsis: an original 3D rocket-building and spaceflight game for desktop browsers.",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}
