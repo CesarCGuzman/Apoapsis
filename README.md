@@ -3,7 +3,9 @@
 An original 3D rocket-building and spaceflight game for desktop browsers. Build a rocket in the hangar, fly it off
 the planet Tessel, plan burns on the map, and take a crew of small round robots called Bolts to the moons Cinder and Wisp.
 
-**To play, open [`dist/index.html`](dist/index.html).** Download that one file and double-click it. It needs no
+**Play it in your browser: https://cesarcguzman.github.io/Apoapsis/**
+
+**To play offline, use [`dist/index.html`](dist/index.html).** Download that one file and double-click it. It needs no
 server, no installation and no internet connection. Any recent desktop Chrome, Edge, Firefox or Safari with WebGL 2 should do; only Chromium has been tested.
 
 If you are new to this, choose **Tutorial** on the main menu. It walks you through building, launching and reaching orbit.
