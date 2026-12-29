@@ -27,7 +27,7 @@ If you are new to this, choose **Tutorial** on the main menu. It walks you throu
 block that. The game asks before the tab closes while a rocket is flying, and that is the most it can do.
 
 The row of round buttons beside the attitude ball are autopilot holds: stability, prograde, retrograde, normal,
-antinormal, radial in, radial out and maneuver. Click the speed read-out to switch between surface and orbital speed.
+antinormal, radial out, radial in and maneuver. Click the speed read-out to switch between surface and orbital speed.
 
 ### Hangar
 

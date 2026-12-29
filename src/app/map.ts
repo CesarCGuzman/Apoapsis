@@ -179,7 +179,7 @@ export class MapView {
     if (el.rp < R) {
       // A path that still meets the ground is short: look at it from the side, with the ship near the edge of the world.
       const p = this.sim.ship.pos;
-      this.az = Math.atan2(-p.z, p.x) + 1.2;
+      this.az = Math.atan2(-p.z, p.x) + 0.85;
       this.el = 0.3;
       if (Number.isFinite(el.ra) && el.ra < R * 2) this.dist = this.distNow = clamp(el.ra * 2.6, R * 2.7, 9e7);
     }
