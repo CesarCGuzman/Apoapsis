@@ -353,6 +353,8 @@ export function checkDesign(d: Design): Issue[] {
     out.push({ level: 'warn', text: 'The first stage has no engine in it.' });
   if (d.parts.some((p) => def(p).crew) && !d.parts.some((p) => def(p).chute))
     out.push({ level: 'warn', text: 'No parachute: the Bolts will land hard on Tessel.' });
+  if (d.parts.some((p) => def(p).decoupler === 'radial' && !d.parts.some((q) => q.parent === p.id)))
+    out.push({ level: 'warn', text: 'A side latch is holding nothing. Boosters must sit on the latch to drop away.' });
   return out;
 }
 

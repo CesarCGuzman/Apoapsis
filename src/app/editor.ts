@@ -320,6 +320,12 @@ export class Editor implements Screen {
   }
   private under(): number { return this.mouse.over ? this.hit()?.id ?? 0 : 0; }
 
+  /** Side latches with nothing on them, when the held piece is something they are meant to carry. */
+  private emptyLatches(root: PartDef): DesignPart[] {
+    if (!root.side || !root.hull) return [];
+    return this.design.parts.filter((p) => def(p).decoupler === 'radial' && !this.design.parts.some((q) => q.parent === p.id));
+  }
+
   /** Find the best joint for the held piece under the cursor. */
   private aim(): void {
     this.mount = null;
@@ -362,6 +368,19 @@ export class Editor implements Screen {
       side = { kind: 'side', parent: on.id, y, angle: angle + this.yaw, count: this.sym };
     }
     const k = this.app.height / 768;
+    // An empty latch is a thin target, so it pulls boosters and tanks in from a little way off.
+    if (!hit || !on || def(on).decoupler !== 'radial') {
+      let near = 44 * k;
+      for (const p of this.emptyLatches(rd)) {
+        const m: Mount = { kind: 'side', parent: p.id, y: 0, angle: 0, count: this.sym };
+        const spot = placements(this.design, f, m).find((q) => q.parent === p);
+        if (!spot) continue;
+        const a = px(p.pos.x, p.pos.y, p.pos.z);
+        const b = px(spot.pos.x, spot.pos.y, spot.pos.z);
+        const d = Math.min(Math.hypot(a.x - this.mouse.x, a.y - this.mouse.y), Math.hypot(b.x - this.mouse.x, b.y - this.mouse.y));
+        if (d < near) { near = d; side = m; }
+      }
+    }
     this.mount = side ? (best < 26 * k ? stack : side) : best < 110 * k ? stack : null;
   }
 
@@ -433,15 +452,17 @@ export class Editor implements Screen {
     this.dots = [];
     if (this.held) {
       this.addGhost();
-      const open = freeNodes({ ...this.design, parts: this.held.parts }, this.held.parts[0]);
-      for (const p of this.design.parts) for (const pn of freeNodes(this.design, p)) {
-        if (!open.includes(pn === 'top' ? 'bottom' : 'top')) continue;
+      const root = this.held.parts[0];
+      const open = freeNodes({ ...this.design, parts: this.held.parts }, root);
+      const dot = (x: number, y: number, z: number): void => {
         const d = new THREE.Mesh(new THREE.OctahedronGeometry(0.17), new THREE.MeshBasicMaterial({ color: 0x7df0dd, depthTest: false, transparent: true, opacity: 0.95, toneMapped: false }));
-        d.position.set(p.pos.x, p.pos.y + nodeY(def(p), pn), p.pos.z);
+        d.position.set(x, y, z);
         d.renderOrder = 5;
         g.add(d);
         this.dots.push(d);
-      }
+      };
+      for (const p of this.design.parts) for (const pn of freeNodes(this.design, p)) if (open.includes(pn === 'top' ? 'bottom' : 'top')) dot(p.pos.x, p.pos.y + nodeY(def(p), pn), p.pos.z);
+      for (const p of this.emptyLatches(def(root))) dot(p.pos.x, p.pos.y, p.pos.z);
     }
     let low = 0;
     if (this.design.parts.length) low = Math.min(...this.design.parts.map((p) => p.pos.y - def(p).h / 2));

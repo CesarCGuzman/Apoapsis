@@ -15,11 +15,12 @@ export function showDesigns(app: App, o: { saved: Record<string, unknown>; rules
   const card = (d: Design, blurb: string, name: string, own: boolean): HTMLElement => {
     const st = stageStats(liteParts(d.parts), d.stages, BODIES.tessel.g, 0).stats;
     const locked = new Set(d.parts.filter((p) => !o.rules.unlocked(p.type)).map((p) => PART[p.type].name));
-    const el = h('div', { class: 'design' }, designPicture(app.renderer, d),
+    const open = (): void => { dlg.close(); o.open(d, own ? name : ''); };
+    const el = h('div', { class: 'design', onclick: (e: Event) => { if (!(e.target as HTMLElement).closest('button')) open(); } }, designPicture(app.renderer, d),
       h('div', { class: 'design-text' }, h('b', null, d.name), blurb ? h('p', null, blurb) : null,
-        h('p', { class: 'note' }, `${d.parts.length} parts, ${speed(st.reduce((s, x) => s + x.dv, 0))} of Δv, ${money(designCost(d))} cogs`),
+        h('p', { class: 'note' }, `${speed(st.reduce((s, x) => s + x.dv, 0))} of Δv`, h('br', null), `${d.parts.length} parts, ${money(designCost(d))} cogs`),
         locked.size ? h('p', { class: 'lock' }, `Needs ${[...locked].slice(0, 3).join(', ')}${locked.size > 3 ? ' and more' : ''}`) : null,
-        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { dlg.close(); o.open(d, own ? name : ''); } }, 'Open'),
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: open }, 'Open'),
           own ? h('button', { class: 'btn danger', onclick: () => { o.remove(name); el.remove(); } }, 'Delete') : null)));
     return el;
   };
