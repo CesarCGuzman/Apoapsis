@@ -982,7 +982,7 @@ export class Sim {
     const active = v === this.ship;
     if (!rest.length) {
       v.parts = [];
-      if (active) this.lose(cause);
+      if (active) this.lose(`The rocket ${cause}.`);
       return;
     }
     v.parts = rest;
@@ -992,7 +992,7 @@ export class Sim {
     const { main, pieces } = splitVessel(v, new Set(), this.nextId);
     if (active) {
       this.ship = main;
-      if (hadControl && !main.parts.some((p) => PART[p.type].command)) this.lose(cause);
+      if (hadControl && !main.parts.some((p) => PART[p.type].command)) this.lose(`The last pod or probe core ${cause}, so nobody is left to fly.`);
     } else Object.assign(v, main);
     this.addDebris(pieces);
   }

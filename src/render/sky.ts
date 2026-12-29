@@ -130,6 +130,11 @@ export class Clouds {
         varying vec3 vRel;
         ${AIR_GLSL}
         void main() {
+          vec3 rd = normalize(vRel);
+          if (behindGround((cameraPosition - uCenter) / AR, rd)) {
+            // Clouds above the ground on the near side are still in view from space.
+            if (dot(rd, vP) > 0.0) discard;
+          }
           #include <logdepthbuf_fragment>
           vec3 d = normalize(vD);
           float lon = atan(-d.z, d.x) / 6.2831853;
@@ -138,13 +143,18 @@ export class Clouds {
           vec2 uv2 = vec2(fract(lon) + uDrift, uv.y);
           vec2 gx = abs(dFdx(uv.x)) < abs(dFdx(uv2.x)) ? dFdx(uv) : dFdx(uv2);
           vec2 gy = abs(dFdy(uv.x)) < abs(dFdy(uv2.x)) ? dFdy(uv) : dFdy(uv2);
-          float c = textureGrad(uMap, uv, gx, gy).r;
-          vec2 q = uv * vec2(260.0, 130.0);
-          float e = textureGrad(uDetail, q, gx * vec2(260.0, 130.0), gy * vec2(260.0, 130.0)).r;
-          vec2 q3 = uv * vec2(1900.0, 950.0);
-          float f = textureGrad(uDetail, q3, gx * vec2(1900.0, 950.0), gy * vec2(1900.0, 950.0)).g;
+          // Texels per pixel at each scale, in powers of two. The maps are 1024 and 256 texels wide.
+          vec2 squash = vec2(1.0, 0.5);
+          float lod = 0.5 * log2(max(dot(gx * squash, gx * squash), dot(gy * squash, gy * squash)) + 1e-20);
+          float c = textureLod(uMap, uv, lod + 10.0).r;
+          // Clear sky: no detail can turn this into cloud.
+          if (c < 0.02) discard;
+          float e = textureLod(uDetail, uv * vec2(260.0, 130.0), lod + 16.02).r;
+          float lf = lod + 18.89;
+          float f = lf > 6.0 ? 0.5 : textureLod(uDetail, uv * vec2(1900.0, 950.0), lf).g;
           float v = c * 0.92 + (e - 0.5) * 0.62 + (f - 0.5) * 0.26;
           float a = smoothstep(0.46, 0.68, v);
+          if (a <= 0.0) discard;
           float thick = smoothstep(0.55, 1.05, v);
           float up = dot(vP, uSun);
           float day = smoothstep(-0.12, 0.15, up);
@@ -152,7 +162,7 @@ export class Clouds {
           vec3 light = vec3(1.35, 1.28, 1.16) * vSun * smoothstep(-0.08, 0.12, up);
           vec3 col = mix(vec3(0.97, 0.92, 0.84), vec3(0.86, 0.78, 0.72), thick * (under ? 0.75 : 0.15)) * (light * (under ? 0.40 : 0.48) + mix(vec3(0.01, 0.014, 0.022), vec3(0.20, 0.23, 0.24), day));
           col = col * vTr + vIn;
-          float graze = abs(dot(normalize(vRel), vP));
+          float graze = abs(dot(rd, vP));
           a *= smoothstep(0.0, 0.10, graze) * uFade;
           gl_FragColor = vec4(col, a * 0.92);
           #include <tonemapping_fragment>

@@ -24,6 +24,8 @@ export interface HudActions {
   frame(): void;
   dropNode(): void;
   warpNext(): void;
+  recover(): void;
+  missions(): void;
 }
 
 const HOLDS: { id: Hold; name: string; tip: string }[] = [
@@ -116,6 +118,8 @@ export class Hud {
   private nodeDv = h('b');
   private nodeT = h('span');
   private nodeBar = h('i');
+  private home: HTMLButtonElement;
+  private goal = h('button', { class: 'goal panel hidden', title: 'Mission board' });
   private alarm = h('div', { class: 'alarm hidden' });
   private slow = 1;
   private stats: StageStat[] = [];
@@ -129,6 +133,7 @@ export class Hud {
     const holdRow = h('div', { class: 'holds' }, h('em', null, 'Hold'));
     for (const o of HOLDS) {
       const b = btn(o.id, o.tip, () => act.hold(o.id), 'hold');
+      b.dataset.hold = o.id;
       b.style.setProperty('--tint', TINT[o.id]);
       this.holds.set(o.id, b);
       holdRow.append(b);
@@ -172,11 +177,20 @@ export class Hud {
       h('div', { class: 'node-head' }, icon('maneuver', 16, TINT.maneuver) as unknown as Node, h('span', null, 'Maneuver'), this.nodeDv),
       h('div', { class: 'track' }, this.nodeBar), this.nodeT,
       h('div', { class: 'row' },
-        h('button', { class: 'small', title: 'Warp until 20 seconds before the burn', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpNext(); } }, 'Warp to burn'),
+        h('button', { class: 'small', 'data-act': 'warp-burn', title: 'Warp until 20 seconds before the burn', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpNext(); } }, 'Warp to burn'),
         h('button', { class: 'small', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.dropNode(); } }, 'Remove')));
     const rail = h('div', { class: 'rail' }, this.node, this.ladder,
       h('button', { class: 'stage-btn', title: 'Fire the next stage', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.stage(); } }, h('span', null, 'Stage'), h('kbd', null, 'Space')));
-    this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, dash);
+    this.home = h('button', { class: 'recover hidden', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.recover(); } }, 'Recover the ship');
+    this.goal.addEventListener('click', () => { this.goal.blur(); act.missions(); });
+    this.side.append(this.goal);
+    this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, this.home, dash);
+  }
+
+  /** The mission being worked on, or nothing. */
+  setGoal(name: string, brief: string): void {
+    flag(this.goal, 'hidden', !name);
+    if (name && this.goal.dataset.name !== name) { this.goal.dataset.name = name; this.goal.replaceChildren(h('b', null, name), h('span', null, brief)); }
   }
 
   ballRect(): DOMRect { return this.hole.getBoundingClientRect(); }
@@ -193,6 +207,7 @@ export class Hud {
     if (this.slow < 0.1) return;
     this.slow = 0;
 
+    flag(this.home, 'hidden', !(v.rest && v.body === 'tessel' && sim.launched !== null && !sim.over));
     const up = norm(v.pos);
     const alt = sim.altitude;
     const gh = Math.max(0, sim.groundHeight());
@@ -294,12 +309,12 @@ export class Hud {
 
   private drawLadder(sim: Sim): void {
     const v = sim.ship;
-    const key = JSON.stringify(v.stages) + v.parts.length;
+    const key = sim.over ? 'over' : JSON.stringify(v.stages) + v.parts.length;
     if (key !== this.ladderKey) {
       this.ladderKey = key;
       this.ladder.replaceChildren();
       this.ladderStats = [];
-      v.stages.forEach((s, i) => {
+      if (!sim.over) v.stages.forEach((s, i) => {
         const count = new Map<string, number>();
         for (const id of s) {
           const p = v.parts.find((q) => q.id === id);

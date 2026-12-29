@@ -6,13 +6,14 @@ import { V3, add, dot, len, norm, sub } from '../core/vec';
 import { Sky } from './atmosphere';
 import { PlanetMesh } from './planet';
 import { LaunchSite, Scatter } from './site';
+import { detailTexture } from './textures';
 import { Clouds, Sun, makeStars } from './sky';
 
-export interface Quality { detail: number; scatter: number; shadow: number; pixelRatio: number }
+export interface Quality { detail: number; scatter: number; shadow: number; pixelRatio: number; /** anisotropic samples on ground detail */ blur: number }
 export const QUALITY: Record<'low' | 'medium' | 'high', Quality> = {
-  low: { detail: 1.5, scatter: 0, shadow: 1024, pixelRatio: 1 },
-  medium: { detail: 2.1, scatter: 0.6, shadow: 2048, pixelRatio: 1.25 },
-  high: { detail: 2.8, scatter: 1, shadow: 2048, pixelRatio: 2 },
+  low: { detail: 1.5, scatter: 0, shadow: 1024, pixelRatio: 1, blur: 1 },
+  medium: { detail: 2.1, scatter: 0.6, shadow: 2048, pixelRatio: 1.25, blur: 2 },
+  high: { detail: 2.8, scatter: 1, shadow: 2048, pixelRatio: 2, blur: 4 },
 };
 
 export class WorldView {
@@ -49,6 +50,8 @@ export class WorldView {
   setQuality(q: Quality): void {
     for (const p of Object.values(this.planets)) p.detail = q.detail;
     this.scatterDensity = q.scatter;
+    const t = detailTexture();
+    if (t.anisotropy !== q.blur) { t.anisotropy = q.blur; t.needsUpdate = true; }
     this.setShadow(q.shadow, 22);
   }
 

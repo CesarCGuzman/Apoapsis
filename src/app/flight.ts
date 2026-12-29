@@ -1,23 +1,21 @@
 /** The flight screen: controls, clock, dashboard and the view of the rocket. */
 import { BODIES } from '../core/bodies';
-import type { Design } from '../core/design';
 import { Hold, Sim, SimEvent, WARPS } from '../core/sim';
 import { clamp } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Hud } from '../ui/hud';
+import { nextMission } from '../core/career';
+import { dist, h, money, span, speed } from '../ui/dom';
+import { showMissions } from '../ui/missions';
 import type { App, Screen } from './app';
+import type { Game } from './game';
 import { Curtain } from '../ui/curtain';
-import { helpBody } from '../ui/help';
+import type { Choice } from '../ui/dialog';
+import { PART } from '../core/parts';
 import { FlightView } from './flightview';
 import { MapView } from './map';
-import { store } from './store';
 
 let ball: Ball | null = null;
-
-export interface FlightHooks {
-  /** return to the hangar with this design */
-  hangar(d: Design | null): void;
-}
 
 export class FlightScreen implements Screen {
   readonly view: FlightView;
@@ -28,7 +26,14 @@ export class FlightScreen implements Screen {
   private warned = 0;
   private curtain: Curtain | null;
 
-  constructor(readonly app: App, public sim: Sim, readonly hooks: FlightHooks) {
+  readonly app: App;
+  private ended = 0;
+  private told = false;
+  private check = 0;
+
+  constructor(readonly game: Game, public sim: Sim, readonly flight: number) {
+    const app = game.app;
+    this.app = app;
     ball ??= new Ball();
     this.view = new FlightView(app.world, sim);
     this.view.shakeScale = app.settings.shake ? 1 : 0;
@@ -36,6 +41,7 @@ export class FlightScreen implements Screen {
       hold: (h) => this.hold(h), warp: (d) => this.warp(this.sim.warp + d), warpTo: (i) => this.warp(i),
       stage: () => this.stage(), legs: () => this.sim.toggleLegs(), map: () => this.toggleMap(), save: () => this.quicksave(), load: () => this.quickload(), pause: () => this.pause(), help: () => this.help(),
       frame: () => this.frameSwitch(), dropNode: () => { this.sim.nodes.shift(); }, warpNext: () => this.warp(WARPS.length - 1),
+      recover: () => this.recover(), missions: () => this.board(),
     });
     this.map = new MapView(app.world, sim, (m) => app.toasts.say(m));
     this.map.close();
@@ -44,7 +50,7 @@ export class FlightScreen implements Screen {
     this.curtain = new Curtain(app.ui, sim.launched === null ? 'Rolling out to the pad' : 'Picking up where you left off');
   }
 
-  static start(app: App, d: Design, hooks: FlightHooks): FlightScreen { return new FlightScreen(app, Sim.launch(d), hooks); }
+  get loading(): boolean { return !!this.curtain; }
 
   private hold(h: Hold): void { this.sim.setHold(this.sim.ctl.hold === h ? 'off' : h); }
   private warp(i: number): void {
@@ -90,39 +96,97 @@ export class FlightScreen implements Screen {
 
   private quicksave(): void {
     if (this.sim.over) { this.app.toasts.say('Nothing left to save'); return; }
-    const r = store.set('quick', this.sim.snapshot());
+    const r = this.game.quicksave(this.sim, this.flight);
     this.app.toasts.say(r.ok ? 'Quicksaved' : `Quicksaved for now. ${r.why}`, r.ok ? 'good' : 'bad');
   }
-  private quickload(): void {
-    const raw = store.get('quick');
-    if (!raw) { this.app.toasts.say('No quicksave yet. Press F6 to make one.'); return; }
-    try {
-      const sim = Sim.restore(raw);
-      this.app.go(new FlightScreen(this.app, sim, this.hooks));
-    } catch (e) { this.app.toasts.say((e as Error).message, 'bad'); }
+  private quickload(): void { this.game.quickload(); }
+
+  private freeze(): () => void {
+    this.paused = true;
+    return () => { this.paused = false; };
   }
-  relaunch(): void {
-    if (this.sim.design) this.app.go(FlightScreen.start(this.app, this.sim.design, this.hooks));
+  /** Ways to start over, with their price in mission mode. */
+  private ways(): Choice[] {
+    const g = this.game;
+    const d = this.sim.design;
+    if (!d) return [{ label: 'Back to the hangar', run: () => g.hangar(g.mode) }];
+    const lost = g.missionsThisFlight(this.flight).length;
+    const undo = g.undoable(this.flight);
+    const money = g.mode !== 'missions' ? '' : !undo ? '' : lost ? 'Money back, new missions undone' : 'Money back';
+    const list: Choice[] = [];
+    if (undo) list.push({ label: 'Revert to launch', hint: money || 'Tanks full again', run: () => g.revertToLaunch(this.flight, d) });
+    if (undo) list.push({ label: 'Revert to hangar', hint: money || 'Change the rocket', run: () => g.revertToHangar(this.flight, d) });
+    if (g.mode === 'missions') list.push({ label: 'End this flight', hint: 'Keep missions, lose the ship', run: () => g.hangar('missions', d) });
+    return list;
   }
   private pause(): void {
-    this.paused = true;
-    const resume = (): void => { this.paused = false; };
+    const go = this.freeze();
+    const g = this.game;
     this.app.dialog({
-      title: 'Paused', onClose: resume,
+      title: 'Paused', onClose: go, wide: true, cls: 'pause',
       choices: [
-        { label: 'Resume', hint: 'Esc', primary: true, run: resume },
-        { label: 'Quicksave', hint: 'F6', disabled: !!this.sim.over, run: () => { resume(); this.quicksave(); } },
-        { label: 'Quickload', hint: 'F8', disabled: !store.get('quick'), run: () => { resume(); this.quickload(); } },
-        { label: 'Revert to launch', hint: 'Back to the pad with a full tank', run: () => this.relaunch() },
-        { label: 'Revert to hangar', hint: 'Change the rocket', run: () => this.hooks.hangar(this.sim.design) },
-        { label: 'Controls', hint: 'H', run: () => { resume(); this.help(); } },
+        { label: 'Resume', hint: 'Esc', primary: true, run: go },
+        { label: 'Quicksave', hint: 'F6', disabled: !!this.sim.over, run: () => { go(); this.quicksave(); } },
+        { label: 'Quickload', hint: 'F8', disabled: !g.savedFlight(), run: () => { go(); this.quickload(); } },
+        ...this.ways(),
+        { label: 'Controls', hint: 'H', run: () => g.help(go) },
+        { label: 'Settings', run: () => g.settings(() => { this.view.shakeScale = this.app.settings.shake ? 1 : 0; go(); }) },
+        { label: 'Main menu', hint: this.busy() ? 'Leaves this flight' : '', run: () => this.quit() },
       ],
     });
   }
-  private help(): void {
-    this.paused = true;
-    const resume = (): void => { this.paused = false; };
-    this.app.dialog({ title: 'Controls', wide: true, body: helpBody(), onClose: resume, choices: [{ label: 'Back to the flight', primary: true, run: resume }] });
+  private quit(): void {
+    const go = this.freeze();
+    if (!this.busy()) { this.game.menu(); return; }
+    this.app.dialog({
+      title: 'Leave this flight?', onClose: go, body: ['Without a quicksave this flight is gone for good.'],
+      choices: [
+        { label: 'Quicksave and leave', primary: true, run: () => { this.quicksave(); this.game.menu(); } },
+        { label: 'Leave without saving', danger: true, run: () => this.game.menu() },
+        { label: 'Stay', run: go },
+      ],
+    });
+  }
+  private help(): void { this.game.help(this.freeze()); }
+  private board(): void { showMissions(this.app, this.game.career, this.freeze()); }
+
+  private facts(): HTMLElement {
+    const s = this.sim;
+    const L = s.log;
+    const row = (a: string, b: string): HTMLElement[] => [h('dt', null, a), h('dd', null, b)];
+    const moons = (['cinder', 'wisp'] as const).filter((m) => L.passed[m] !== undefined);
+    const far = moons.map((m) => (L.landed[m] ? `Landed on ${BODIES[m].name}` : `Passed ${BODIES[m].name} at ${dist(L.passed[m]!)}`));
+    return h('dl', { class: 'facts' }, ...row('Flight time', span(s.time - (s.launched ?? s.time))), ...row('Highest point over Tessel', dist(L.maxAlt)),
+      ...row('Top speed', speed(L.maxSpeed)), ...row('Hardest push', `${L.maxG.toFixed(1)} g`),
+      ...(L.orbited ? row('Tessel', 'Orbited') : []), ...far.flatMap((f) => row('Moon', f)));
+  }
+  /** The ship is gone: offer the ways to go on. */
+  private lost(): void {
+    const g = this.game;
+    this.app.dialog({
+      title: 'Flight over', cls: 'result', body: [this.sim.over ?? '', this.facts()],
+      choices: [...this.ways().map((c, i) => (i === 0 ? { ...c, primary: true } : c)),
+        ...(g.savedFlight() ? [{ label: 'Quickload', hint: 'F8', run: () => this.quickload() }] : []),
+        { label: 'Look around first', hint: 'Esc brings the menu back' }],
+    });
+  }
+  private recover(): void {
+    const g = this.game;
+    const go = this.freeze();
+    const s = this.sim;
+    const crew = s.ship.parts.reduce((n, p) => n + (PART[p.type].crew ?? 0), 0);
+    const d = s.design;
+    const back = g.recover(s, this.flight);
+    const words = crew ? `${crew === 1 ? 'The Bolt climbs' : `All ${crew} Bolts climb`} out, a little singed and very pleased.` : 'The ground crew wheels it back to the hangar.';
+    this.app.dialog({
+      title: s.log.home ? 'Welcome home' : 'Back on the ground', cls: 'result', closable: back === null, onClose: go,
+      body: [words, this.facts(), ...(back ? [h('p', { class: 'refund' }, `The parts that came back are worth ${money(back)} cogs.`)] : [])],
+      choices: [
+        { label: 'To the hangar', primary: true, run: () => g.hangar(g.mode, d) },
+        ...(back === null && d ? [{ label: 'Launch it again', run: () => g.revertToLaunch(this.flight, d) }] : []),
+        { label: 'Main menu', run: () => g.menu() },
+      ],
+    });
   }
 
   key(code: string): boolean {
@@ -166,6 +230,13 @@ export class FlightScreen implements Screen {
         c.throttle = clamp(c.throttle + (up - dn) * dt * 0.55, 0, 1);
       }
       this.view.step(dt, () => this.events());
+      if ((this.check += dt) > 0.4) {
+        this.check = 0;
+        this.game.progress(s);
+        const m = this.game.mode === 'missions' && !this.mapOpen ? nextMission(this.game.career) : null;
+        this.hud.setGoal(m?.name ?? '', m?.brief ?? '');
+      }
+      if (s.over && !this.told && (this.ended += dt) > 2.6) { this.told = true; this.lost(); }
     }
     const w = this.app.world;
     w.camera.aspect = this.app.width / this.app.height;

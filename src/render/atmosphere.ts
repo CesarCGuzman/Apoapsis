@@ -33,6 +33,12 @@ float chapman(float h, float c) {
   float k0 = sqrt(x0);
   return min(400.0, 2.0 * k0 * exp(min(20.0, X - x0)) - k / (1.0 - k * c) * exp(-h));
 }
+/** Does a ray hit the solid planet? Writing logarithmic depth turns off early depth tests, so hidden sky must skip itself.
+    The sphere is a kilometre smaller than the planet because distant terrain is made of flat facets. */
+bool behindGround(vec3 ro, vec3 rd) {
+  float b = dot(ro, rd);
+  return b < 0.0 && b * b - dot(ro, ro) + 0.9960 > 0.0;
+}
 /** Sunlight colour that survives down to a point (p in planet radii from the centre). */
 vec3 sunAt(vec3 p) {
   float r = length(p);
@@ -103,10 +109,12 @@ export class Sky {
         varying vec3 vP;
         ${AIR_GLSL}
         void main() {
-          #include <logdepthbuf_fragment>
           vec3 ro = (cameraPosition - uCenter) / AR;
+          vec3 rd = normalize(vP);
+          if (behindGround(ro, rd)) discard;
+          #include <logdepthbuf_fragment>
           vec3 inl, tr;
-          airMarch(ro, normalize(vP), 1e3, 14, inl, tr);
+          airMarch(ro, rd, 1e3, 10, inl, tr);
           float bright = max(inl.r, max(inl.g, inl.b));
           gl_FragColor = vec4(inl, clamp(bright * 3.0 + (1.0 - tr.g) * 0.4, 0.0, 1.0));
           #include <tonemapping_fragment>

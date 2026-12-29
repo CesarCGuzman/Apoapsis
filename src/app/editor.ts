@@ -37,6 +37,8 @@ export interface Rules {
 }
 
 export interface EditorHooks {
+  /** storage key for the rocket on the bench */
+  bench: string;
   rules: Rules;
   launch(d: Design): void;
   menu(): void;
@@ -49,6 +51,8 @@ export class Editor implements Screen {
   readonly root: HTMLElement;
   design: Design;
   held: Fragment | null = null;
+  /** has the player moved the camera yet? */
+  looked = false;
   private yaw = 0;
   private sym = 1;
   private snap = true;
@@ -111,7 +115,7 @@ export class Editor implements Screen {
     this.free = HULL.clone();
     this.free.transparent = true;
     this.free.opacity = 0.62;
-    this.design = start ? cloneDesign(start) : parseDesign(store.get('bench')) ?? emptyDesign();
+    this.design = start ? cloneDesign(start) : parseDesign(store.get(hooks.bench)) ?? emptyDesign();
 
     const tool = (name: string, tip: string, fn: () => void): HTMLButtonElement =>
       h('button', { class: 'tool', title: tip, 'aria-label': tip, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); fn(); } }, icon(name, 20) as unknown as Node);
@@ -127,7 +131,7 @@ export class Editor implements Screen {
 
     const tabs = h('div', { class: 'tabs', role: 'tablist' });
     for (const c of CATEGORIES) {
-      const b = h('button', { role: 'tab', onclick: () => { this.cat = c.id; this.drawParts(); b.blur(); } }, c.name);
+      const b = h('button', { role: 'tab', 'data-tab': c.id, onclick: () => { this.cat = c.id; this.drawParts(); b.blur(); } }, c.name);
       this.tabs.set(c.id, b);
       tabs.append(b);
     }
@@ -148,7 +152,7 @@ export class Editor implements Screen {
 
     const syms = h('div', { class: 'paper symbar' }, h('span', null, 'Symmetry'));
     for (const n of SYMS) {
-      const b = h('button', { class: 'pchip', title: `Side parts come in ${n === 1 ? 'ones' : `sets of ${n}`} (C)`, onclick: () => { this.setSym(n); b.blur(); } }, `${n}×`);
+      const b = h('button', { class: 'pchip', 'data-sym': String(n), title: `Side parts come in ${n === 1 ? 'ones' : `sets of ${n}`} (C)`, onclick: () => { this.setSym(n); b.blur(); } }, `${n}×`);
       this.symBtns.set(n, b);
       syms.append(b);
     }
@@ -176,14 +180,14 @@ export class Editor implements Screen {
     this.history = this.history.slice(0, this.at + 1);
     const s = JSON.stringify(this.design);
     if (this.history[this.at] !== s) { this.history.push(s); if (this.history.length > 200) this.history.shift(); this.at = this.history.length - 1; }
-    store.set('bench', this.design);
+    store.set(this.hooks.bench, this.design);
     this.refresh();
   }
   private restore(i: number): void {
     this.at = clamp(i, 0, this.history.length - 1);
     this.design = JSON.parse(this.history[this.at]) as Design;
     this.held = null;
-    store.set('bench', this.design);
+    store.set(this.hooks.bench, this.design);
     this.refresh();
   }
   undo(): void { if (this.held) this.restore(this.at); else if (this.at > 0) this.restore(this.at - 1); }
@@ -230,7 +234,7 @@ export class Editor implements Screen {
     const funds = this.hooks.rules.funds();
     if (funds !== null && designCost(d) > funds) bad.push(`Costs ${money(designCost(d))} cogs and you have ${money(funds)}.`);
     if (bad.length) { this.app.dialog({ title: 'Not ready to launch', body: bad, choices: [{ label: 'Back to work', primary: true }] }); return; }
-    store.set('bench', d);
+    store.set(this.hooks.bench, d);
     this.hooks.launch(cloneDesign(d));
   }
 
@@ -256,6 +260,8 @@ export class Editor implements Screen {
     this.held = null;
     this.commit();
   }
+  get symmetry(): number { return this.sym; }
+  get tab(): string { return this.cat; }
   private setSym(n: number): void {
     this.sym = n;
     for (const [k, b] of this.symBtns) flag(b, 'on', k === n);
@@ -375,13 +381,14 @@ export class Editor implements Screen {
   }
   drag(dx: number, dy: number, e: PointerEvent): void {
     if (!this.press?.moved) return;
+    this.looked = true;
     if (e.buttons & 6) this.pan = clamp(this.pan + dy * this.distNow * 0.0014, -25, 25);
     else {
       this.az += dx * 0.006;
       this.el = clamp(this.el + dy * 0.005, -0.12, 1.3);
     }
   }
-  wheel(f: number): void { this.dist = clamp(this.dist * f, 5, 31); }
+  wheel(f: number): void { this.looked = true; this.dist = clamp(this.dist * f, 5, 31); }
 
   key(code: string, e: KeyboardEvent): boolean {
     const ctrl = e.ctrlKey || e.metaKey;

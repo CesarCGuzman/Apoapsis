@@ -59,6 +59,8 @@ export class App {
     this.world.setQuality(QUALITY[this.settings.quality]);
     this.resize();
   }
+  /** Play an interface sound. */
+  sound(_name: 'click' | 'mission'): void { /* wired up by the audio engine */ }
   saveSettings(): void {
     this.applySettings();
     store.set('settings', this.settings);

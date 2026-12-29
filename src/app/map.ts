@@ -141,7 +141,7 @@ export class MapView {
       });
       f.addEventListener('keydown', (e) => { if (e.key === 'Enter') f.blur(); });
       this.fields[axis] = f;
-      return h('div', { class: 'axis' }, icon(glyph, 18, TINT[glyph]) as unknown as Node, h('span', null, name),
+      return h('div', { class: 'axis', 'data-axis': axis }, icon(glyph, 18, TINT[glyph]) as unknown as Node, h('span', null, name),
         h('button', { class: 'step', 'aria-label': `Less ${name}`, onclick: () => this.nudge(axis, -this.stepSize) }, '−'), f,
         h('button', { class: 'step', 'aria-label': `More ${name}`, onclick: () => this.nudge(axis, this.stepSize) }, '+'));
     };
@@ -151,7 +151,8 @@ export class MapView {
       steps.append(b);
     }
     const shift = (s: number, name: string): HTMLElement => h('button', { class: 'chip', onclick: () => this.edit((n) => { n.t = Math.max(this.sim.time + 5, n.t + s); }) }, name);
-    this.emptyBox = h('p', { class: 'dim' }, 'Click your path to plan a burn, then pull the handles to shape the new orbit.');
+    const quick = (at: 'ap' | 'pe', label: string): HTMLElement => h('button', { class: 'small', 'data-add': at, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.addAt(at); } }, label);
+    this.emptyBox = h('div', null, h('p', { class: 'dim' }, 'Click your path to plan a burn, then pull the handles to shape the new orbit.'), h('div', { class: 'row' }, quick('ap', 'At apoapsis'), quick('pe', 'At periapsis')));
     this.nodeBox = h('div', { class: 'hidden' },
       line('pro', 'Prograde', 'prograde'), line('nrm', 'Normal', 'normal'), line('rad', 'Radial', 'radialOut'), steps,
       h('div', { class: 'steps' }, h('span', null, 'When'), shift(-60, '−1m'), shift(-5, '−5s'), shift(5, '+5s'), shift(60, '+1m'),
@@ -232,6 +233,16 @@ export class MapView {
     this.sim.nodes.splice(this.sel, 1);
     this.sel = Math.max(0, Math.min(this.sel, this.sim.nodes.length - 1));
     this.stale = true;
+  }
+  private addAt(at: 'ap' | 'pe'): void {
+    const s = this.sim;
+    if (s.ship.rest) { this.say('Launch first, then plan burns'); return; }
+    const o = s.orbit();
+    if (at === 'ap' && o.el.e >= 1) { this.say('This path escapes, so it has no apoapsis'); return; }
+    const t = at === 'ap' ? o.nextAp(s.time) : o.nextPe(s.time);
+    if (at === 'pe' && o.el.rp < s.body.radius) { this.say('The periapsis is underground'); return; }
+    if (!Number.isFinite(t) || t < s.time) { this.say('That point is already behind you'); return; }
+    this.addNode(t);
   }
   private addNode(t: number): void {
     if (this.sim.ship.rest) { this.say('Launch first, then plan burns'); return; }
