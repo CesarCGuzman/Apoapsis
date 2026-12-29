@@ -387,3 +387,15 @@ input[type='range']::-moz-range-thumb { width: 1rem; height: 1rem; border-radius
 .coach-text b { padding-right: 3.2rem; }
 .btn span, .menu-row button { white-space: nowrap; }
 .menu-row button { padding: 0.32rem 0.75rem 0.42rem; }
+
+/* ---- large text or narrow windows ---- */
+.tight .rail { bottom: 11.3rem; }
+.tight .hangar-bar .rocket-name { width: 8.5rem; }
+.tight .parts, .tight .staging { width: 15.4rem; }
+.tight .part-info { left: 16.8rem; }
+.tight .hint { max-width: 26rem; }
+.tight .topbar { left: 55%; gap: 0.6rem; padding: 0.4rem 0.8rem 0.45rem; }
+.tight .topbar .warp kbd { margin: 0 0.12rem; }
+.tight .topbar .warp b { min-width: 3.4rem; }
+.tight .coach { width: 26rem; }
+.tight .coach.side { width: 20rem; }

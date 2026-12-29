@@ -160,6 +160,7 @@ export class Editor implements Screen {
     syms.append(this.snapBtn);
     this.root = h('div', { class: 'hangar-ui' }, bar, left, right, syms, this.info, this.hint, this.tip);
     app.ui.append(this.root);
+    app.audio.setMood('hangar');
     window.addEventListener('pointermove', this.chipMove);
     window.addEventListener('pointerup', this.chipUp);
     window.addEventListener('pointermove', this.follow);
@@ -233,7 +234,7 @@ export class Editor implements Screen {
     if (locked.length) bad.push(`Not unlocked yet: ${locked.join(', ')}.`);
     const funds = this.hooks.rules.funds();
     if (funds !== null && designCost(d) > funds) bad.push(`Costs ${money(designCost(d))} cogs and you have ${money(funds)}.`);
-    if (bad.length) { this.app.dialog({ title: 'Not ready to launch', body: bad, choices: [{ label: 'Back to work', primary: true }] }); return; }
+    if (bad.length) { this.app.sound('deny'); this.app.dialog({ title: 'Not ready to launch', body: bad, choices: [{ label: 'Back to work', primary: true }] }); return; }
     store.set(this.hooks.bench, d);
     this.hooks.launch(cloneDesign(d));
   }
@@ -242,12 +243,13 @@ export class Editor implements Screen {
 
   private fromList = 0;
   pick(type: string): void {
-    if (!this.hooks.rules.unlocked(type)) { this.app.toasts.say(this.hooks.rules.lockNote(type)); return; }
+    if (!this.hooks.rules.unlocked(type)) { this.app.toasts.say(this.hooks.rules.lockNote(type)); this.app.sound('deny'); return; }
     if (this.held) this.restore(this.at);
     this.fromList = performance.now();
     this.hold(singlePart(type));
   }
   private hold(f: Fragment | null): void {
+    if (f) this.app.sound('pick');
     this.held = f;
     this.yaw = 0;
     this.mount = null;
@@ -258,6 +260,7 @@ export class Editor implements Screen {
   private drop(): void {
     if (!this.held) return;
     this.held = null;
+    this.app.sound('remove');
     this.commit();
   }
   get symmetry(): number { return this.sym; }
@@ -282,6 +285,7 @@ export class Editor implements Screen {
       else { this.app.toasts.say('Move it close to a glowing joint, or onto the side of a part'); return; }
       const again = e.shiftKey ? this.held : null;
       this.held = null;
+      this.app.sound('place');
       this.commit();
       if (again) this.hold(again);
       this.frameRocket(true);
@@ -301,6 +305,7 @@ export class Editor implements Screen {
   }
   private remove(id: number): void {
     detach(this.design, id);
+    this.app.sound('remove');
     this.hover = 0;
     this.commit();
   }
@@ -628,7 +633,10 @@ export class Editor implements Screen {
         h('div', { class: 'stage-foot' }, ...(m > 0 ? [h('span', null, mass(m)), h('span', null, `${money(c)} cogs`)] : [h('span', null, 'Separation only')]), st.burn > 0 ? h('span', null, `${span(st.burn)} burn`) : null)));
       rows.push(h('div', { class: 'gap', 'data-gap': String(i) }, i === 0 ? 'Drop here to fire first' : 'Drop here for a new stage'));
     }
+    // Keep the first stage, at the bottom, in view as the list grows.
+    const low = this.stagesEl.scrollHeight - this.stagesEl.scrollTop - this.stagesEl.clientHeight < 12;
     this.stagesEl.replaceChildren(...(d.stages.length ? rows : [h('p', { class: 'empty' }, 'Engines, decouplers and parachutes you add will line up here. The bottom stage fires first.')]));
+    if (low) this.stagesEl.scrollTop = this.stagesEl.scrollHeight;
     flag(this.autoBtn, 'on', !d.custom);
 
     const wet = d.parts.reduce((s, p) => s + def(p).mass + def(p).fuel + (def(p).ablator ?? 0), 0);

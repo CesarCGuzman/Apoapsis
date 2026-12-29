@@ -103,6 +103,8 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
       uTime: { value: 0 },
       uLand: { value: b.hasOcean ? 0 : 1 },
       uLift: { value: 0 },
+      uLamp: { value: new THREE.Vector4() },
+      uLampR: { value: 30 },
     },
     vertexShader: /* glsl */ `
       attribute vec4 aData;
@@ -147,6 +149,8 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
       uniform float uTime;
       uniform float uLand;
       uniform float uLift;
+      uniform vec4 uLamp;
+      uniform float uLampR;
       varying vec4 vData;
       varying vec3 vN;
       varying vec3 vUp;
@@ -193,7 +197,7 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
           alb *= 0.78 + 0.20 * d1.x + 0.12 * d2.y + 0.12 * d3.y;
           float nl = max(0.0, dot(n, uSun)) * smoothstep(-0.02, 0.04, sunUp + 0.02);
           col = alb * (vec3(1.42, 1.32, 1.14) * nl * shadow * vSun);
-          vec3 amb = uAir > 0.5 ? mix(vec3(0.018, 0.024, 0.04), vec3(0.22, 0.28, 0.30), day) : vec3(0.030, 0.032, 0.040);
+          vec3 amb = uAir > 0.5 ? mix(vec3(0.040, 0.056, 0.092), vec3(0.22, 0.28, 0.30), day) : vec3(0.052, 0.056, 0.070);
           col += alb * amb * (0.75 + 0.25 * dot(n, up));
           #ifdef SHORE
           col = mix(vec3(0.93, 0.9, 0.82) * (0.25 + 1.6 * nl * shadow) , col, smoothstep(0.0, 2.2, vData.x + d1.y * 1.2));
@@ -212,11 +216,18 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
           float fres = pow(1.0 - max(0.0, dot(-dv, wn)), 4.0);
           vec3 hv = normalize(uSun - dv);
           float spec = pow(max(0.0, dot(wn, hv)), 220.0) * 1.6 + pow(max(0.0, dot(up, hv)), 60.0) * 0.16;
-          col = water * (vec3(1.25, 1.2, 1.05) * nl * vSun * shadow + mix(vec3(0.01, 0.015, 0.03), vec3(0.24, 0.30, 0.32), day));
+          col = water * (vec3(1.25, 1.2, 1.05) * nl * vSun * shadow + mix(vec3(0.05, 0.075, 0.13), vec3(0.24, 0.30, 0.32), day));
           col += fres * mix(vec3(0.004), vec3(0.14, 0.26, 0.28), day);
           col += spec * vSun * smoothstep(-0.02, 0.05, sunUp) * vec3(1.0, 0.88, 0.7) * shadow;
           float foam = smoothstep(3.2, 0.0, depth + d1.x * 2.6 - 0.6);
           col = mix(col, vec3(0.85, 0.86, 0.8) * (0.12 + 0.85 * nl), foam * 0.7);
+        }
+        // The ship's landing lamps: a warm pool on dark ground.
+        if (uLamp.w > 0.0) {
+          vec3 tl = uLamp.xyz - vRel;
+          float q = length(tl) / uLampR;
+          float lamp = uLamp.w * max(0.0, dot(n, tl / max(length(tl), 0.01))) / (1.0 + q * q * q);
+          col += lamp * vec3(1.15, 0.98, 0.72) * (uLand > 0.5 || vData.x > 0.0 ? ground(vData.x, vData.y, slope, nn, vLat) * (0.7 + 0.35 * d1.x + 0.2 * d2.y) : vec3(0.05, 0.20, 0.22) * (0.6 + 0.8 * d1.x));
         }
         col = col * vTr + vIn;
         // The map shows a little of the night side.

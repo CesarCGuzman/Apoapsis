@@ -27,6 +27,7 @@ export class FlightView {
   dist = 26;
   private distNow = 26;
   private lag: V3 = v3();
+  private canopy = 0;
   shakeScale = 1;
 
   constructor(private world: WorldView, public sim: Sim) {
@@ -145,8 +146,12 @@ export class FlightView {
     this.fx.update(s, ships, this.origin, moved, running ? simDt : 0, this.clock, warping);
     this.lag = scale(this.lag, Math.exp(-dt * 3.5));
     this.distNow += (this.dist - this.distNow) * Math.min(1, dt * 9);
+    // Step back and look up a little to take in an open parachute.
+    const canopy = s.ship.rest ? 0 : Math.max(0, ...s.ship.parts.map((p) => (p.chute === 'open' ? 5 + 12 * p.open : p.chute === 'reefed' ? 5 * p.open : 0)));
+    this.canopy += (canopy - this.canopy) * Math.min(1, dt * 1.5);
     this.placeCamera(dt);
     w.fitShadow(Math.max(6, s.ship.size));
+    w.setLamp(s.ship.parts.length && !s.over ? Math.max(0, s.groundHeight()) : 1e9);
     w.update(s.body, this.origin, this.time, budgetMs, this.clock);
   }
 
@@ -158,10 +163,10 @@ export class FlightView {
     const dir = add(add(scale(f.east, Math.cos(this.az) * ce), scale(f.north, Math.sin(this.az) * ce)), scale(f.up, Math.sin(this.el)));
     // Look at the middle of the hull rather than its balance point.
     const mid = this.middle(s.ship);
-    let target = add(this.lag, qrot(this.q, mid));
+    let target = addS(add(this.lag, qrot(this.q, mid)), f.up, this.canopy * 0.42);
     const sh = this.fx.shake * this.shakeScale;
     if (sh > 0.01 && dt > 0) target = add(target, v3((Math.random() - 0.5) * sh * 0.5, (Math.random() - 0.5) * sh * 0.5, (Math.random() - 0.5) * sh * 0.5));
-    let c = addS(target, dir, this.distNow);
+    let c = addS(target, dir, this.distNow + this.canopy * 1.25);
     const wp = add(this.origin, c);
     const floor = WorldView.floor(s.body, wp, this.time);
     const h = Math.sqrt(wp.x * wp.x + wp.y * wp.y + wp.z * wp.z) - floor;

@@ -30,15 +30,18 @@ export class FlightFx {
       const p = T(sub(e.pos, origin));
       const drift = T(sub(e.vel, sim.body.atmo ? sub(sim.ship.vel, sim.surfaceVelocity()) : v3()));
       const near = Math.max(0, 1 - p.length() / 900);
+      // Only air can hold the fire back; in vacuum it flies on with the ship.
+      const thin = 1 - Math.min(1, airPressure(sim.body, sim.altitude) * 20);
+      const hold = (k: number): number => k + (1 - k) * thin;
       this.shake = Math.min(1, this.shake + 0.5 * e.size * near);
       const air = airPressure(sim.body, sim.altitude);
       const s = 0.8 + e.size;
       this.flashes.add(p.clone(), 16 * s, 0.5);
-      for (let i = 0; i < 8 + 8 * s; i++) {
-        this.fire.spawn({ p: p.clone().add(jit(1.4)), v: drift.clone().multiplyScalar(0.7).add(jit(17 * s)), life: 0.4 + Math.random() * 0.7, r0: 0.35 * s, r1: (1.1 + Math.random() * 1.6) * s, c0: 0xfff0b8, c1: 0xe04a18, drag: 1.8, glow: 1 });
+      for (let i = 0; i < 12 + 12 * s; i++) {
+        this.fire.spawn({ p: p.clone().add(jit(1.4)), v: drift.clone().multiplyScalar(hold(0.7)).add(jit(13 * s)), life: 0.35 + Math.random() * 0.6, r0: 0.35 * s, r1: (0.5 + Math.random() * 0.9) * s, c0: 0xfff0b8, c1: 0xe04a18, drag: 1.8 * (1 - thin), glow: 1 });
       }
       for (let i = 0; i < 7 * s; i++) {
-        this.smoke.spawn({ p: p.clone().add(jit(2)), v: drift.clone().multiplyScalar(0.6).add(jit(9 * s)), life: 2 + Math.random() * 2.4, r0: 0.6 * s, r1: (2.2 + Math.random() * 2.4) * s, c0: 0x6b564b, c1: 0xb9a894, drag: 0.2 + 1.6 * air, fall: -0.6 * air });
+        this.smoke.spawn({ p: p.clone().add(jit(2)), v: drift.clone().multiplyScalar(hold(0.6)).add(jit(8 * s)), life: 1.6 + Math.random() * 2.2, r0: 0.4 * s, r1: (1.1 + Math.random() * 1.5) * s, c0: 0x6b564b, c1: 0xb9a894, drag: 1.7 * (1 - thin), fall: -0.6 * air });
       }
       const g = sim.body.g;
       for (let i = 0; i < 9 * s; i++) {
@@ -56,7 +59,7 @@ export class FlightFx {
       const p = T(sub(e.pos, origin));
       const air = T(sim.surfaceVelocity());
       this.flashes.add(p.clone(), 3 * e.size, 0.18);
-      for (let i = 0; i < 12; i++) this.smoke.spawn({ p: p.clone().add(jit(e.size * 1.6)), v: air.clone().add(jit(9)), life: 0.5 + Math.random() * 0.7, r0: 0.12, r1: 0.4 + Math.random() * 0.4, c0: 0xf3e4c8, c1: 0xc9b9a0, drag: 2 });
+      for (let i = 0; i < 12; i++) this.smoke.spawn({ p: p.clone().add(jit(e.size * 1.6)), v: air.clone().add(jit(9)), life: 0.5 + Math.random() * 0.7, r0: 0.12, r1: 0.4 + Math.random() * 0.4, c0: 0xf3e4c8, c1: 0xc9b9a0, drag: 2 * Math.min(1, airPressure(sim.body, sim.altitude) * 20) });
     } else if (e.kind === 'chuteLost') {
       const p = T(sub(e.pos, origin));
       for (let i = 0; i < 10; i++) this.smoke.spawn({ p: p.clone(), v: T(sim.surfaceVelocity()).multiplyScalar(0.8).add(jit(14)), life: 1.2, r0: 0.3, r1: 0.2, c0: 0xe0642f, c1: 0xf3e4c8, drag: 0.8 });
@@ -86,7 +89,7 @@ export class FlightFx {
     const vel = sim.surfaceVelocity();
     const sp = len(vel);
     const flux = Math.sqrt(airDensity(b, alt)) * sp ** 3;
-    const goal = sim.ship.parts.length ? THREE.MathUtils.smoothstep(flux, 1.6e8, 9e8) : 0;
+    const goal = sim.ship.parts.length ? THREE.MathUtils.smoothstep(flux, 1.9e8, 5e8) : 0;
     this.plasma += (goal - this.plasma) * Math.min(1, dt * 4);
     if (this.plasma > 0.01 && sp > 100) {
       const dir = scale(vel, 1 / sp);
@@ -126,33 +129,36 @@ export class FlightFx {
       const e = d.engine!;
       const k = e.solid ? 1 : sim.ctl.throttle;
       const nozzle = add(s.at, qrot(s.q, sub(add(p.pos, v3(0, -d.h / 2, 0)), v.com)));
-      const rate = ((e.solid ? 34 : 20) * k * Math.min(1, press * 6)) / Math.sqrt(lit.length);
+      // Lay the trail by distance flown, so it stays a ribbon at speed instead of thinning into dots.
+      const thick = Math.min(1, press * 5);
+      const pace = len(surf);
+      const rate = (Math.min(70, 16 + pace / 9) * (e.solid ? 1.25 : 1) * k * thick) / Math.sqrt(lit.length);
       let n = (this.debt.get(p.id) ?? 0) + rate * dt;
       while (n >= 1) {
         n--;
         const f = Math.random();
         const pos = T(nozzle).addScaledVector(T(back), e.exit * 9).addScaledVector(T(surf), -f * dt);
-        const big = e.solid ? 1.25 : 0.85;
+        const big = (e.solid ? 1.3 : 1) * (0.75 + 0.5 * Math.random());
         this.smoke.spawn({
-          p: pos.add(jit(e.exit)), v: T(surf).addScaledVector(T(back), 26 + 14 * Math.random()).add(jit(4)), life: (e.solid ? 2.8 : 1.5) + Math.random() * 1.6,
-          r0: e.exit * 1.1 * big, r1: e.exit * (4 + 3 * Math.random()) * big, c0: e.solid ? 0xffe2b4 : 0xfff3df, c1: e.solid ? 0xbfae99 : 0xd9cdbd, drag: 2.2, fall: -0.5,
+          p: pos.add(jit(e.exit * 1.5)), v: T(surf).multiplyScalar(0.06).addScaledVector(T(back), 22 + 14 * Math.random()).add(jit(5)), life: (e.solid ? 4.2 : 2.8) + Math.random() * 2,
+          r0: e.exit * 1.3 * big, r1: e.exit * 9 * big, c0: e.solid ? 0xffdca6 : 0xfff3df, c1: e.solid ? 0xc4b29b : 0xe4dacb, drag: 1.7, fall: -0.4,
         });
       }
       this.debt.set(p.id, n);
       // Dust and spray kicked up by the jet.
       const down = -dot(back, localFrame(sim.ship.pos).up);
-      const reach = 10 + e.exit * 38;
+      const reach = 14 + e.exit * 55;
       if (gap < reach && down < -0.4 && mine) {
         const wet = sim.body.hasOcean && len(sim.ship.pos) - sim.body.radius - sim.groundHeight() < 0.5;
         const c = wet ? [0xf4fbfa, 0xa8dcd9] : DUST[sim.ship.body];
         const up = T(localFrame(sim.ship.pos).up);
-        let m = (this.debt.get(-p.id) ?? 0) + 30 * k * (1 - gap / reach) * dt;
+        let m = (this.debt.get(-p.id) ?? 0) + (press > 0.01 ? 85 : 45) * k * (1 - gap / reach) * dt;
         while (m >= 1) {
           m--;
           const dir = jit(2);
           dir.addScaledVector(up, -dir.dot(up)).normalize();
           const ground = T(nozzle).addScaledVector(up, -(T(nozzle).dot(up) + height) + 0.3);
-          this.smoke.spawn({ p: ground.addScaledVector(dir, e.exit * 2), v: dir.multiplyScalar(9 + 9 * Math.random()).addScaledVector(up, 1 + Math.random() * 2), life: 1.2 + Math.random() * 1.6, r0: 0.3, r1: 0.9 + e.exit * 2.4 * Math.random(), c0: c[0], c1: c[1], drag: press > 0.01 ? 1.6 : 0.25, fall: press > 0.01 ? 0 : sim.body.g });
+          this.smoke.spawn({ p: ground.addScaledVector(dir, e.exit * 2), v: dir.multiplyScalar(press > 0.01 ? 16 + 20 * Math.random() : 9 + 14 * Math.random()).addScaledVector(up, 1 + Math.random() * 3), life: (press > 0.01 ? 2.6 : 1.3) + Math.random() * 1.8, r0: 0.4, r1: (press > 0.01 ? 1.6 : 0.5) + e.exit * (press > 0.01 ? 7 : 1.6) * Math.random(), c0: c[0], c1: c[1], drag: press > 0.01 ? 1.6 : 0.25, fall: press > 0.01 ? 0 : sim.body.g });
         }
         this.debt.set(-p.id, m);
       }

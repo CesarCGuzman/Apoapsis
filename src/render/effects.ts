@@ -164,8 +164,15 @@ export class Puffs {
   private col = new THREE.Color();
 
   constructor(readonly max = 900, glowing = false) {
-    const mat = glowing ? new THREE.MeshBasicMaterial({ toneMapped: false }) : new THREE.MeshLambertMaterial({ flatShading: true });
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat, max);
+    const mat = glowing ? new THREE.MeshBasicMaterial({ toneMapped: false, vertexColors: true }) : new THREE.MeshLambertMaterial({ flatShading: true });
+    const geo = new THREE.IcosahedronGeometry(1, 1);
+    if (glowing) {
+      // Fire is its own light, so paint the facets instead of shading them.
+      const tone = new Float32Array(geo.getAttribute('position').count * 3);
+      for (let i = 0; i < tone.length; i += 9) tone.fill(0.66 + 0.42 * Math.abs(Math.sin(i * 12.9)), i, i + 9);
+      geo.setAttribute('color', new THREE.BufferAttribute(tone, 3));
+    }
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;

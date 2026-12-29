@@ -44,7 +44,7 @@ export class MenuScreen implements Screen {
     const quick = (['missions', 'sandbox'] as const).map((m) => game.savedFlight(m)).filter((q) => !!q).sort((a, b) => b!.at - a!.at)[0];
     const c = game.career;
     const fresh = c.flight === 0 && !c.done.length;
-    const item = (label: string, hint: string, run: () => void, cls = ''): HTMLElement => h('button', { class: `menu-item ${cls}`, onclick: () => { app.sound('click'); run(); } }, h('b', null, label), h('span', null, hint));
+    const item = (label: string, hint: string, run: () => void, cls = ''): HTMLElement => h('button', { class: `menu-item ${cls}`, onclick: run }, h('b', null, label), h('span', null, hint));
     this.root = h('div', { class: 'menu' },
       h('h1', { html: LOGO }),
       h('nav', null,
@@ -58,6 +58,7 @@ export class MenuScreen implements Screen {
         h('button', { onclick: () => game.help() }, 'Controls'),
         !fresh ? h('button', { onclick: () => this.reset() }, 'Start over') : null));
     app.ui.append(this.root);
+    app.audio.setMood('menu');
     app.renderer.shadowMap.autoUpdate = true;
   }
 

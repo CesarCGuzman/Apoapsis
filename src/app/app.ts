@@ -1,5 +1,6 @@
 /** Owns the renderer, the frame loop and whichever screen is showing. */
 import * as THREE from 'three';
+import { Sound, UiSound } from '../audio/sound';
 import { QUALITY, WorldView } from '../render/world';
 import { Dialog, DialogSpec, closeDialogs, topDialog } from '../ui/dialog';
 import { Toasts } from '../ui/toast';
@@ -28,6 +29,7 @@ export class App {
   settings: Settings = loadSettings();
   screen: Screen | null = null;
   readonly toasts = new Toasts();
+  readonly audio = new Sound();
   width = 1;
   height = 1;
   /** smoothed frames per second */
@@ -49,6 +51,8 @@ export class App {
     window.addEventListener('resize', () => this.resize());
     this.pointer();
     this.input.onPress = (code, e) => this.press(code, e);
+    // Every button gives a small click.
+    ui.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest?.('button')) this.audio.ui('click'); });
     window.addEventListener('beforeunload', (e) => {
       if (this.settings.confirmLeave && this.screen?.busy()) e.preventDefault();
     });
@@ -57,10 +61,11 @@ export class App {
 
   applySettings(): void {
     this.world.setQuality(QUALITY[this.settings.quality]);
+    this.audio.setVolumes(this.settings.volume, this.settings.music);
     this.resize();
   }
   /** Play an interface sound. */
-  sound(_name: 'click' | 'mission'): void { /* wired up by the audio engine */ }
+  sound(name: UiSound): void { this.audio.ui(name); }
   saveSettings(): void {
     this.applySettings();
     store.set('settings', this.settings);
@@ -72,12 +77,16 @@ export class App {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[this.settings.quality].pixelRatio));
     this.renderer.setSize(this.width, this.height, false);
     const fit = Math.min(this.width / 1360, this.height / 768);
-    document.documentElement.style.fontSize = `${(16 * Math.min(1.7, Math.max(0.72, fit)) * this.settings.ui).toFixed(2)}px`;
+    const rem = 16 * Math.min(1.7, Math.max(0.72, fit)) * this.settings.ui;
+    document.documentElement.style.fontSize = `${rem.toFixed(2)}px`;
+    // Large text or a narrow window: stack things that would otherwise overlap.
+    this.ui.classList.toggle('tight', this.width / rem < 81);
   }
 
   go(next: Screen): void {
     closeDialogs();
     this.screen?.leave();
+    this.audio.quiet();
     this.input.release();
     this.screen = next;
   }

@@ -1,5 +1,6 @@
 /** The flight screen: controls, clock, dashboard and the view of the rocket. */
-import { BODIES } from '../core/bodies';
+import { carry } from '../audio/sound';
+import { BODIES, airDensity } from '../core/bodies';
 import { Hold, Sim, SimEvent, WARPS } from '../core/sim';
 import { clamp } from '../core/vec';
 import { Ball } from '../ui/ball';
@@ -54,7 +55,9 @@ export class FlightScreen implements Screen {
 
   private hold(h: Hold): void { this.sim.setHold(this.sim.ctl.hold === h ? 'off' : h); }
   private warp(i: number): void {
+    const was = this.sim.warp;
     const why = this.sim.setWarp(i);
+    if (this.sim.warp !== was) this.app.sound('warp');
     if (why && i > 0) this.app.toasts.say(why);
   }
   toggleMap(): void {
@@ -79,9 +82,41 @@ export class FlightScreen implements Screen {
     const list = this.sim.events.splice(0);
     for (const e of list) {
       this.view.fx.event(e, this.sim, this.sim.ship.pos);
+      this.hear(e);
       this.tell(e);
     }
   }
+
+  private hear(e: SimEvent): void {
+    const a = this.app.audio;
+    if (e.kind === 'soi') a.ui('soi');
+    else if (e.kind === 'warpDown') a.ui('warp');
+    else if (e.kind === 'landed' || e.kind === 'lost' || e.kind === 'chuteLost') return;
+    else a.world(e.kind, 'size' in e ? e.size : 1);
+  }
+  /** Feed the continuous engine, wind and plasma sounds. */
+  private listen(): void {
+    const s = this.sim;
+    let liquid = 0;
+    let solid = 0;
+    if (!this.paused && !this.curtain && !s.warp) {
+      for (const p of s.ship.parts) {
+        const e = PART[p.type].engine;
+        if (!e || !p.lit || !s.hasFuel(s.ship, p)) continue;
+        if (e.solid) solid += Math.sqrt(e.thrust / 400_000);
+        else liquid += s.ctl.throttle * Math.sqrt(e.thrust / 500_000);
+      }
+    }
+    const still = this.paused || !!this.curtain;
+    this.app.audio.flight({
+      liquid: Math.min(1.1, liquid), solid: Math.min(1.1, solid), air: carry(airDensity(s.body, s.altitude) / 1.225),
+      wind: still ? 0 : s.q, plasma: still ? 0 : this.view.fx.plasma,
+    });
+    this.app.audio.setMood(s.over || s.altitude < 60_000 && s.body.id === 'tessel' ? 'flight' : 'space');
+    // Two-tone warning while something is about to give way.
+    if (this.hud.alarming && !still && performance.now() - this.rang > 900) { this.rang = performance.now(); this.app.sound('alarm'); }
+  }
+  private rang = 0;
 
   private tell(e: SimEvent): void {
     if (e.kind === 'soi') this.app.toasts.say(e.to === 'tessel' ? 'Back in Tessel’s pull' : `Entering the pull of ${BODIES[e.to].name}`);
@@ -97,6 +132,7 @@ export class FlightScreen implements Screen {
   private quicksave(): void {
     if (this.sim.over) { this.app.toasts.say('Nothing left to save'); return; }
     const r = this.game.quicksave(this.sim, this.flight);
+    this.app.sound(r.ok ? 'save' : 'deny');
     this.app.toasts.say(r.ok ? 'Quicksaved' : `Quicksaved for now. ${r.why}`, r.ok ? 'good' : 'bad');
   }
   private quickload(): void { this.game.quickload(); }
@@ -247,6 +283,7 @@ export class FlightScreen implements Screen {
       this.map.frame(dt, this.app.width, this.app.height, this.view.time, this.view.origin, 4, this.view.wind);
     } else this.view.draw(dt, !this.paused && !this.curtain, this.curtain ? 60 : 5);
     this.hud.update(s, dt);
+    this.listen();
     this.app.renderer.render(w.scene, w.camera);
     ball!.update(s, this.view.q, this.view.origin);
     ball!.render(this.app.renderer, this.hud.ballRect());

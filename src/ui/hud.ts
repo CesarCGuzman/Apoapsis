@@ -120,6 +120,8 @@ export class Hud {
   private nodeBar = h('i');
   private home: HTMLButtonElement;
   private goal = h('button', { class: 'goal panel hidden', title: 'Mission board' });
+  /** a warning is showing */
+  alarming = false;
   private alarm = h('div', { class: 'alarm hidden' });
   private slow = 1;
   private stats: StageStat[] = [];
@@ -271,6 +273,7 @@ export class Hud {
     const warn = sim.over ? '' : sim.airLoad > 0.7 ? 'Too much side load: point into the wind' : sim.heat > 0.8 ? 'Overheating' : '';
     text(this.alarm, warn);
     flag(this.alarm, 'hidden', !warn);
+    this.alarming = !!warn;
   }
 
   private situation(sim: Sim, gh: number): string {

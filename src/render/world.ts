@@ -68,6 +68,14 @@ export class WorldView {
     c.updateProjectionMatrix();
   }
 
+  private lampPower = 0;
+  private lampReach = 30;
+  /** @param height metres between the ship and the ground */
+  setLamp(height: number): void {
+    this.lampPower = Math.min(1, Math.max(0, (1500 - height) / 900));
+    this.lampReach = Math.max(26, height * 1.5 + 14);
+  }
+
   /** Size the shadow box to the craft. */
   fitShadow(radius: number): void {
     const half = Math.min(60, Math.max(14, radius * 1.7 + 4));
@@ -95,6 +103,10 @@ export class WorldView {
       p.air.uCenter.value.set(center.x, center.y, center.z);
       p.material.uniforms.uTime.value = wind % 5000;
       p.material.uniforms.uLift.value = map ? 0.16 : 0;
+      // Lamps switch on by themselves close to dark ground.
+      const lamp = b === ref && !map ? this.lampPower * (1 - this.sunlit) : 0;
+      p.material.uniforms.uLamp.value.set(-camW.x, -camW.y, -camW.z, lamp);
+      p.material.uniforms.uLampR.value = this.lampReach;
       if (b.id === 'tessel') {
         this.sky.mesh.position.set(center.x, center.y, center.z);
         this.sky.uniforms.uCenter.value.set(center.x, center.y, center.z);
