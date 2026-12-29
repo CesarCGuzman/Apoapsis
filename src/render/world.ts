@@ -1,0 +1,141 @@
+/** Everything natural: planets, sky, sun, stars, clouds and the lights they imply. */
+import * as THREE from 'three';
+import { BODIES, BODY_LIST, Body, BodyId, SUN_DIR, bodyState, spinAngle, toFixed } from '../core/bodies';
+import { roughHeight } from '../core/terrain';
+import { V3, add, dot, len, norm, sub } from '../core/vec';
+import { Sky } from './atmosphere';
+import { PlanetMesh } from './planet';
+import { LaunchSite, Scatter } from './site';
+import { Clouds, Sun, makeStars } from './sky';
+
+export interface Quality { detail: number; scatter: number; shadow: number; pixelRatio: number }
+export const QUALITY: Record<'low' | 'medium' | 'high', Quality> = {
+  low: { detail: 1.5, scatter: 0, shadow: 1024, pixelRatio: 1 },
+  medium: { detail: 2.1, scatter: 0.6, shadow: 2048, pixelRatio: 1.25 },
+  high: { detail: 2.8, scatter: 1, shadow: 2048, pixelRatio: 2 },
+};
+
+export class WorldView {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 4e8);
+  readonly planets: Record<BodyId, PlanetMesh>;
+  readonly sun = new THREE.DirectionalLight(0xfff0d8, 3);
+  readonly fill = new THREE.HemisphereLight(0xcfe4e4, 0x8a6a4a, 1);
+  readonly site = new LaunchSite();
+  readonly scatter = new Scatter();
+  private sky = new Sky();
+  private clouds = new Clouds();
+  private sunDisc = new Sun();
+  private stars = makeStars();
+  private scatterDensity = 0.6;
+  /** 0..1 sunlight reaching the ship */
+  sunlit = 1;
+
+  constructor() {
+    this.planets = { tessel: new PlanetMesh(BODIES.tessel), cinder: new PlanetMesh(BODIES.cinder), wisp: new PlanetMesh(BODIES.wisp) };
+    for (const p of Object.values(this.planets)) this.scene.add(p.group);
+    this.sun.castShadow = true;
+    const c = this.sun.shadow.camera;
+    c.near = 1;
+    c.far = 260;
+    this.setShadow(2048, 22);
+    this.sun.shadow.normalBias = 0.06;
+    this.sun.shadow.bias = -0.0004;
+    this.scene.add(this.stars, this.sunDisc.group, this.sky.mesh, this.clouds.mesh, this.sun, this.sun.target, this.fill);
+    this.planets.tessel.group.add(this.site.group);
+    this.scene.add(this.scatter.group);
+  }
+
+  setQuality(q: Quality): void {
+    for (const p of Object.values(this.planets)) p.detail = q.detail;
+    this.scatterDensity = q.scatter;
+    this.setShadow(q.shadow, 22);
+  }
+
+  private setShadow(size: number, half: number): void {
+    const s = this.sun.shadow;
+    if (s.mapSize.x !== size) {
+      s.mapSize.set(size, size);
+      s.map?.dispose();
+      s.map = null;
+    }
+    const c = s.camera;
+    c.left = c.bottom = -half;
+    c.right = c.top = half;
+    c.updateProjectionMatrix();
+  }
+
+  /** Size the shadow box to the craft. */
+  fitShadow(radius: number): void {
+    const half = Math.min(60, Math.max(14, radius * 1.7 + 4));
+    if (Math.abs(this.sun.shadow.camera.right - half) > 1) this.setShadow(this.sun.shadow.mapSize.x, half);
+  }
+
+  /**
+   * @param ref body the origin is measured from
+   * @param origin floating origin (the ship), inertial axes relative to `ref`
+   * The camera must already be placed relative to the origin.
+   */
+  update(ref: Body, origin: V3, time: number, budgetMs: number, wind = time): void {
+    const cam = this.camera.position;
+    const camW: V3 = { x: cam.x, y: cam.y, z: cam.z };
+    const refPos = bodyState(ref, time).r;
+    for (const b of BODY_LIST) {
+      const p = this.planets[b.id];
+      const center = sub(sub(bodyState(b, time).r, refPos), origin);
+      const o = { x: -center.x, y: -center.y, z: -center.z };
+      const of = toFixed(b, o, time);
+      const cf = toFixed(b, add(o, camW), time);
+      p.group.rotation.y = spinAngle(b, time);
+      p.group.updateMatrix();
+      p.update(cf, of, b === ref ? budgetMs : budgetMs * 0.4);
+      p.air.uCenter.value.set(center.x, center.y, center.z);
+      p.material.uniforms.uTime.value = wind % 5000;
+      if (b.id === 'tessel') {
+        this.sky.mesh.position.set(center.x, center.y, center.z);
+        this.sky.uniforms.uCenter.value.set(center.x, center.y, center.z);
+        this.clouds.mesh.position.copy(this.sky.mesh.position);
+        this.clouds.mesh.rotation.y = spinAngle(b, time);
+        this.clouds.uniforms.uCenter.value.set(center.x, center.y, center.z);
+        this.clouds.update(len(cf) - b.radius, time);
+        this.site.place(of, wind);
+      }
+      if (b === ref) {
+        this.scatter.group.rotation.y = spinAngle(b, time);
+        this.scatter.update(b, cf, of, this.scatterDensity);
+        // Scatter sits in the body frame, so rotate its offset too.
+        const g = this.scatter.group;
+        g.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), spinAngle(b, time));
+      }
+    }
+    this.sunDisc.place(cam);
+    this.lights(ref, origin);
+  }
+
+  private lights(ref: Body, origin: V3): void {
+    const up = norm(origin);
+    const r = len(origin);
+    const cosS = dot(up, SUN_DIR);
+    // How far the sun is above the local horizon, softened by the planet's limb.
+    const dip = -Math.sqrt(Math.max(0, 1 - (ref.radius / Math.max(r, ref.radius)) ** 2));
+    const lit = Math.min(1, Math.max(0, (cosS - dip + 0.02) / 0.05));
+    this.sunlit = lit;
+    const alt = r - ref.radius;
+    const air = ref.atmo ? Math.exp(-Math.max(0, alt) / ref.atmo.H) : 0;
+    const path = air / Math.max(0.06, cosS + 0.05);
+    this.sun.color.setRGB(Math.exp(-0.06 * path), Math.exp(-0.13 * path) * 0.95, Math.exp(-0.2 * path) * 0.87);
+    this.sun.intensity = 3.1 * lit;
+    this.sun.position.set(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).multiplyScalar(120);
+    this.fill.position.set(up.x, up.y, up.z);
+    const day = Math.min(1, Math.max(0, (cosS + 0.12) / 0.3));
+    this.fill.intensity = 0.28 + (air * 1.15 + (1 - air) * 0.35) * day;
+  }
+
+  /** Ground height under a camera position, for keeping the view above the terrain. */
+  static floor(b: Body, camInertial: V3, time: number): number {
+    return b.radius + roughHeight(b, toFixed(b, camInertial, time));
+  }
+
+  /** Chunks still waiting to be built. */
+  get pending(): number { return Object.values(this.planets).reduce((s, p) => s + p.pending, 0); }
+}

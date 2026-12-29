@@ -1,0 +1,230 @@
+/** Draws a rocket: hull parts plus everything that moves, burns or glows. */
+import * as THREE from 'three';
+import type { DesignPart } from '../core/design';
+import { neighbourAt } from '../core/design';
+import { PART } from '../core/parts';
+import { V3 } from '../core/vec';
+import { VPart, Vessel, legFoot } from '../core/vessel';
+import { paint } from './build';
+import { canopyGeometry, footGeometry, legGeometry, partGeometry, shroudGeometry } from './partmesh';
+import { Plume } from './effects';
+
+export const HULL = paint();
+const LINE = new THREE.LineBasicMaterial({ color: 0x4a3b30 });
+
+type AnyPart = DesignPart | VPart;
+
+/** Interstage cover for a decoupler that has an engine directly above it. */
+export function shroudFor(parts: AnyPart[], p: AnyPart): THREE.Mesh | null {
+  const d = PART[p.type];
+  if (d.decoupler !== 'stack') return null;
+  const up = neighbourAt(parts, p, 'top');
+  if (!up) return null;
+  const e = PART[up.type];
+  if (!e.engine || e.engine.solid) return null;
+  const over = neighbourAt(parts, up, 'top');
+  const rTop = over ? PART[over.type].r : e.rTop;
+  const m = new THREE.Mesh(shroudGeometry(d.r, rTop, e.h), HULL);
+  m.position.y = d.h / 2;
+  return m;
+}
+
+export function partObject(p: AnyPart, parts: AnyPart[]): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(partGeometry(p.type), HULL);
+  body.castShadow = body.receiveShadow = true;
+  body.name = 'hull';
+  g.add(body);
+  const s = shroudFor(parts, p);
+  if (s) {
+    s.name = 'shroud';
+    s.castShadow = s.receiveShadow = true;
+    g.add(s);
+  }
+  if (PART[p.type].leg) {
+    const strut = new THREE.Mesh(legGeometry(), HULL);
+    const foot = new THREE.Mesh(footGeometry(), HULL);
+    strut.name = 'strut';
+    foot.name = 'foot';
+    strut.castShadow = foot.castShadow = true;
+    g.add(strut, foot);
+    poseLeg(g, p.type, 0, 0);
+  }
+  g.position.set(p.pos.x, p.pos.y, p.pos.z);
+  g.rotation.y = p.yaw;
+  g.userData.part = p.id;
+  return g;
+}
+
+export function poseLeg(g: THREE.Object3D, type: string, k: number, squash: number): void {
+  const d = PART[type];
+  const f = legFoot(d, k);
+  const strut = g.getObjectByName('strut')!;
+  const foot = g.getObjectByName('foot')!;
+  const hip = new THREE.Vector3(0, 0.45, 0);
+  const end = new THREE.Vector3(f.x, f.y + squash, f.z);
+  const dir = end.clone().sub(hip);
+  strut.position.copy(hip);
+  strut.scale.set(1, dir.length(), 1);
+  strut.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  foot.position.copy(end);
+  foot.rotation.z = (1 - k) * -2.6;
+}
+
+export interface FlightLook {
+  throttle: number;
+  /** 0..1 of sea-level pressure */
+  pressure: number;
+  steer: V3;
+  time: number;
+  /** air velocity direction in the vessel frame, for parachutes */
+  wind: V3 | null;
+}
+
+export class VesselView {
+  /** Origin at the centre of mass; children sit in the vessel frame. */
+  readonly group = new THREE.Group();
+  private hull = new THREE.Group();
+  private parts = new Map<number, THREE.Group>();
+  private plumes = new Map<number, Plume>();
+  private chutes = new Map<number, { canopy: THREE.Mesh; lines: THREE.LineSegments }>();
+  private hot = new Map<number, THREE.MeshStandardMaterial>();
+  private key = '';
+
+  constructor() {
+    this.group.add(this.hull);
+  }
+
+  sync(v: Vessel): void {
+    const key = v.parts.map((p) => `${p.id}:${p.parent}`).join();
+    if (key !== this.key) {
+      this.key = key;
+      this.clear();
+      for (const p of v.parts) {
+        const g = partObject(p, v.parts);
+        this.hull.add(g);
+        this.parts.set(p.id, g);
+        const e = PART[p.type].engine;
+        if (e) {
+          const plume = new Plume(p.type === 'kiln' ? 0.44 : e.exit, !!e.solid, e.ispSea < 200 && !e.solid);
+          plume.group.position.y = -PART[p.type].h / 2;
+          if (p.type === 'kiln') plume.spread4(0.6);
+          g.add(plume.group);
+          this.plumes.set(p.id, plume);
+        }
+      }
+    }
+    this.hull.position.set(-v.com.x, -v.com.y, -v.com.z);
+  }
+
+  update(v: Vessel, look: FlightLook, hasFuel: (p: VPart) => boolean): void {
+    for (const p of v.parts) {
+      const g = this.parts.get(p.id);
+      if (!g) continue;
+      const d = PART[p.type];
+      const hullMesh = g.children[0] as THREE.Mesh;
+      if (d.leg) poseLeg(g, p.type, p.leg, p.squash);
+      if (d.fin?.steer) {
+        const s = look.steer;
+        const nx = Math.sin(p.yaw);
+        const nz = Math.cos(p.yaw);
+        hullMesh.rotation.x = 0.22 * Math.max(-1, Math.min(1, (s.x * nz + s.z * -nx) * 1 + s.y));
+      }
+      if (d.engine) {
+        const pl = this.plumes.get(p.id)!;
+        const k = p.lit && hasFuel(p) ? (d.engine.solid ? 1 : look.throttle) : 0;
+        pl.update(k, look.pressure, look.time);
+        const tilt = (d.engine.gimbal * Math.PI) / 180;
+        const a = -p.yaw;
+        const c = Math.cos(a);
+        const sn = Math.sin(a);
+        // Pivot the exhaust with the commanded gimbal.
+        const gx = -look.steer.x * tilt * (k > 0 ? 1 : 0);
+        const gz = -look.steer.z * tilt * (k > 0 ? 1 : 0);
+        pl.group.rotation.set(gx * c - gz * sn, 0, gx * sn + gz * c);
+      }
+      this.glow(p, hullMesh);
+      if (d.chute) this.chute(p, g, look.wind);
+    }
+  }
+
+  private glow(p: VPart, mesh: THREE.Mesh): void {
+    const k = Math.min(1, Math.max(0, (p.temp - 620) / 1500));
+    if (k <= 0.01) {
+      if (this.hot.has(p.id)) {
+        mesh.material = HULL;
+        this.hot.get(p.id)!.dispose();
+        this.hot.delete(p.id);
+      }
+      return;
+    }
+    let m = this.hot.get(p.id);
+    if (!m) {
+      m = HULL.clone();
+      this.hot.set(p.id, m);
+      mesh.material = m;
+    }
+    m.emissive.setRGB(1.1 * k, 0.28 * k * k, 0.05 * k ** 4);
+    m.emissiveIntensity = 1.6;
+  }
+
+  private chute(p: VPart, g: THREE.Group, wind: V3 | null): void {
+    const out = p.chute === 'reefed' || p.chute === 'open';
+    let c = this.chutes.get(p.id);
+    if (!out || !wind) {
+      if (c) {
+        g.remove(c.canopy, c.lines);
+        this.chutes.delete(p.id);
+      }
+      return;
+    }
+    if (!c) {
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.DoubleSide });
+      const canopy = new THREE.Mesh(canopyGeometry(), mat);
+      canopy.castShadow = true;
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 6), 3));
+      const lines = new THREE.LineSegments(lg, LINE);
+      lines.frustumCulled = false;
+      canopy.frustumCulled = false;
+      g.add(canopy, lines);
+      c = { canopy, lines };
+      this.chutes.set(p.id, c);
+    }
+    const big = PART[p.type].chute!.area > 450 ? 7.2 : 6.4;
+    const r = p.chute === 'reefed' ? 0.35 + 0.75 * p.open : 1.1 + (big - 1.1) * p.open ** 1.2;
+    const L = 3 + r * 1.7;
+    // Trail downwind of the mount, in the part's own frame.
+    const dir = new THREE.Vector3(-wind.x, -wind.y, -wind.z);
+    if (dir.lengthSq() < 0.01) dir.set(0, 1, 0);
+    dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), -p.yaw);
+    const top = new THREE.Vector3(0, PART[p.type].h / 2, 0);
+    c.canopy.position.copy(top).addScaledVector(dir, L);
+    c.canopy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    c.canopy.scale.setScalar(r);
+    const pos = c.lines.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const rim = new THREE.Vector3();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      rim.set(Math.cos(a) * r, 0, Math.sin(a) * r).applyQuaternion(c.canopy.quaternion).add(c.canopy.position);
+      pos.setXYZ(i * 2, top.x, top.y, top.z);
+      pos.setXYZ(i * 2 + 1, rim.x, rim.y, rim.z);
+    }
+    pos.needsUpdate = true;
+  }
+
+  private clear(): void {
+    this.hull.clear();
+    this.parts.clear();
+    for (const p of this.plumes.values()) p.dispose();
+    this.plumes.clear();
+    this.chutes.clear();
+    for (const m of this.hot.values()) m.dispose();
+    this.hot.clear();
+  }
+
+  dispose(): void {
+    this.clear();
+    this.group.removeFromParent();
+  }
+}

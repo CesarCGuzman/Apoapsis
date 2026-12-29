@@ -53,7 +53,7 @@ function cinderHeight(x: number, y: number, z: number, fine: number): number {
   const mare = smoothstep(-0.02, -0.2, base);
   let h = base * 2600 * (1 - 0.55 * mare);
   for (const [f, seed, den, depth] of CINDER_CRATERS) {
-    if (f > fine) break;
+    if (f * 4 > fine) break;
     const rough = f < 60 ? 1 - 0.75 * mare : 1;
     h += craters(x, y, z, f, seed, den, depth) * (150_000 / f) * rough;
   }
@@ -65,14 +65,15 @@ function wispHeight(x: number, y: number, z: number, fine: number): number {
   const wx = noise3(x * 3, y * 3, z * 3, 81) * 0.3;
   const base = fbm(x * 2.2 + wx, y * 2.2, z * 2.2 - wx, 5, 82) * 1100;
   const crack = (f: number, seed: number, width: number): number => {
+    if (f / width > fine * 1.6) return 0;
     const n = Math.abs(noise3(x * f + wx, y * f - wx, z * f + wx, seed));
     return n < width ? 1 - smoothstep(0, width, n) : 0;
   };
   let h = base;
-  h -= crack(3.1, 83, 0.035) * 420;
-  h -= crack(7.7, 84, 0.04) * 170;
-  h -= crack(21, 85, 0.05) * 60;
-  h += ridged(x * 26, y * 26, z * 26, 4, 86) * 110 * smoothstep(-0.05, 0.25, noise3(x * 4, y * 4, z * 4, 87));
+  h -= crack(3.1, 83, 0.07) * 330;
+  h -= crack(7.7, 84, 0.08) * 140;
+  h -= crack(21, 85, 0.09) * 45;
+  h += ridged(x * 26, y * 26, z * 26, 4, 86, fine / 26) * 110 * smoothstep(-0.05, 0.25, noise3(x * 4, y * 4, z * 4, 87));
   h += craters(x, y, z, 9, 88, 0.2, 0.14) * (60_000 / 9);
   h += craters(x, y, z, 47, 89, 0.25, 0.14) * (60_000 / 47);
   if (fine > 420) h += fbm(x * 420, y * 420, z * 420, 6, 90, 0.5, fine / 420) * 9;
@@ -97,7 +98,13 @@ export const rawHeight = (b: Body, dir: V3, cell = 0): number =>
 export function biome(b: Body, d: V3): number {
   const s = b.id === 'tessel' ? 201 : b.id === 'cinder' ? 211 : 221;
   const f = b.id === 'tessel' ? 3.3 : 2.4;
-  return Math.min(1, Math.max(0, 0.5 + fbm(d.x * f, d.y * f, d.z * f, 5, s) * 1.25));
+  let v = 0.5 + fbm(d.x * f, d.y * f, d.z * f, 5, s) * 1.25;
+  if (b.id === 'tessel') {
+    // The launch coast is green country.
+    const e = (d.x - SITE_DIR.x) ** 2 + (d.y - SITE_DIR.y) ** 2 + (d.z - SITE_DIR.z) ** 2;
+    if (e < 0.03) v += (0.40 + fbm(d.x * 90, d.y * 90, d.z * 90, 4, 231) * 0.45 - v) * Math.exp(-e / 0.004);
+  }
+  return Math.min(1, Math.max(0, v));
 }
 
 // ---- cube-sphere mapping -------------------------------------------------------------------------
