@@ -86,10 +86,9 @@ export class FlightView {
     return { pos: lerp3(p.pos, v.pos, k), q: qnorm(qslerp(p.q, v.q, k)) };
   }
 
-  /** Place everything for this frame. `dt` is real time; `running` is false while paused. */
-  draw(dt: number, running: boolean, budgetMs: number): void {
+  /** Work out where the ship is at this exact moment between two physics steps. */
+  interpolate(dt: number): { moved: V3; simDt: number } {
     const s = this.sim;
-    const w = this.world;
     this.clock += dt;
     const k = clamp(this.acc / DT, 0, 1);
     const last = this.origin;
@@ -101,7 +100,23 @@ export class FlightView {
     // On rails the exact orbit is known at every instant, so sample it rather than cutting corners.
     this.origin = o && same && this.time >= o.t0 - 1e-6 ? o.stateAt(this.time).r : pose.pos;
     this.q = pose.q;
-    const simDt = clamp(this.time - lastTime, 0, 0.25);
+    return { moved: same ? sub(this.origin, last) : v3(), simDt: clamp(this.time - lastTime, 0, 0.25) };
+  }
+
+  /** Hide or show the ship and its effects while the map is open. */
+  show(on: boolean): void {
+    for (const v of this.views.values()) v.group.visible = on;
+    this.fx.group.visible = on;
+    if (!on) this.fx.clear();
+  }
+  get wind(): number { return this.clock; }
+
+  /** Place everything for this frame. `dt` is real time; `running` is false while paused. */
+  draw(dt: number, running: boolean, budgetMs: number): void {
+    const s = this.sim;
+    const w = this.world;
+    const { moved, simDt } = this.interpolate(dt);
+    const k = clamp(this.acc / DT, 0, 1);
     const warping = s.warp > 0;
 
     const list = [s.ship, ...s.debris];
@@ -127,7 +142,7 @@ export class FlightView {
       ships.push({ v, at, q: p.q });
     }
 
-    this.fx.update(s, ships, this.origin, same ? sub(this.origin, last) : v3(), running ? simDt : 0, this.clock, warping);
+    this.fx.update(s, ships, this.origin, moved, running ? simDt : 0, this.clock, warping);
     this.lag = scale(this.lag, Math.exp(-dt * 3.5));
     this.distNow += (this.dist - this.distNow) * Math.min(1, dt * 9);
     this.placeCamera(dt);

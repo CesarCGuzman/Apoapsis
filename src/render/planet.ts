@@ -102,6 +102,7 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
       uDetail: { value: detailTexture() },
       uTime: { value: 0 },
       uLand: { value: b.hasOcean ? 0 : 1 },
+      uLift: { value: 0 },
     },
     vertexShader: /* glsl */ `
       attribute vec4 aData;
@@ -145,6 +146,7 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
       uniform sampler2D uDetail;
       uniform float uTime;
       uniform float uLand;
+      uniform float uLift;
       varying vec4 vData;
       varying vec3 vN;
       varying vec3 vUp;
@@ -217,6 +219,8 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
           col = mix(col, vec3(0.85, 0.86, 0.8) * (0.12 + 0.85 * nl), foam * 0.7);
         }
         col = col * vTr + vIn;
+        // The map shows a little of the night side.
+        if (uLift > 0.0) col += uLift * (uLand > 0.5 || vData.x > 0.0 ? ground(vData.x, vData.y, slope, nn, vLat) : vec3(0.02, 0.12, 0.16)) * (0.4 + 0.6 * dot(n, -dv));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

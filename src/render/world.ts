@@ -76,7 +76,7 @@ export class WorldView {
    * @param origin floating origin (the ship), inertial axes relative to `ref`
    * The camera must already be placed relative to the origin.
    */
-  update(ref: Body, origin: V3, time: number, budgetMs: number, wind = time): void {
+  update(ref: Body, origin: V3, time: number, budgetMs: number, wind = time, map = false): void {
     const cam = this.camera.position;
     const camW: V3 = { x: cam.x, y: cam.y, z: cam.z };
     const refPos = bodyState(ref, time).r;
@@ -91,6 +91,7 @@ export class WorldView {
       p.update(cf, of, b === ref ? budgetMs : budgetMs * 0.4);
       p.air.uCenter.value.set(center.x, center.y, center.z);
       p.material.uniforms.uTime.value = wind % 5000;
+      p.material.uniforms.uLift.value = map ? 0.16 : 0;
       if (b.id === 'tessel') {
         this.sky.mesh.position.set(center.x, center.y, center.z);
         this.sky.uniforms.uCenter.value.set(center.x, center.y, center.z);
@@ -100,7 +101,7 @@ export class WorldView {
         this.clouds.update(len(cf) - b.radius, time);
         this.site.place(of, wind);
       }
-      if (b === ref) {
+      if (b === ref && !map) {
         this.scatter.group.rotation.y = spinAngle(b, time);
         this.scatter.update(b, cf, of, this.scatterDensity);
         // Scatter sits in the body frame, so rotate its offset too.
@@ -109,7 +110,11 @@ export class WorldView {
       }
     }
     this.sunDisc.place(cam);
-    this.lights(ref, origin);
+    if (map) {
+      this.scatter.group.visible = this.site.group.visible = false;
+      this.sun.intensity = 3;
+    }
+    else this.lights(ref, origin);
   }
 
   private lights(ref: Body, origin: V3): void {
@@ -128,7 +133,7 @@ export class WorldView {
     this.sun.position.set(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).multiplyScalar(120);
     this.fill.position.set(up.x, up.y, up.z);
     const day = Math.min(1, Math.max(0, (cosS + 0.12) / 0.3));
-    this.fill.intensity = 0.28 + (air * 1.15 + (1 - air) * 0.35) * day;
+    this.fill.intensity = 0.62 + (air * 0.8 + (1 - air) * 0.05) * day;
   }
 
   /** Ground height under a camera position, for keeping the view above the terrain. */

@@ -279,6 +279,7 @@ export class Hud {
     if (el.e >= 1 || el.ra > sim.body.soi) return sim.body.parent ? `passing ${b}` : `leaving ${b}`;
     if (el.rp > floor) return `in orbit around ${b}`;
     if (sim.body.atmo && sim.altitude < sim.body.atmo.top) return `flying over ${b}`;
+    if (el.rp > sim.body.radius) return `coasting above ${b}`;
     return gh < 60 ? `just above ${b}` : `suborbital over ${b}`;
   }
 
@@ -341,7 +342,7 @@ export class Hud {
     const start = sim.nodeStart(n) - sim.time;
     if (n.rem && left < Math.max(1, total * 0.004)) text(this.nodeT, 'Burn complete: cut the engine');
     else if (Number.isNaN(bt)) text(this.nodeT, `Not enough propellant · node in ${span(n.t - sim.time)}`);
-    else if (start > 0) text(this.nodeT, `Start burn in ${span(start)} · lasts ${span(bt)}`);
+    else if (start > 0) text(this.nodeT, `Burn ${span(bt)}, starts in ${span(start)}`);
     else text(this.nodeT, sim.thrusting() ? `Burning · ${span(bt)} left` : `Burn now · ${span(bt)}`);
     flag(this.node, 'now', start < 10 && !(n.rem && left < 1));
   }

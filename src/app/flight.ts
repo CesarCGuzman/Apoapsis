@@ -9,6 +9,7 @@ import type { App, Screen } from './app';
 import { Curtain } from '../ui/curtain';
 import { helpBody } from '../ui/help';
 import { FlightView } from './flightview';
+import { MapView } from './map';
 import { store } from './store';
 
 let ball: Ball | null = null;
@@ -16,6 +17,8 @@ let ball: Ball | null = null;
 export class FlightScreen implements Screen {
   readonly view: FlightView;
   readonly hud: Hud;
+  readonly map: MapView;
+  mapOpen = false;
   paused = false;
   private warned = 0;
   private curtain: Curtain | null;
@@ -26,10 +29,13 @@ export class FlightScreen implements Screen {
     this.view.shakeScale = app.settings.shake ? 1 : 0;
     this.hud = new Hud({
       hold: (h) => this.hold(h), warp: (d) => this.warp(this.sim.warp + d), warpTo: (i) => this.warp(i),
-      stage: () => this.stage(), legs: () => this.sim.toggleLegs(), save: () => this.quicksave(), load: () => this.quickload(), pause: () => this.pause(), help: () => this.help(),
+      stage: () => this.stage(), legs: () => this.sim.toggleLegs(), map: () => this.toggleMap(), save: () => this.quicksave(), load: () => this.quickload(), pause: () => this.pause(), help: () => this.help(),
       frame: () => this.frameSwitch(), dropNode: () => { this.sim.nodes.shift(); }, warpNext: () => this.warp(WARPS.length - 1),
     });
-    app.ui.append(this.hud.root);
+    this.map = new MapView(app.world, sim, (m) => this.hud.toast(m));
+    this.map.close();
+    app.ui.append(this.map.layer, this.hud.root);
+    this.hud.side.append(this.map.panel);
     this.curtain = new Curtain(app.ui, sim.launched === null ? 'Rolling out to the pad' : 'Picking up where you left off');
   }
 
@@ -39,6 +45,14 @@ export class FlightScreen implements Screen {
   private warp(i: number): void {
     const why = this.sim.setWarp(i);
     if (why && i > 0) this.hud.toast(why);
+  }
+  toggleMap(): void {
+    this.mapOpen = !this.mapOpen;
+    this.view.show(!this.mapOpen);
+    if (this.mapOpen) this.map.open();
+    else this.map.close();
+    this.app.renderer.shadowMap.autoUpdate = !this.mapOpen;
+    this.hud.setMap(this.mapOpen);
   }
   private frameSwitch(): void {
     const s = this.sim;
@@ -114,8 +128,9 @@ export class FlightScreen implements Screen {
       case 'KeyX': s.ctl.throttle = 0; return true;
       case 'KeyT': s.setHold(s.ctl.hold === 'off' ? 'stability' : 'off'); return true;
       case 'KeyG': s.toggleLegs(); return true;
+      case 'KeyM': this.toggleMap(); return true;
       case 'KeyH': this.help(); return true;
-      case 'Escape': this.pause(); return true;
+      case 'Escape': if (this.mapOpen) this.toggleMap(); else this.pause(); return true;
       case 'F6': this.quicksave(); return true;
       case 'F8': this.quickload(); return true;
       case 'Comma': this.warp(s.warp - 1); return true;
@@ -124,8 +139,9 @@ export class FlightScreen implements Screen {
     return false;
   }
 
-  drag(dx: number, dy: number): void { this.view.orbit(dx, dy); }
-  wheel(f: number): void { this.view.zoom(f); }
+  drag(dx: number, dy: number): void { if (this.mapOpen) this.map.orbit(dx, dy); else this.view.orbit(dx, dy); }
+  wheel(f: number): void { if (this.mapOpen) this.map.zoom(f); else this.view.zoom(f); }
+  pointer(kind: 'down' | 'move' | 'up' | 'leave', e: PointerEvent): boolean { return this.mapOpen && this.map.pointer(kind, e); }
 
   frame(dt: number): void {
     const s = this.sim;
@@ -148,8 +164,11 @@ export class FlightScreen implements Screen {
     const w = this.app.world;
     w.camera.aspect = this.app.width / this.app.height;
     // Lift the picture so the ship sits above the dashboard.
-    w.camera.setViewOffset(this.app.width, this.app.height, 0, this.app.height * 0.1, this.app.width, this.app.height);
-    this.view.draw(dt, !this.paused && !this.curtain, this.curtain ? 60 : 5);
+    w.camera.setViewOffset(this.app.width, this.app.height, 0, this.app.height * (this.mapOpen ? 0.13 : 0.1), this.app.width, this.app.height);
+    if (this.mapOpen) {
+      this.view.interpolate(dt);
+      this.map.frame(dt, this.app.width, this.app.height, this.view.time, this.view.origin, 4, this.view.wind);
+    } else this.view.draw(dt, !this.paused && !this.curtain, this.curtain ? 60 : 5);
     this.hud.update(s, dt);
     this.app.renderer.render(w.scene, w.camera);
     ball!.update(s, this.view.q, this.view.origin);
@@ -160,6 +179,8 @@ export class FlightScreen implements Screen {
 
   leave(): void {
     this.curtain?.drop();
+    this.app.renderer.shadowMap.autoUpdate = true;
+    this.map.dispose();
     this.hud.root.remove();
     this.view.dispose();
   }

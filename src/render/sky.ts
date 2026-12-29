@@ -24,9 +24,9 @@ export function makeStars(count = 2600): THREE.Points {
     if (i % 3 === 0) v.applyAxisAngle(new THREE.Vector3(0.8, 0, 0.6), 1.05);
     v.toArray(pos, i * 3);
     const t = tints[Math.floor(rnd() * tints.length)];
-    const m = 0.25 + 0.75 * rnd() ** 3;
+    const m = 0.4 + 0.6 * rnd() ** 2;
     col.set([t[0] * m, t[1] * m, t[2] * m], i * 3);
-    siz[i] = 1.1 + 2.2 * rnd() ** 6;
+    siz[i] = 1.4 + 2.6 * rnd() ** 5;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));

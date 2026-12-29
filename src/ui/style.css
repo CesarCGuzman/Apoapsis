@@ -92,7 +92,7 @@ b, .num { font-variant-numeric: tabular-nums; }
 .corner .round:hover { background: #4d362a; }
 .corner .round.on { background: var(--cream); }
 
-.rail { position: absolute; right: 0.9rem; bottom: 0.9rem; width: 11.4rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.rail { position: absolute; right: 0.9rem; bottom: 0.9rem; width: 12.2rem; display: flex; flex-direction: column; gap: 0.35rem; }
 .ladder { display: flex; flex-direction: column; gap: 0.25rem; }
 .rung { display: flex; align-items: center; gap: 0.5rem; background: var(--panel); border: 0.1rem solid var(--edge); border-radius: 0.55rem; padding: 0.22rem 0.6rem 0.22rem 0.3rem; min-height: 2rem; }
 .rung .num { width: 1.45rem; height: 1.45rem; border-radius: 0.35rem; display: grid; place-items: center; background: var(--ink2); font-weight: 600; font-size: 0.86rem; }
@@ -116,6 +116,7 @@ b, .num { font-variant-numeric: tabular-nums; }
 .node-card.now > span { color: var(--mustard); }
 .row { display: flex; gap: 0.35rem; }
 .node-card .row { margin-top: 0.45rem; }
+.node-card .small { white-space: nowrap; }
 .small { background: var(--ink2); border: 0.1rem solid var(--edge); border-radius: 0.45rem; padding: 0.16rem 0.6rem 0.2rem; font-size: 0.8rem; font-weight: 600; }
 .small:hover:not(:disabled) { background: #4d362a; }
 
@@ -156,3 +157,57 @@ b, .num { font-variant-numeric: tabular-nums; }
 .curtain div { font-size: 1.4rem; font-weight: 600; text-align: center; }
 .curtain i { display: block; width: 14rem; height: 0.4rem; border-radius: 0.2rem; background: #4a342b; margin: 0.8rem auto 0; overflow: hidden; }
 .curtain i::after { content: ''; display: block; height: 100%; width: calc(var(--k, 0) * 100%); background: var(--orange); }
+
+/* ---- map ---- */
+.map-layer { position: absolute; inset: 0; overflow: hidden; }
+.mark { position: absolute; left: 0; top: 0; display: flex; align-items: center; white-space: nowrap; font-size: 0.84rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mark i { width: 0.6rem; height: 0.6rem; border-radius: 50%; margin: -0.3rem 0 0 -0.3rem; background: var(--mint); border: 0.12rem solid var(--ink); flex: none; }
+.mark span { margin-left: 0.4rem; margin-top: -0.3rem; padding: 0.02rem 0.45rem 0.06rem; border-radius: 0.35rem; background: rgba(36, 23, 18, 0.78); }
+.mark span:empty, .mark .mute { display: none; }
+.mark:hover .mute { display: block; }
+.mark:hover { z-index: 5; }
+.mark.plan i { background: #ffb14a; }
+.mark.plan span { color: #ffd9a0; }
+.mark.away i { background: #ff8d6b; }
+.mark.away span { color: #ffc6b2; }
+.mark.event i { border-radius: 0.1rem; transform: rotate(45deg); }
+.mark.body { font-size: 0.98rem; cursor: pointer; }
+.mark.body i { display: none; }
+.mark.body span { margin: -1.5rem 0 0; transform: translateX(-50%); background: rgba(36, 23, 18, 0.6); }
+.mark.body:hover span { background: var(--cream); color: var(--ink); }
+.mark.body.target span { box-shadow: 0 0 0 0.12rem #c9d4ff; }
+.mark.under i { display: none; }
+.mark.under span { margin: 0.9rem 0 0; transform: translateX(-50%); color: #ffc6b2; }
+.mark.ship { color: #fff6e0; cursor: pointer; z-index: 3; }
+.mark.ship .icon { margin: -10px 0 0 -10px; filter: drop-shadow(0 0 2px #1e0f0a) drop-shadow(0 0 2px #1e0f0a); }
+.mark.close i { background: #c9d4ff; }
+.mark.close span { color: #dfe5ff; }
+.mark.node { color: #c9d4ff; cursor: pointer; }
+.mark.node .icon { margin: -10px 0 0 -10px; }
+.mark.hover { z-index: 2; }
+.mark.hover i { background: #fff6e0; }
+.gizmo { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; }
+.gizmo-lines { position: absolute; overflow: visible; width: 1px; height: 1px; pointer-events: none; }
+.gizmo-lines line { stroke-width: 2.4; stroke-linecap: round; }
+.handle { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: rgba(36, 23, 18, 0.86); border: 2px solid var(--edge); cursor: grab; touch-action: none; }
+.handle:hover { border-color: var(--cream); }
+.handle:active { cursor: grabbing; }
+.handle.star { z-index: 2; border-color: #7f86ad; }
+.map-panel { display: flex; flex-direction: column; gap: 0.5rem; }
+.map-panel .panel { padding: 0.55rem 0.75rem 0.65rem; pointer-events: auto; }
+.map-panel h4 { margin: 0 0 0.35rem; font-size: 0.92rem; font-weight: 600; color: var(--dim); }
+.map-panel h4 b { color: var(--cream); }
+.dim { color: var(--dim); font-size: 0.85rem; line-height: 1.35; margin: 0.45rem 0 0; }
+.map-panel h4 + .dim { margin-top: 0; }
+.chips { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+.chip { background: var(--ink2); border: 0.1rem solid var(--edge); border-radius: 0.45rem; padding: 0.1rem 0.55rem 0.14rem; font-size: 0.82rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chip:hover { background: #4d362a; }
+.chip.on { background: var(--cream); color: var(--ink); border-color: var(--cream); }
+.axis { display: grid; grid-template-columns: 1.3rem 1fr 1.7rem 4.6rem 1.7rem; align-items: center; gap: 0.25rem; margin-bottom: 0.25rem; font-size: 0.88rem; font-weight: 500; }
+.axis input { width: 100%; background: #170e0a; color: var(--cream); border: 0.1rem solid var(--edge); border-radius: 0.4rem; text-align: right; font: 600 0.92rem var(--font); font-variant-numeric: tabular-nums; padding: 0.1rem 0.4rem 0.14rem; }
+.step { background: var(--ink2); border: 0.1rem solid var(--edge); border-radius: 0.4rem; height: 1.6rem; font-weight: 700; line-height: 1; }
+.step:hover { background: #4d362a; }
+.steps { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.35rem; }
+.steps span { font-size: 0.82rem; color: var(--dim); width: 2.3rem; flex: none; }
+.steps .chip { padding: 0.1rem 0.36rem 0.14rem; }
+.map-panel .row { margin-top: 0.5rem; }

@@ -12,7 +12,7 @@ export interface Screen {
   key(code: string, e: KeyboardEvent): boolean;
   drag?(dx: number, dy: number, e: PointerEvent): void;
   wheel?(f: number, e: WheelEvent): void;
-  pointer?(kind: 'down' | 'move' | 'up', e: PointerEvent): boolean;
+  pointer?(kind: 'down' | 'move' | 'up' | 'leave', e: PointerEvent): boolean;
   /** true when closing the tab would lose something */
   busy(): boolean;
   leave(): void;
@@ -106,6 +106,7 @@ export class App {
     const up = (e: PointerEvent): void => { this.dragging = false; this.screen?.pointer?.('up', e); };
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
+    c.addEventListener('pointerleave', (e) => this.screen?.pointer?.('leave', e));
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       const px = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
