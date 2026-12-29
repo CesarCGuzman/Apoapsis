@@ -6,7 +6,7 @@ import {
   freeNodes, moveToStage, nodeY, parseDesign, placeRoot, placements, shiftStage, siblings, singlePart, subtree,
 } from '../core/design';
 import { CATEGORIES, Category, PART, PARTS, PartDef } from '../core/parts';
-import { liteParts, stageParts, stageStats } from '../core/staging';
+import { liteParts, stageParts, launchStats, stageStats } from '../core/staging';
 import { clamp } from '../core/vec';
 import { Hangar } from '../render/hangar';
 import { partIcons } from '../render/icons3d';
@@ -492,9 +492,11 @@ export class Editor implements Screen {
       hi = Math.max(...this.design.parts.map((p) => p.pos.y + def(p).h / 2));
     }
     const tall = hi - lo;
-    this.look = tall / 2 + 0.4;
+    // Leave room at the top for the tutorial card.
+    const card = this.app.ui.querySelector('.coach') ? 1 : 0;
+    this.look = tall / 2 + 0.4 + card * (0.4 + tall * 0.1);
     if (!soft) this.pan = 0;
-    const need = clamp(tall * 1.65 + 5, 9, 31);
+    const need = clamp(tall * (1.65 + 0.35 * card) + 5 + card, 9, 31);
     if (!soft || need > this.dist) this.dist = need;
   }
 
@@ -626,12 +628,8 @@ export class Editor implements Screen {
     const env = ENVS.find((e) => e.id === this.env)!;
     for (const [k, b] of this.envBtns) flag(b, 'on', k === this.env);
     const lite = liteParts(d.parts);
-    const stats = stageStats(lite, d.stages, BODIES[env.body].g, 0).stats.map((x) => ({ ...x }));
+    const stats = this.env === 'launch' ? launchStats(lite, d.stages, BODIES.tessel.g) : stageStats(lite, d.stages, BODIES[env.body].g, 0).stats;
     const first = stats.findIndex((x) => x.burn > 0);
-    if (this.env === 'launch' && first >= 0) {
-      const sea = stageStats(lite, d.stages, BODIES.tessel.g, 1).stats[first];
-      Object.assign(stats[first], sea, { dv: sea.dvAt });
-    }
     const groups = stageParts(lite, d.stages);
     const rows: HTMLElement[] = [h('div', { class: 'gap', 'data-gap': String(d.stages.length) }, 'Drop here for a new last stage')];
     for (let i = d.stages.length - 1; i >= 0; i--) {

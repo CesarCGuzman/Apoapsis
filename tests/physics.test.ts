@@ -121,6 +121,28 @@ describe('attitude and air', () => {
     expect(s.holdVector('prograde')).toEqual(norm(s.ship.vel));
   });
 
+  test('the maneuver hold stays put when the burn is over instead of chasing the leftovers', () => {
+    const s = deepSpace(orbital);
+    s.ship.pos = v3(BODIES.tessel.radius + 2e5, 0, 0);
+    s.ship.vel = v3(100, 50, -1850);
+    s.stage();
+    s.nodes = [{ t: s.time + 40, pro: 200, nrm: 0, rad: 0, rem: null, total: 0 }];
+    s.setHold('maneuver');
+    run(s, () => false, 30);
+    const n = s.nodes[0];
+    s.ctl.throttle = 1;
+    let prev = Infinity;
+    // Cut the engine a little late, as a player would.
+    expect(run(s, () => { const left = n.rem ? len(n.rem) : Infinity; const past = left > prev; prev = left; return past; }, 60)).toBe(true);
+    s.ctl.throttle = 0;
+    const nose = noseOf(s);
+    expect(len(n.rem!)).toBeLessThan(4);
+    for (let i = 0; i < 30; i++) {
+      run(s, () => false, 1);
+      expect(angleBetween(noseOf(s), nose)).toBeLessThan(0.05);
+    }
+  });
+
   test('fins keep an unguided rocket pointing into the wind; without them it swaps ends', () => {
     const fly = (fins: boolean): number => {
       const b = new Builder('Dart', 'pod');

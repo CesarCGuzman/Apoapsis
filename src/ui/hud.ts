@@ -120,6 +120,7 @@ export class Hud {
   private nodeBar = h('i');
   private home: HTMLButtonElement;
   private goal = h('button', { class: 'goal panel hidden', title: 'Mission board' });
+  private stageBtn: HTMLElement;
   /** a warning is showing */
   alarming = false;
   private alarm = h('div', { class: 'alarm hidden' });
@@ -182,7 +183,7 @@ export class Hud {
         h('button', { class: 'small', 'data-act': 'warp-burn', title: 'Warp until 20 seconds before the burn', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpNext(); } }, 'Warp to burn'),
         h('button', { class: 'small', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.dropNode(); } }, 'Remove')));
     const rail = h('div', { class: 'rail' }, this.node, this.ladder,
-      h('button', { class: 'stage-btn', title: 'Fire the next stage', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.stage(); } }, h('span', null, 'Stage'), h('kbd', null, 'Space')));
+      this.stageBtn = h('button', { class: 'stage-btn', title: 'Fire the next stage', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.stage(); } }, h('span', null, 'Stage'), h('kbd', null, 'Space')));
     this.home = h('button', { class: 'recover hidden', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.recover(); } }, 'Recover the ship');
     this.goal.addEventListener('click', () => { this.goal.blur(); act.missions(); });
     this.side.append(this.goal);
@@ -315,6 +316,7 @@ export class Hud {
     const key = sim.over ? 'over' : JSON.stringify(v.stages) + v.parts.length;
     if (key !== this.ladderKey) {
       this.ladderKey = key;
+      flag(this.stageBtn, 'hidden', !v.stages.length);
       this.ladder.replaceChildren();
       this.ladderStats = [];
       if (!sim.over) v.stages.forEach((s, i) => {

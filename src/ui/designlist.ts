@@ -4,7 +4,7 @@ import type { Rules } from '../app/editor';
 import { BODIES } from '../core/bodies';
 import { Design, designCost, parseDesign } from '../core/design';
 import { PART } from '../core/parts';
-import { liteParts, stageStats } from '../core/staging';
+import { launchStats, liteParts } from '../core/staging';
 import { STOCK } from '../core/stock';
 import { designPicture } from '../render/icons3d';
 import type { Dialog } from './dialog';
@@ -13,7 +13,7 @@ import { h, money, speed } from './dom';
 export function showDesigns(app: App, o: { saved: Record<string, unknown>; rules: Rules; open(d: Design, name: string): void; remove(name: string): void }): void {
   let dlg: Dialog;
   const card = (d: Design, blurb: string, name: string, own: boolean): HTMLElement => {
-    const st = stageStats(liteParts(d.parts), d.stages, BODIES.tessel.g, 0).stats;
+    const st = launchStats(liteParts(d.parts), d.stages, BODIES.tessel.g);
     const locked = new Set(d.parts.filter((p) => !o.rules.unlocked(p.type)).map((p) => PART[p.type].name));
     const open = (): void => { dlg.close(); o.open(d, own ? name : ''); };
     const el = h('div', { class: 'design', onclick: (e: Event) => { if (!(e.target as HTMLElement).closest('button')) open(); } }, designPicture(app.renderer, d),

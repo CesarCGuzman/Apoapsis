@@ -187,3 +187,14 @@ export function burnTime(phases: BurnPhase[], dv: number): number {
 /** Fresh parts for a design, ready for `stageStats`. */
 export const liteParts = (parts: { id: number; type: string; parent: number | null; joint: VPart['joint'] }[]): Lite[] =>
   parts.map((p) => ({ id: p.id, type: p.type, parent: p.parent, joint: p.joint, fuel: PART[p.type].fuel, ablator: PART[p.type].ablator ?? 0, lit: false }));
+
+/** Stage figures as they are at launch: the first burning stage in sea-level air, the rest in vacuum. */
+export function launchStats(parts: Lite[], stages: number[][], g: number): StageStat[] {
+  const stats = stageStats(parts, stages, g, 0).stats.map((x) => ({ ...x }));
+  const first = stats.findIndex((x) => x.burn > 0);
+  if (first >= 0) {
+    const sea = stageStats(parts, stages, g, 1).stats[first];
+    Object.assign(stats[first], sea, { dv: sea.dvAt });
+  }
+  return stats;
+}

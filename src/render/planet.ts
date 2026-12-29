@@ -83,13 +83,15 @@ const PALETTE: Record<string, string> = {
     }`,
   wisp: /* glsl */ `
     vec3 ground(float h, float b, float slope, vec2 n, float lat) {
-      vec3 ice = vec3(0.74, 0.84, 0.85);
-      vec3 cream = vec3(0.88, 0.84, 0.77);
-      vec3 blue = vec3(0.26, 0.45, 0.62);
+      vec3 ice = vec3(0.43, 0.55, 0.60);
+      vec3 cream = vec3(0.60, 0.55, 0.47);
+      vec3 blue = vec3(0.13, 0.28, 0.43);
       vec3 c = mix(ice, cream, smoothstep(0.40, 0.65, b + (n.x - 0.5) * 0.1));
       c = mix(c, blue, smoothstep(-120.0, -560.0, h) * 0.85);
       c = mix(c, blue * 1.25, smoothstep(0.22, 0.6, slope) * 0.6);
-      return c * (0.92 + 0.16 * n.y);
+      // Hairline cracks where the ice has split and refrozen.
+      c = mix(c, blue, (1.0 - smoothstep(0.0, 0.022, abs(n.x - 0.5))) * 0.45);
+      return c * (0.62 + 0.76 * n.y);
     }`,
 };
 

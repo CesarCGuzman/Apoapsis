@@ -2,7 +2,7 @@
 import { carry } from '../audio/sound';
 import { BODIES, airDensity } from '../core/bodies';
 import { Hold, Sim, SimEvent, WARPS } from '../core/sim';
-import { clamp } from '../core/vec';
+import { clamp, len, sub } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Hud } from '../ui/hud';
 import { nextMission } from '../core/career';
@@ -92,7 +92,11 @@ export class FlightScreen implements Screen {
     if (e.kind === 'soi') a.ui('soi');
     else if (e.kind === 'warpDown') a.ui('warp');
     else if (e.kind === 'landed' || e.kind === 'lost' || e.kind === 'chuteLost') return;
-    else a.world(e.kind, 'size' in e ? e.size : 1);
+    else {
+      const far = 'pos' in e ? len(sub(e.pos, this.sim.ship.pos)) : 0;
+      // A dropped stage landing kilometres away is not worth a bang.
+      if (far < 4000) a.world(e.kind, 'size' in e ? e.size : 1, 1 / (1 + far / 500));
+    }
   }
   /** Feed the continuous engine, wind and plasma sounds. */
   private listen(): void {
@@ -124,7 +128,7 @@ export class FlightScreen implements Screen {
     else if (e.kind === 'broke') this.app.toasts.say('The rocket snapped under side load', 'bad');
     else if (e.kind === 'chuteLost') this.app.toasts.say('A parachute was torn away', 'bad');
     else if (e.kind === 'landed') this.app.toasts.say(`${e.water ? 'Splashdown' : 'Touchdown'} on ${BODIES[e.body].name}`, 'good');
-    else if (e.kind === 'explode' && performance.now() - this.warned > 1500) { this.warned = performance.now(); this.app.toasts.say(`${e.part} destroyed: ${e.cause}`, 'bad'); }
+    else if (e.kind === 'explode' && e.own && performance.now() - this.warned > 1500) { this.warned = performance.now(); this.app.toasts.say(`${e.part} destroyed: ${e.cause}`, 'bad'); }
   }
 
   // ---- saving, pausing and starting over

@@ -32,7 +32,7 @@ export type SpeedFrame = 'auto' | 'surface' | 'orbit';
 
 export type SimEvent =
   | { kind: 'ignite' | 'flameout' | 'decouple' | 'chute' | 'chuteOpen' | 'chuteLost' | 'legs' | 'touchdown' | 'splash'; pos: V3; size: number }
-  | { kind: 'explode'; pos: V3; vel: V3; size: number; part: string; cause: string }
+  | { kind: 'explode'; pos: V3; vel: V3; size: number; part: string; cause: string; /** part of the ship being flown, not of something it dropped */ own: boolean }
   | { kind: 'soi'; from: BodyId; to: BodyId }
   | { kind: 'warpDown'; why: string }
   | { kind: 'landed'; body: BodyId; water: boolean }
@@ -528,7 +528,9 @@ export class Sim {
         const n = this.nodes[0];
         if (!n) return null;
         const d = this.nodeDelta(n);
-        return len(d) > 0.01 ? norm(d) : null;
+        // The last scrap of a burn can point anywhere. Hold steady instead of swinging round to chase it.
+        const scrap = n.rem ? clamp(n.total * 0.02, 0.3, 5) : 0.01;
+        return len(d) > scrap ? norm(d) : null;
       }
       case 'custom': return norm(this.holdDir);
       default: return null;
@@ -964,7 +966,7 @@ export class Sim {
     joints.sort((a, b2) => Math.abs(a.pos.y - mid) - Math.abs(b2.pos.y - mid));
     if (!joints.length) return;
     const { main, pieces } = splitVessel(v, new Set([joints[0].id]), this.nextId);
-    this.events.push({ kind: 'explode', pos: this.partPos(v, joints[0]), vel: v.vel, size: 1.2, part: pdef(joints[0]).name, cause: 'air load' }, { kind: 'broke' });
+    this.events.push({ kind: 'explode', pos: this.partPos(v, joints[0]), vel: v.vel, size: 1.2, part: pdef(joints[0]).name, cause: 'air load', own: v === this.ship }, { kind: 'broke' });
     this.ship = main;
     this.addDebris(pieces);
     this.airLoad = 0;
@@ -975,7 +977,7 @@ export class Sim {
     const ids = new Set(lost.map((p) => p.id));
     for (const p of lost) {
       const d = pdef(p);
-      this.events.push({ kind: 'explode', pos: this.partPos(v, p), vel: v.vel, size: Math.cbrt((partMass(p) + p.fuel * 2) / 120), part: d.name, cause });
+      this.events.push({ kind: 'explode', pos: this.partPos(v, p), vel: v.vel, size: Math.cbrt((partMass(p) + p.fuel * 2) / 120), part: d.name, cause, own: v === this.ship });
     }
     const hadControl = v.parts.some((p) => PART[p.type].command);
     const rest = v.parts.filter((p) => !ids.has(p.id));

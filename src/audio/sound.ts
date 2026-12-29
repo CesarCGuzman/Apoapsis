@@ -206,9 +206,10 @@ export class Sound {
   }
 
   /** Something happening to the rocket. Heard through the air, and faintly through the hull. */
-  world(s: WorldSound, size = 1): void {
+  world(s: WorldSound, size = 1, loud = 1): void {
     if (!this.ctx) return;
     const both = this.ctx.createGain();
+    both.gain.value = loud;
     both.connect(this.outside);
     both.connect(this.hull);
     setTimeout(() => both.disconnect(), 5000);

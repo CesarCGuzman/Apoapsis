@@ -56,7 +56,7 @@ under **Target** to see the closest approach. **Warp to burn** takes you to just
 
 Orbit means going sideways fast enough to keep missing the ground: about 2,050 m/s at 80 km. Height alone is not enough.
 
-1. **Get a rocket.** In the hangar choose **Open** and pick *Porch Light*. It has roughly 4,200 m/s of Δv. Reaching orbit takes about 3,400 when flown well.
+1. **Get a rocket.** In the hangar choose **Open** and pick *Porch Light*. It has about 4,000 m/s of Δv. A well-flown climb to orbit uses about 3,200, so there is some room for mistakes.
 2. **Launch.** Press **Z** for full throttle, then **Space**.
 3. **Go straight up to about 600 m**, then hold **D** in short taps to lean east. Aim for these nose angles above the horizon:
 
@@ -132,7 +132,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - The rocket is one rigid body. It does not bend, and struts simply raise the sideways load it can survive.
 - Ships do not collide with trees, buildings, the launch tower or dropped stages.
 - You fly one ship at a time. Dropped stages are scenery and disappear when they are far away. There is no docking, no walking around and no electricity.
-- Time warp works only when coasting in vacuum, as designed. Long descents under a parachute run in real time.
+- Time warp works only when coasting in vacuum, as designed. Long descents under a parachute run in real time, usually a couple of minutes.
 - The map predicts gravity only. It does not show how the air will bend your path.
 - Every flight starts at the same moment, so the moons are always in the same place at launch.
 - Saves live in the browser. Clearing site data removes them, and each copy of the file at a different location may keep its own.
