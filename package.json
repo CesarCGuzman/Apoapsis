@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Apoapsis: an original 3D rocket-building and spaceflight game for desktop browsers.",
+  "description": "Apoapsis: an original 3D rocket-building and spaceflight game for phones, tablets and desktop browsers.",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",

@@ -1,5 +1,6 @@
 /** Modal cards: pause menu, results, confirmations and settings all use this one component. */
 import { h } from './dom';
+import { layout, phrase } from './layout';
 
 export interface Choice { label: string; hint?: string; primary?: boolean; danger?: boolean; disabled?: boolean; run?: () => void; stay?: boolean }
 export interface DialogSpec {
@@ -14,6 +15,8 @@ export interface DialogSpec {
 }
 
 const open: Dialog[] = [];
+/** hints that only name a key */
+const KEY = /^(Esc|H|F\d)$/;
 
 export class Dialog {
   readonly root: HTMLElement;
@@ -24,7 +27,7 @@ export class Dialog {
       h('button', {
         class: `btn${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`, disabled: c.disabled,
         onclick: () => { if (!c.stay) this.close(false); c.run?.(); },
-      }, h('span', null, c.label), c.hint ? h('small', null, c.hint) : null));
+      }, h('span', null, c.label), c.hint && !(layout.now.touch && KEY.test(c.hint)) ? h('small', null, phrase(c.hint)) : null));
     const card = h('div', { class: `card${spec.wide ? ' wide' : ''} ${spec.cls ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': spec.title },
       h('h2', null, spec.title), h('div', { class: 'card-body' }, ...(spec.body ?? []).map((b) => (typeof b === 'string' ? h('p', null, b) : b))),
       buttons.length ? h('div', { class: 'choices' }, ...buttons) : null);

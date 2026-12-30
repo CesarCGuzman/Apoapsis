@@ -26,6 +26,8 @@ export class FlightView {
   el = 0.14;
   dist = 26;
   private distNow = 26;
+  /** stands further away when controls cover much of the screen */
+  back = 1;
   private lag: V3 = v3();
   private canopy = 0;
   shakeScale = 1;
@@ -145,7 +147,7 @@ export class FlightView {
 
     this.fx.update(s, ships, this.origin, moved, running ? simDt : 0, this.clock, warping);
     this.lag = scale(this.lag, Math.exp(-dt * 3.5));
-    this.distNow += (this.dist - this.distNow) * Math.min(1, dt * 9);
+    this.distNow += (this.dist * this.back - this.distNow) * Math.min(1, dt * 9);
     // Step back and look up a little to take in an open parachute.
     const canopy = s.ship.rest ? 0 : Math.max(0, ...s.ship.parts.map((p) => (p.chute === 'open' ? 5 + 12 * p.open : p.chute === 'reefed' ? 5 * p.open : 0)));
     this.canopy += (canopy - this.canopy) * Math.min(1, dt * 1.5);

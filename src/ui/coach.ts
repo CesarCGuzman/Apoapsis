@@ -1,6 +1,7 @@
 /** The tutorial guide: a Bolt with a speech card, and a ring around whatever to use next. */
 import type { Advice } from '../core/lesson';
 import { flag, h, text } from './dom';
+import { phrase } from './layout';
 
 const FACE = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M31 11 28 3" stroke="#4a342b" stroke-width="2.6" stroke-linecap="round"/><circle cx="28" cy="3.6" r="3" fill="#d8402a"/>
 <circle cx="32" cy="35" r="24" fill="#e8642c"/><path d="M9 43a24 24 0 0 0 46 0c-14 7-32 7-46 0Z" fill="#1f7f7a"/><ellipse cx="33" cy="30" rx="17" ry="13" fill="#241712"/>
@@ -37,8 +38,8 @@ export class Coach {
       this.root.classList.add('pop');
       if (a.mark) document.querySelector(a.mark)?.scrollIntoView({ block: 'nearest' });
     }
-    text(this.title, a.title);
-    text(this.words, a.text);
+    text(this.title, phrase(a.title));
+    text(this.words, phrase(a.text));
     this.bar.style.width = `${Math.round(a.at * 100)}%`;
     flag(this.go, 'hidden', !a.next && a.id !== 'done');
     text(this.go, a.id === 'done' ? 'Finish the tutorial' : 'Got it');

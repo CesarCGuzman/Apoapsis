@@ -1,9 +1,11 @@
 /** Short messages near the top of the screen, shared by every screen. */
 import { h } from './dom';
+import { phrase } from './layout';
 
 export class Toasts {
   readonly root = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
   say(msg: string, kind: '' | 'good' | 'bad' = '', ms = 4200): void {
+    msg = phrase(msg);
     for (const t of [...this.root.children]) if (t.textContent === msg) t.remove();
     const el = h('div', { class: `toast ${kind}` }, msg);
     this.root.append(el);

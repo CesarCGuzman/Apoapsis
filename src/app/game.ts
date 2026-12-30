@@ -1,7 +1,7 @@
 /** Ties the screens together: modes, career, tutorial, saving and starting over. */
 import { Career, MISSIONS, Mission, beginFlight, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
 import { Design, cloneDesign, designCost } from '../core/design';
-import { flightAdvice, hangarAdvice, lessonRocket } from '../core/lesson';
+import { flightAdvice, lessonRocket } from '../core/lesson';
 import { PART } from '../core/parts';
 import { Sim } from '../core/sim';
 import { Coach } from '../ui/coach';
@@ -31,6 +31,8 @@ export class Game {
   // ---- screens
 
   menu(): void {
+    // The menu looks for flights to continue, so this one has to be forgotten first.
+    if (this.app.screen instanceof FlightScreen) this.forgetAuto();
     this.dropCoach();
     this.app.go(new MenuScreen(this));
   }
@@ -56,7 +58,7 @@ export class Game {
     this.app.go(ed);
     if (gift) this.app.toasts.say(`The Bolts’ hangar fund chipped in ${money(gift)} cogs`, 'good', 6000);
     if (mode === 'tutorial') {
-      this.startCoach(() => (this.app.screen === ed ? hangarAdvice({ design: ed.design, held: ed.held?.parts[0].type ?? null, sym: ed.symmetry, tab: ed.tab, looked: ed.looked, read: this.lessonRead }) : null));
+      this.startCoach(() => (this.app.screen === ed ? ed.guide({ design: ed.design, held: ed.held?.parts[0].type ?? null, sym: ed.symmetry, tab: ed.tab, looked: ed.looked, read: this.lessonRead }) : null));
     } else this.dropCoach();
   }
 
@@ -127,16 +129,34 @@ export class Game {
     const q: QuickSave = { mode: this.mode, flight, at: Date.now(), name: sim.design?.name ?? 'Rocket', sim: sim.snapshot() };
     return store.set(this.key(), q);
   }
-  savedFlight(mode = this.mode): QuickSave | null {
-    const q = store.get<QuickSave>(this.key(mode));
+  /** The flight as it was when the tab was last hidden. It never touches the player's own quicksave. */
+  autosave(sim: Sim, flight: number): void {
+    store.set(`auto.${this.mode}`, { mode: this.mode, flight, at: Date.now(), name: sim.design?.name ?? 'Rocket', sim: sim.snapshot() } satisfies QuickSave);
+  }
+  /** That flight has ended or been left on purpose. */
+  forgetAuto(): void { store.remove(`auto.${this.mode}`); }
+  /** The newest flight that can be picked up again from the main menu. */
+  latest(): { q: QuickSave; auto: boolean } | null {
+    const all: { q: QuickSave; auto: boolean }[] = [];
+    for (const m of ['missions', 'sandbox'] as const) for (const auto of [false, true]) {
+      const q = this.savedFlight(m, auto ? `auto.${m}` : undefined);
+      if (q) all.push({ q, auto });
+    }
+    return all.sort((a, b) => b.q.at - a.q.at)[0] ?? null;
+  }
+  savedFlight(mode = this.mode, key = this.key(mode)): QuickSave | null {
+    const q = store.get<QuickSave>(key);
     return q && typeof q === 'object' && q.sim && q.mode === mode ? q : null;
   }
   quickload(mode = this.mode): void {
     const q = this.savedFlight(mode);
-    if (!q) { this.app.toasts.say('No quicksave yet. Press F6 in flight to make one.'); return; }
+    if (!q) { this.app.toasts.say('No quicksave yet. [[Press F6 in flight|Use Pause in flight]] to make one.'); return; }
+    this.resume(q);
+  }
+  resume(q: QuickSave): void {
     try {
       const sim = Sim.restore(q.sim);
-      this.mode = mode;
+      this.mode = q.mode;
       this.fly(sim, Number.isInteger(q.flight) ? q.flight : 0);
     } catch (e) { this.app.toasts.say((e as Error).message, 'bad'); }
   }
@@ -147,7 +167,7 @@ export class Game {
     this.app.dialog({ title: 'Controls', wide: true, body: helpBody(), onClose: done, choices: [{ label: 'Close', primary: true, run: done }] });
   }
   settings(done?: () => void): void { showSettings(this.app, done); }
-  resetCareer(): void { this.career = newCareer(); this.saveCareer(); store.remove(this.key('missions')); store.remove('bench.missions'); }
+  resetCareer(): void { this.career = newCareer(); this.saveCareer(); store.remove(this.key('missions')); store.remove('auto.missions'); store.remove('bench.missions'); }
 
   private hangarMenu(): void {
     this.app.dialog({
@@ -169,7 +189,7 @@ export class Game {
     this.lessonRead = false;
     this.hangar('tutorial');
   }
-  private startCoach(ask: () => ReturnType<typeof hangarAdvice> | null, side = false): void {
+  private startCoach(ask: () => ReturnType<typeof flightAdvice> | null, side = false): void {
     this.dropCoach();
     this.coach = new Coach(this.app.ui, ask, {
       next: () => { this.lessonRead = true; },

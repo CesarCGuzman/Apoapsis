@@ -14,6 +14,8 @@ import { HULL, partObject } from '../render/vesselview';
 import { showDesigns } from '../ui/designlist';
 import { flag, h, mass, money, span, speed, text } from '../ui/dom';
 import { icon } from '../ui/icons';
+import { Edges, fovFor, layout, plus, standBack } from '../ui/layout';
+import { Advice, HangarState, hangarAdvice } from '../core/lesson';
 import type { App, Screen } from './app';
 import { store } from './store';
 
@@ -73,6 +75,8 @@ export class Editor implements Screen {
   private el = 0.12;
   private dist = 26;
   private distNow = 26;
+  private lens = 1;
+  private lensNow = 1;
   private look = 5;
   private lookNow = 5;
   private pan = 0;
@@ -102,6 +106,18 @@ export class Editor implements Screen {
   private hint = h('div', { class: 'hint' });
   private carry: { ids: number[]; el: HTMLElement; x: number; y: number; moved: boolean } | null = null;
   private icons: Map<string, HTMLCanvasElement>;
+  /** the last press came from a finger, which hides whatever is under it */
+  private finger = false;
+  /** a part being pulled out of the list: not yet known to be a drag rather than a scroll */
+  private pull: { type: string; pid: number; x: number; y: number; out: boolean } | null = null;
+  /** put another of the same down each time */
+  private again = false;
+  private side: HTMLElement;
+  private sum = h('button', { class: 'sum', title: 'Show or hide the stages', onclick: () => this.openStages(!this.side.classList.contains('open')) });
+  private hand: HTMLElement;
+  private placeBtn: HTMLButtonElement;
+  private againBtn: HTMLButtonElement;
+  private advice = '';
 
   constructor(private app: App, private hooks: EditorHooks, start?: Design | null) {
     this.room = hangar ??= new Hangar();
@@ -136,7 +152,7 @@ export class Editor implements Screen {
       tabs.append(b);
     }
     const left = h('aside', { class: 'paper parts' }, tabs, this.list);
-    left.addEventListener('pointerup', () => { if (this.held && this.press === null && this.fromList && performance.now() - this.fromList > 350) this.drop(); });
+    left.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse' && this.held && this.press === null && this.fromList && performance.now() - this.fromList > 350) this.drop(); });
 
     const envs = h('div', { class: 'chips' });
     for (const e of ENVS) {
@@ -146,9 +162,16 @@ export class Editor implements Screen {
     }
     this.autoBtn = h('button', { class: 'pchip', title: 'Let the hangar work out the order', onclick: () => { this.design.custom = false; autoStage(this.design); this.commit(); } }, 'Auto order');
     this.launchBtn = h('button', { class: 'launch', onclick: () => this.launch() }, 'Launch');
-    const right = h('aside', { class: 'paper staging' },
+    const right = this.side = h('aside', { class: `paper staging${layout.now.roomy ? ' open' : ''}` },
       h('div', { class: 'staging-head' }, h('h3', null, 'Stages'), this.autoBtn), envs,
-      this.stagesEl, this.totals, this.issues, this.launchBtn);
+      this.stagesEl, this.totals, this.issues, this.sum, this.launchBtn);
+    // What the keyboard and the right button do elsewhere.
+    const act = (label: string, name: string, ic: string, fn: () => void): HTMLButtonElement => h('button', { class: 'act', 'aria-label': name, onclick: fn }, icon(ic, 20) as unknown as Node, h('span', null, label));
+    this.hand = h('div', { class: 'paper hand hidden' },
+      this.placeBtn = act('Place', 'Put the part down here', 'check', () => this.put()),
+      act('Turn', 'Turn the part', 'redo', () => { this.yaw -= STEP; }),
+      this.againBtn = act('Repeat', 'Keep another in hand after placing', 'plus', () => { this.again = !this.again; flag(this.againBtn, 'on', this.again); }),
+      act('Bin', 'Throw the part away', 'trash', () => this.drop()), act('Cancel', 'Put it back where it was', 'close', () => this.restore(this.at)));
 
     const syms = h('div', { class: 'paper symbar' }, h('span', null, 'Symmetry'));
     for (const n of SYMS) {
@@ -158,11 +181,14 @@ export class Editor implements Screen {
     }
     this.snapBtn = h('button', { class: 'pchip', title: 'Snap side parts to 15° steps', onclick: () => { this.snap = !this.snap; flag(this.snapBtn, 'on', this.snap); this.snapBtn.blur(); } }, 'Angle snap');
     syms.append(this.snapBtn);
-    this.root = h('div', { class: 'hangar-ui' }, bar, left, right, syms, this.info, this.hint, this.tip);
+    this.root = h('div', { class: 'hangar-ui' }, bar, left, right, syms, this.hand, this.info, this.hint, this.tip);
     app.ui.append(this.root);
     app.audio.setMood('hangar');
     window.addEventListener('pointermove', this.chipMove);
     window.addEventListener('pointerup', this.chipUp);
+    window.addEventListener('pointercancel', this.chipUp);
+    window.addEventListener('pointerup', this.pullUp);
+    window.addEventListener('pointercancel', this.pullUp);
     window.addEventListener('pointermove', this.follow);
 
     this.setSym(1);
@@ -191,6 +217,17 @@ export class Editor implements Screen {
     store.set(this.hooks.bench, this.design);
     this.refresh();
   }
+  openStages(on: boolean): void { flag(this.side, 'open', on); if (on) this.stagesEl.scrollTop = this.stagesEl.scrollHeight; }
+  /** The tutorial's next step, with the panel it talks about open. */
+  guide(s: HangarState): Advice {
+    const a = hangarAdvice(s);
+    if (a.id !== this.advice) {
+      this.advice = a.id;
+      if (layout.now.touch && !layout.now.roomy) this.openStages(a.id === 'stages');
+    }
+    return a;
+  }
+  reshape(): void { if (layout.now.touch && !layout.now.roomy) this.openStages(false); this.drawHint(); this.frameRocket(); }
   undo(): void { if (this.held) this.restore(this.at); else if (this.at > 0) this.restore(this.at - 1); }
   redo(): void { if (!this.held && this.at < this.history.length - 1) this.restore(this.at + 1); }
 
@@ -278,19 +315,7 @@ export class Editor implements Screen {
       return;
     }
     if (e.button !== 0) return;
-    if (this.held) {
-      this.aim();
-      if (!this.design.parts.length) placeRoot(this.design, this.held);
-      else if (this.mount) attach(this.design, this.held, this.mount);
-      else { this.app.toasts.say('Move it close to a glowing joint, or onto the side of a part'); return; }
-      const again = e.shiftKey ? this.held : null;
-      this.held = null;
-      this.app.sound('place');
-      this.commit();
-      if (again) this.hold(again);
-      this.frameRocket(true);
-      return;
-    }
+    if (this.held) { this.put(e.shiftKey); return; }
     const id = this.under();
     if (!id) return;
     if (e.altKey) {
@@ -302,6 +327,22 @@ export class Editor implements Screen {
     if (!f) return;
     if (SYMS.includes(f.copies) && f.copies > 1) this.setSym(f.copies);
     this.hold(f);
+  }
+  /** Put the held part down where it is. */
+  private put(keep = false): void {
+    if (!this.held) return;
+    {
+      this.aim();
+      if (!this.design.parts.length) placeRoot(this.design, this.held);
+      else if (this.mount) attach(this.design, this.held, this.mount);
+      else { this.app.toasts.say('Move it close to a glowing joint, or onto the side of a part'); return; }
+      const again = keep || (this.again && layout.now.touch) ? this.held : null;
+      this.held = null;
+      this.app.sound('place');
+      this.commit();
+      if (again) this.hold(again);
+      this.frameRocket(true);
+    }
   }
   private remove(id: number): void {
     detach(this.design, id);
@@ -367,7 +408,7 @@ export class Editor implements Screen {
       if (this.snap) angle = Math.round(angle / STEP) * STEP;
       side = { kind: 'side', parent: on.id, y, angle: angle + this.yaw, count: this.sym };
     }
-    const k = this.app.height / 768;
+    const k = layout.now.touch ? Math.max(0.75, layout.now.rem / 16) : this.app.height / 768;
     // An empty latch is a thin target, so it pulls boosters and tanks in from a little way off.
     if (!hit || !on || def(on).decoupler !== 'radial') {
       let near = 44 * k;
@@ -388,13 +429,73 @@ export class Editor implements Screen {
 
   /** Track the cursor even while it is over the panels. */
   private follow = (e: PointerEvent): void => {
-    this.mouse = { x: e.clientX, y: e.clientY, over: e.target === this.app.canvas };
+    if (e.pointerType === 'mouse') { this.finger = false; this.mouse = { x: e.clientX, y: e.clientY, over: e.target === this.app.canvas }; return; }
+    const p = this.pull;
+    if (!p || p.pid !== e.pointerId) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    // Along the list is a scroll, across it takes the part out.
+    if (!p.out && (layout.now.tall ? -dy : dx) > 9) { p.out = true; this.pick(p.type); flag(this.info, 'hidden', true); }
+    if (p.out && this.held) this.aimAt(e, !this.overList(e));
   };
+  /** Aim a little above the finger, so the joint stays visible. */
+  private aimAt(e: PointerEvent, over: boolean): void {
+    this.finger = true;
+    this.mouse = { x: e.clientX, y: e.clientY - (this.held ? this.reach() : 0), over };
+  }
+  /** Back over the parts list means the player changed their mind. The other panels do not count, as low joints sit close to them. */
+  private overList(e: PointerEvent): boolean { return !!document.elementFromPoint(e.clientX, e.clientY)?.closest('.parts'); }
+  private reach(): number { return 3.6 * layout.now.rem; }
+  private pullUp = (e: PointerEvent): void => {
+    const p = this.pull;
+    if (!p || p.pid !== e.pointerId) return;
+    this.pull = null;
+    if (e.type === 'pointercancel') { if (p.out && this.held) this.restore(this.at); return; }
+    if (!p.out) {
+      // A tap: the part waits in the middle of the hangar until it is dragged somewhere.
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 12) return;
+      this.pick(p.type);
+      this.finger = true;
+      const f = this.covered();
+      this.mouse = { x: f.left + (layout.now.w - f.left - f.right) * 0.72, y: f.top + (layout.now.h - f.top - f.bottom) * 0.5, over: true };
+      return;
+    }
+    if (!this.held) return;
+    if (this.overList(e)) { this.restore(this.at); return; }
+    this.settle();
+  };
+  /** A finger let go of the held part: put it down if it fits here, otherwise leave it floating. */
+  private settle(): void {
+    this.aim();
+    if (this.mount || !this.design.parts.length) this.put();
+  }
+  /** Pixels at each edge that the panels cover on a touch screen. */
+  private covered(): Edges {
+    const L = layout.now;
+    const r = L.rem;
+    const card = document.querySelector('.coach:not(.hidden)') ? 8 : 0;
+    if (!L.touch) return { top: 0, bottom: 0, left: 0, right: 0 };
+    return plus(L.safe, L.tall ? { top: (6.6 + card) * r, bottom: 23.3 * r, left: 0, right: 0 } : { top: (3.6 + card * 0.6) * r, bottom: (card ? 7.2 : 3.6) * r, left: 14.6 * r, right: (L.slim ? 11 : 13.6) * r });
+  }
   pointer(kind: 'down' | 'move' | 'up' | 'leave', e: PointerEvent): boolean {
-    if (kind === 'leave') return false;
+    if (kind === 'leave') { this.press = null; return false; }
+    if (e.pointerType !== 'mouse' && this.held) {
+      // A floating part moves along with the finger from wherever the finger lands, so it is never hidden.
+      this.finger = true;
+      if (kind === 'up' && this.press?.moved) this.settle();
+      if (kind === 'down') this.press = { x: e.clientX, y: e.clientY, moved: false, button: 0 };
+      else if (kind === 'up') this.press = null;
+      else if (this.press) {
+        const L = layout.now;
+        this.mouse = { x: clamp(this.mouse.x + e.clientX - this.press.x, 0, L.w), y: clamp(this.mouse.y + e.clientY - this.press.y, 0, L.h), over: true };
+        this.press = { x: e.clientX, y: e.clientY, moved: true, button: 0 };
+      }
+      return true;
+    }
+    this.finger = e.pointerType !== 'mouse';
     this.mouse = { x: e.clientX, y: e.clientY, over: true };
     if (kind === 'down') this.press = { x: e.clientX, y: e.clientY, moved: false, button: e.button };
-    if (kind === 'move' && this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 5) this.press.moved = true;
+    if (kind === 'move' && this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > (this.finger ? 10 : 5)) this.press.moved = true;
     if (kind === 'up') {
       const p = this.press;
       this.press = null;
@@ -411,6 +512,11 @@ export class Editor implements Screen {
       this.az += dx * 0.006;
       this.el = clamp(this.el + dy * 0.005, -0.12, 1.3);
     }
+  }
+  slide(dx: number, dy: number): void {
+    this.looked = true;
+    this.pan = clamp(this.pan + dy * this.distNow * 0.0016, -25, 25);
+    this.az += dx * 0.006;
   }
   wheel(f: number): void { this.looked = true; this.dist = clamp(this.dist * f, 5, 31); }
 
@@ -493,11 +599,15 @@ export class Editor implements Screen {
     }
     const tall = hi - lo;
     // Leave room at the top for the tutorial card.
-    const card = this.app.ui.querySelector('.coach') ? 1 : 0;
+    const card = this.app.ui.querySelector('.coach') && !layout.now.touch ? 1 : 0;
     this.look = tall / 2 + 0.4 + card * (0.4 + tall * 0.1);
     if (!soft) this.pan = 0;
-    const need = clamp(tall * (1.65 + 0.35 * card) + 5 + card, 9, 31);
-    if (!soft || need > this.dist) this.dist = need;
+    const L = layout.now;
+    const c = this.covered();
+    const need = clamp((tall * (1.65 + 0.35 * card) + 5 + card) * (L.touch ? standBack(L.w, L.h, c, 0.86, 42) : 1), 9, 80);
+    // The room is only so big. Past its walls, a wider lens does the rest.
+    this.lens = Math.max(1, need / 31);
+    if (!soft || need > this.dist) this.dist = Math.min(31, need);
   }
 
   frame(dt: number): void {
@@ -512,7 +622,14 @@ export class Editor implements Screen {
     this.room.stand.position.y = this.liftNow;
     const cam = this.room.camera;
     const ce = Math.cos(this.el);
-    cam.aspect = this.app.width / this.app.height;
+    const W = this.app.width;
+    const H = this.app.height;
+    cam.aspect = W / H;
+    this.lensNow += (this.lens - this.lensNow) * e;
+    cam.fov = Math.min(92, (Math.atan(Math.tan((fovFor(W, H, 42) * Math.PI) / 360) * this.lensNow) * 360) / Math.PI);
+    const c = this.covered();
+    if (layout.now.touch) cam.setViewOffset(W, H, (c.right - c.left) / 2, (c.bottom - c.top) / 2, W, H);
+    else cam.clearViewOffset();
     cam.position.set(Math.cos(this.az) * ce * this.distNow, Math.max(0.5, this.lookNow + Math.sin(this.el) * this.distNow), -Math.sin(this.az) * ce * this.distNow);
     cam.lookAt(0, this.lookNow, 0);
     cam.updateProjectionMatrix();
@@ -521,12 +638,14 @@ export class Editor implements Screen {
 
     this.aim();
     this.placeGhosts();
-    const over = !this.held && !this.press?.moved && !this.carry ? this.under() : 0;
+    const over = !this.held && !this.finger && !this.press?.moved && !this.carry ? this.under() : 0;
     this.hover = over;
     const want = over ? subtree(this.design, over).flatMap((p) => siblings(this.design, p)) : [...this.lit].map((i) => byId(this.design, i)).filter((p): p is DesignPart => !!p);
     const ids = new Set(want.map((p) => p.id));
     for (const [id, g] of this.meshes) this.tint(g, ids.has(id) ? this.hot : HULL);
     this.drawTip(over);
+    flag(this.hand, 'hidden', !this.held);
+    this.placeBtn.disabled = !!this.design.parts.length && !this.mount;
     const s = 1 + Math.sin(this.clock * 6) * 0.18;
     for (const d of this.dots) { d.scale.setScalar(s); d.rotation.y = this.clock * 2; }
     this.app.renderer.render(this.room.scene, cam);
@@ -571,10 +690,10 @@ export class Editor implements Screen {
       const card = h('button', { class: `part${ok ? '' : ' locked'}`, 'data-part': p.id }, pic,
         h('span', { class: 'pname' }, p.name), h('span', { class: 'psub' }, ok ? this.brief(p) : h('i', null, icon('lock', 13) as unknown as Node, 'Locked')));
       // Works both as click-to-carry and as press-and-drag.
-      card.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); this.pick(p.id); } });
+      card.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { this.pull = { type: p.id, pid: e.pointerId, x: e.clientX, y: e.clientY, out: false }; return; } if (e.button === 0) { e.preventDefault(); this.pick(p.id); } });
       card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.pick(p.id); } });
-      card.addEventListener('pointerenter', () => this.showInfo(p, card));
-      card.addEventListener('focus', () => this.showInfo(p, card));
+      card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.showInfo(p, card); });
+      card.addEventListener('focus', () => { if (!layout.now.touch) this.showInfo(p, card); });
       card.addEventListener('pointerleave', () => flag(this.info, 'hidden', true));
       card.addEventListener('blur', () => flag(this.info, 'hidden', true));
       return card;
@@ -617,6 +736,11 @@ export class Editor implements Screen {
   }
   private drawHint(): void {
     const f = this.held;
+    if (layout.now.touch) {
+      text(this.hint, !f ? (this.design.parts.length ? 'Tap a part to move it. Drag to look around.' : 'Drag a command pod out of the list to begin.')
+        : !this.design.parts.length ? 'Drag it where you like and let go' : 'Drag it to a glowing joint and let go');
+      return;
+    }
     const s = !f ? (this.design.parts.length ? 'Click a part to pick it up. Right-click deletes it. Alt-click copies it.' : 'Pick a command pod on the left, then click in the hangar to put it down.')
       : !this.design.parts.length ? 'Click anywhere to put down the first part'
         : `Placing ${def(f.parts[0]).name}. Glowing joints accept it${def(f.parts[0]).side ? ', and so do the sides of tanks and pods' : ''}. Right-click or Del discards it, Esc cancels.`;
@@ -665,6 +789,7 @@ export class Editor implements Screen {
     const fact = (a: string, b: string, cls = ''): HTMLElement => h('div', { class: cls }, h('span', null, a), h('b', null, b));
     this.totals.replaceChildren(fact('Total Δv', speed(dv)), fact('Mass', mass(wet)), fact('Cost', money(cost), funds !== null && cost > funds ? 'over' : ''), fact(funds === null ? 'Parts' : 'You have', funds === null ? String(d.parts.length) : money(funds)));
     this.issues.replaceChildren(...checkDesign(d).map((i) => h('p', { class: i.level }, i.text)));
+    this.sum.replaceChildren(h('b', null, speed(dv)), h('span', null, `${mass(wet)}, ${money(cost)} cogs`), icon('up', 16) as unknown as Node);
     this.launchBtn.disabled = !d.parts.length || !!this.held;
   }
 
@@ -715,7 +840,7 @@ export class Editor implements Screen {
     this.carry = null;
     g.el.remove();
     flag(this.stagesEl, 'dragging', false);
-    if (!g.moved) return;
+    if (!g.moved || e.type === 'pointercancel') return;
     const t = this.dropTarget(e);
     if (t?.dataset.stage !== undefined) moveToStage(this.design, g.ids, Number(t.dataset.stage));
     else if (t?.dataset.gap !== undefined) moveToStage(this.design, g.ids, Number(t.dataset.gap), true);
@@ -727,6 +852,9 @@ export class Editor implements Screen {
   leave(): void {
     window.removeEventListener('pointermove', this.chipMove);
     window.removeEventListener('pointerup', this.chipUp);
+    window.removeEventListener('pointercancel', this.chipUp);
+    window.removeEventListener('pointerup', this.pullUp);
+    window.removeEventListener('pointercancel', this.pullUp);
     window.removeEventListener('pointermove', this.follow);
     this.room.stand.clear();
     this.root.remove();

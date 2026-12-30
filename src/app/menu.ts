@@ -7,6 +7,7 @@ import { Orbit } from '../core/orbit';
 import { V3, add, cross, norm, scale } from '../core/vec';
 import { partObject } from '../render/vesselview';
 import { h, money } from '../ui/dom';
+import { fovFor, layout } from '../ui/layout';
 import { showMissions } from '../ui/missions';
 import type { Screen } from './app';
 import type { Game } from './game';
@@ -41,14 +42,15 @@ export class MenuScreen implements Screen {
     this.ship.add(inner);
     app.world.scene.add(this.ship);
 
-    const quick = (['missions', 'sandbox'] as const).map((m) => game.savedFlight(m)).filter((q) => !!q).sort((a, b) => b!.at - a!.at)[0];
+    const last = game.latest();
+    const quick = last?.q;
     const c = game.career;
     const fresh = c.flight === 0 && !c.done.length;
     const item = (label: string, hint: string, run: () => void, cls = ''): HTMLElement => h('button', { class: `menu-item ${cls}`, onclick: run }, h('b', null, label), h('span', null, hint));
     this.root = h('div', { class: 'menu' },
       h('h1', { html: LOGO }),
       h('nav', null,
-        quick ? item('Continue flight', `${quick.name}, saved ${ago(quick.at)}`, () => game.quickload(quick.mode)) : null,
+        quick ? item('Continue flight', `${quick.name}, ${last!.auto ? 'left' : 'saved'} ${ago(quick.at)}`, () => game.resume(quick)) : null,
         item('Tutorial', 'Build a rocket and fly it to orbit, about ten minutes', () => game.tutorial(), fresh && !quick ? 'first' : ''),
         item('Missions', fresh ? 'Start small, earn cogs and unlock parts' : `${c.done.length} of ${MISSIONS.length} done, ${money(Math.max(c.funds, floorFunds(c)))} cogs`, () => game.hangar('missions')),
         item('Sandbox', 'Every part, no budget', () => game.hangar('sandbox'))),
@@ -82,8 +84,10 @@ export class MenuScreen implements Screen {
     const right = cross(up, sunny);
     const cam = w.camera;
     cam.aspect = app.width / app.height;
-    // The menu sits on the left, so keep the ship right of centre.
-    cam.setViewOffset(app.width, app.height, -app.width * 0.19, 0, app.width, app.height);
+    cam.fov = fovFor(app.width, app.height);
+    // The menu sits on the left, or below on a tall screen, so keep the ship out from under it.
+    if (layout.now.tall) cam.setViewOffset(app.width, app.height, 0, app.height * 0.2, app.width, app.height);
+    else cam.setViewOffset(app.width, app.height, -app.width * 0.19, 0, app.width, app.height);
     const a = 0.75 + this.swing + Math.sin(this.clock * 0.05) * 0.12;
     const at = add(add(scale(sunny, Math.cos(a) * 10.6), scale(right, Math.sin(a) * 10.6)), scale(up, 3.9));
     cam.position.set(at.x, at.y, at.z);

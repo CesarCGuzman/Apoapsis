@@ -8,6 +8,7 @@ import { PathLine, Sampled, samplePath } from '../render/paths';
 import type { WorldView } from '../render/world';
 import { dist, flag, h, span, speed, text } from '../ui/dom';
 import { TINT, icon } from '../ui/icons';
+import { layout, phrase } from '../ui/layout';
 
 type Axis = 'pro' | 'nrm' | 'rad';
 type Focus = 'ship' | BodyId;
@@ -152,7 +153,7 @@ export class MapView {
     }
     const shift = (s: number, name: string): HTMLElement => h('button', { class: 'chip', onclick: () => this.edit((n) => { n.t = Math.max(this.sim.time + 5, n.t + s); }) }, name);
     const quick = (at: 'ap' | 'pe', label: string): HTMLElement => h('button', { class: 'small', 'data-add': at, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.addAt(at); } }, label);
-    this.emptyBox = h('div', null, h('p', { class: 'dim' }, 'Click your path to plan a burn, then pull the handles to shape the new orbit.'), h('div', { class: 'row' }, quick('ap', 'At apoapsis'), quick('pe', 'At periapsis')));
+    this.emptyBox = h('div', null, h('p', { class: 'dim' }, phrase('Click your path to plan a burn, then pull the handles to shape the new orbit.')), h('div', { class: 'row' }, quick('ap', 'At apoapsis'), quick('pe', 'At periapsis')));
     this.nodeBox = h('div', { class: 'hidden' },
       line('pro', 'Prograde', 'prograde'), line('nrm', 'Normal', 'normal'), line('rad', 'Radial', 'radialOut'), steps,
       h('div', { class: 'steps' }, h('span', null, 'When'), shift(-60, '−1m'), shift(-5, '−5s'), shift(5, '+5s'), shift(60, '+1m'),
@@ -175,13 +176,13 @@ export class MapView {
     const el = this.sim.orbit().el;
     const R = BODIES[this.focus === 'ship' ? this.sim.ship.body : this.focus].radius;
     const big = Number.isFinite(el.ra) ? el.ra : R * 8;
-    this.dist = this.distNow = clamp(big * 3.7, R * 4.2, 9e7);
+    this.dist = this.distNow = clamp(big * 3.7 * this.back, R * 4.2, 9e7);
     if (el.rp < R) {
       // A path that still meets the ground is short: look at it from the side, with the ship near the edge of the world.
       const p = this.sim.ship.pos;
       this.az = Math.atan2(-p.z, p.x) + 0.85;
       this.el = 0.3;
-      if (Number.isFinite(el.ra) && el.ra < R * 2) this.dist = this.distNow = clamp(el.ra * 2.6, R * 2.7, 9e7);
+      if (Number.isFinite(el.ra) && el.ra < R * 2) this.dist = this.distNow = clamp(el.ra * 2.6 * this.back, R * 2.7, 9e7);
     }
     flag(this.layer, 'hidden', false);
     flag(this.panel, 'hidden', false);
@@ -200,6 +201,9 @@ export class MapView {
     this.layer.remove();
     this.panel.remove();
   }
+
+  /** how much further back the camera has to be when controls cover part of a small screen */
+  back = 1;
 
   // ---- commands
 
@@ -274,13 +278,13 @@ export class MapView {
     if (kind === 'down') { this.down = { x: e.clientX, y: e.clientY }; return false; }
     if (kind === 'move') {
       if (e.buttons) { this.hover = null; return false; }
-      this.hover = this.pick(e.clientX, e.clientY, 16);
+      this.hover = e.pointerType === 'touch' ? null : this.pick(e.clientX, e.clientY, 16);
       return true;
     }
     const d = this.down;
     this.down = null;
-    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) {
-      const hit = this.pick(e.clientX, e.clientY, 18);
+    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < (e.pointerType === 'touch' ? 12 : 5)) {
+      const hit = this.pick(e.clientX, e.clientY, e.pointerType === 'touch' ? 34 : 18);
       if (hit) { this.addNode(hit.t); this.hover = null; }
     }
     return true;
@@ -386,7 +390,7 @@ export class MapView {
     m.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
     text(m.txt, label);
     // First come, first served: a label that would cover another keeps only its dot.
-    const rem = this.size.h / 48;
+    const rem = layout.now.rem;
     const wide = label.length * rem * 0.5 + rem * 1.4;
     const under = cls.startsWith('body') || cls === 'under';
     const box = { x: under ? s.x - wide / 2 : s.x, y: s.y + (cls.startsWith('body') ? -rem * 1.1 : cls === 'under' ? rem * 1.2 : 0), w: wide };
@@ -568,7 +572,7 @@ export class MapView {
       const L = Math.hypot(dx, dy);
       // Keep a handle pointing at the camera from vanishing under the star.
       if (L < 1) { dx = hd.sign * 0.7; dy = -hd.sign * 0.7; } else { dx /= L; dy /= L; }
-      const base = 40 + 42 * Math.min(1, L / 60);
+      const base = (40 + 42 * Math.min(1, L / 60)) * (layout.now.touch ? 1.25 : 1);
       const out = base + (this.pull?.h === hd ? clamp(this.pull.along, -34, 90) : 0);
       this.dirs.set(hd, { x: dx, y: dy, len: base });
       hd.el.style.transform = `translate(${(dx * out).toFixed(1)}px, ${(dy * out).toFixed(1)}px)`;

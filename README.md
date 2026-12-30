@@ -1,12 +1,12 @@
 # Apoapsis
 
-A 3D rocket-building and spaceflight game for desktop browsers. Build a rocket in the hangar, fly it off
+A 3D rocket-building and spaceflight game for phones, tablets, foldables and desktop browsers. Build a rocket in the hangar, fly it off
 the planet Tessel, plan burns on the map, and take a crew of small round robots called Bolts to the moons Cinder and Wisp.
 
 **Play it in your browser: https://cesarcguzman.github.io/Apoapsis/**
 
 **To play offline, use [`dist/index.html`](dist/index.html).** Download that one file and double-click it. It needs no
-server, no installation and no internet connection. Any recent desktop Chrome, Edge, Firefox or Safari with WebGL 2 should do; only Chromium has been tested.
+server, no installation and no internet connection. Any recent Chrome, Edge, Firefox or Safari with WebGL 2 should do; only Chromium has been tested.
 
 If you are new to this, choose **Tutorial** on the main menu. It walks you through building, launching and reaching orbit.
 
@@ -53,6 +53,22 @@ back. Boosters go on **Side Latches**, which are what lets them drop away.
 Click your path to plan a burn, or use **At apoapsis** / **At periapsis**. Pull the coloured handles to change it, scroll
 over one for small steps, or type numbers in the panel. Drag the centre to slide the burn along the path. Choose a moon
 under **Target** to see the closest approach. **Warp to burn** takes you to just before the burn.
+
+### Phones, tablets and foldables
+
+The game switches to touch controls by itself when you use a finger, and back when you use a mouse. **Settings → Touch controls** overrides that.
+
+| Where | Touch |
+| --- | --- |
+| Flying | Stick on the left steers (up lowers the nose, right leans east). Lever on the right is the throttle. **Stage** lights engines and drops stages. **−** and **+** at the top change time warp |
+| Camera | Drag to look around, pinch to zoom |
+| Map | Tap your path to plan a burn, pull the handles to shape it |
+| Hangar | Drag a part out of the list, or tap it and then drag anywhere to move it. Let go when it snaps on. Tap a part on the rocket to pick it up. Two fingers zoom and move the view |
+
+- Turning, folding, unfolding or splitting the screen rearranges the controls without interrupting the flight. Half folded, the controls sit below the crease.
+- If the phone hides or closes the tab in flight, the flight is kept and offered as **Continue flight** on the main menu. It does not replace your own quicksave.
+- If the frame rate stays low on a phone, the game lowers its resolution by itself.
+- On an iPhone, use Share → Add to Home Screen to play without the browser bars.
 
 ## How to reach orbit
 
@@ -131,6 +147,8 @@ height matching the visible terrain; the mission economy never getting stuck; an
 
 - **60 fps has not been measured on a real graphics card.** The game was developed and tested with software rendering, which runs at a few frames per second. If it stutters, choose Settings → Graphics → Low.
 - **Only Chromium has been tested**, on Linux.
+- **Touch play has been tested with simulated fingers and screen sizes, not on real phones.** iPhone Safari in particular has not been tried.
+- Very small windows, such as a phone in split screen, work but have small buttons.
 - The rocket is one rigid body. It does not bend, and struts simply raise the sideways load it can survive.
 - Ships do not collide with trees, buildings, the launch tower or dropped stages.
 - You fly one ship at a time. Dropped stages are scenery and disappear when they are far away. There is no docking, no walking around and no electricity.

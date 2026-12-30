@@ -2,6 +2,8 @@
 import type { App } from '../app/app';
 import type { Settings } from '../app/settings';
 import { h } from './dom';
+import { canFill, toggleFull } from './fullscreen';
+import { layout } from './layout';
 
 export function showSettings(app: App, done?: () => void): void {
   const s = app.settings;
@@ -26,6 +28,9 @@ export function showSettings(app: App, done?: () => void): void {
       pick('Graphics', 'quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Lower it if the game stutters'),
       pick('Text and panel size', 'ui', [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Huge']]),
       slide('Sound effects', 'volume'), slide('Music', 'music'),
+      pick('Touch controls', 'touch', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], 'Auto follows what you use'),
+      ...(layout.now.touch ? [pick('Stick up means', 'flip', [[false, 'Nose down'], [true, 'Nose up']])] : []),
+      ...(canFill() ? [h('div', { class: 'setting' }, h('b', null, 'Full screen'), h('button', { class: 'pchip', onclick: () => void toggleFull() }, 'Switch'))] : []),
       pick('Camera shake', 'shake', [[true, 'On'], [false, 'Off']]),
       pick('Ask before closing the tab', 'confirmLeave', [[true, 'Yes'], [false, 'No']], 'Only while a rocket is flying'),
     ],

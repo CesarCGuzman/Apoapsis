@@ -30,6 +30,8 @@ export const GLYPH: Record<string, Glyph> = {
   // editor
   undo: { stroke: 'M8 4.5 3.5 9 8 13.5M4 9H14.5a5.5 5.5 0 0 1 0 11H9' },
   redo: { stroke: 'M16 4.5 20.5 9 16 13.5M20 9H9.5a5.5 5.5 0 0 0 0 11H15' },
+  rollL: { stroke: 'M4.5 6V12H10.5M5 12A8 8 0 1 1 8 18.5', width: 2.4 },
+  rollR: { stroke: 'M19.5 6V12H13.5M19 12A8 8 0 1 0 16 18.5', width: 2.4 },
   trash: { stroke: 'M4 6.5H20M9 6.5V4H15V6.5M6.2 6.5 7.2 20H16.8L17.8 6.5M10 10.5V16.5M14 10.5V16.5' },
   up: { stroke: 'M5 15 12 8 19 15', width: 2.4 },
   down: { stroke: 'M5 9 12 16 19 9', width: 2.4 },

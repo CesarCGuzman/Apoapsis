@@ -7,12 +7,22 @@ export interface Settings {
   music: number;
   shake: boolean;
   confirmLeave: boolean;
+  /** on-screen controls */
+  touch: 'auto' | 'on' | 'off';
+  /** pull the stick down to push the nose down */
+  flip: boolean;
 }
-export const DEFAULTS: Settings = { quality: 'medium', ui: 1, volume: 0.7, music: 0.35, shake: true, confirmLeave: true };
+export const DEFAULTS: Settings = { quality: 'medium', ui: 1, volume: 0.7, music: 0.35, shake: true, confirmLeave: true, touch: 'auto', flip: false };
+
+/** Is a finger the main pointer here? */
+export const fingersFirst = (): boolean => window.matchMedia('(pointer: coarse)').matches;
 
 export function loadSettings(): Settings {
   const raw = store.get<Partial<Settings>>('settings') ?? {};
   const s = { ...DEFAULTS };
+  // Start modest phones and tablets on Low.
+  const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+  if (fingersFirst() && (mem <= 4 || navigator.hardwareConcurrency <= 4)) s.quality = 'low';
   if (raw.quality === 'low' || raw.quality === 'medium' || raw.quality === 'high') s.quality = raw.quality;
   const num = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
   s.ui = num(raw.ui, 0.8, 1.4, s.ui);
@@ -20,5 +30,7 @@ export function loadSettings(): Settings {
   s.music = num(raw.music, 0, 1, s.music);
   if (typeof raw.shake === 'boolean') s.shake = raw.shake;
   if (typeof raw.confirmLeave === 'boolean') s.confirmLeave = raw.confirmLeave;
+  if (raw.touch === 'on' || raw.touch === 'off') s.touch = raw.touch;
+  if (typeof raw.flip === 'boolean') s.flip = raw.flip;
   return s;
 }

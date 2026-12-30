@@ -43,9 +43,13 @@ export class Sound {
   constructor() {
     const wake = (): void => {
       this.start();
-      if (this.ctx?.state === 'suspended') void this.ctx.resume();
+      // iPhones also report "interrupted", after a call for example.
+      if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume();
     };
     window.addEventListener('pointerdown', wake, { capture: true });
+    // A finger only counts as permission to play sound once it lifts.
+    window.addEventListener('pointerup', wake, { capture: true });
+    window.addEventListener('touchend', wake, { capture: true, passive: true });
     window.addEventListener('keydown', wake, { capture: true });
     // Stay quiet while the tab is hidden.
     document.addEventListener('visibilitychange', () => {

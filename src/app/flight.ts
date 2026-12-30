@@ -11,7 +11,9 @@ import { showMissions } from '../ui/missions';
 import type { App, Screen } from './app';
 import type { Game } from './game';
 import { Curtain } from '../ui/curtain';
-import type { Choice } from '../ui/dialog';
+import { Choice, topDialog } from '../ui/dialog';
+import { fovFor, layout, standBack } from '../ui/layout';
+import { Pad } from '../ui/pad';
 import { PART } from '../core/parts';
 import { FlightView } from './flightview';
 import { MapView } from './map';
@@ -22,6 +24,7 @@ export class FlightScreen implements Screen {
   readonly view: FlightView;
   readonly hud: Hud;
   readonly map: MapView;
+  readonly pad: Pad;
   mapOpen = false;
   paused = false;
   private warned = 0;
@@ -38,12 +41,13 @@ export class FlightScreen implements Screen {
     ball ??= new Ball();
     this.view = new FlightView(app.world, sim);
     this.view.shakeScale = app.settings.shake ? 1 : 0;
+    this.pad = new Pad((k) => { if (!this.sim.over && !this.paused && !this.curtain) this.sim.ctl.throttle = k; });
     this.hud = new Hud({
       hold: (h) => this.hold(h), warp: (d) => this.warp(this.sim.warp + d), warpTo: (i) => this.warp(i),
       stage: () => this.stage(), legs: () => this.sim.toggleLegs(), map: () => this.toggleMap(), save: () => this.quicksave(), load: () => this.quickload(), pause: () => this.pause(), help: () => this.help(),
       frame: () => this.frameSwitch(), dropNode: () => { this.sim.nodes.shift(); }, warpNext: () => this.warp(WARPS.length - 1),
       recover: () => this.recover(), missions: () => this.board(),
-    });
+    }, this.pad);
     this.map = new MapView(app.world, sim, (m) => app.toasts.say(m));
     this.map.close();
     app.ui.append(this.map.layer, this.hud.root);
@@ -63,6 +67,7 @@ export class FlightScreen implements Screen {
   toggleMap(): void {
     this.mapOpen = !this.mapOpen;
     this.view.show(!this.mapOpen);
+    this.map.back = layout.now.touch ? standBack(this.app.width, this.app.height, this.hud.covered(true), 0.85) : 1;
     if (this.mapOpen) this.map.open();
     else this.map.close();
     this.app.renderer.shadowMap.autoUpdate = !this.mapOpen;
@@ -143,6 +148,7 @@ export class FlightScreen implements Screen {
 
   private freeze(): () => void {
     this.paused = true;
+    this.pad.release();
     return () => { this.paused = false; };
   }
   /** Ways to start over, with their price in mission mode. */
@@ -207,7 +213,7 @@ export class FlightScreen implements Screen {
       title: 'Flight over', cls: 'result', body: [this.sim.over ?? '', this.facts()],
       choices: [...this.ways().map((c, i) => (i === 0 ? { ...c, primary: true } : c)),
         ...(g.savedFlight() ? [{ label: 'Quickload', hint: 'F8', run: () => this.quickload() }] : []),
-        { label: 'Look around first', hint: 'Esc brings the menu back' }],
+        { label: 'Look around first', hint: '[[Esc|Pause]] brings the menu back' }],
     });
   }
   private recover(): void {
@@ -249,6 +255,13 @@ export class FlightScreen implements Screen {
     return false;
   }
 
+  /** The tab is going away, perhaps for good: keep the flight, and wait for the player on a phone. */
+  hidden(): void {
+    if (!this.busy()) return;
+    this.game.autosave(this.sim, this.flight);
+    if (layout.now.touch && !this.paused && !this.curtain && !topDialog()) this.pause();
+  }
+
   drag(dx: number, dy: number): void { if (this.mapOpen) this.map.orbit(dx, dy); else this.view.orbit(dx, dy); }
   wheel(f: number): void { if (this.mapOpen) this.map.zoom(f); else this.view.zoom(f); }
   pointer(kind: 'down' | 'move' | 'up' | 'leave', e: PointerEvent): boolean { return this.mapOpen && this.map.pointer(kind, e); }
@@ -261,9 +274,11 @@ export class FlightScreen implements Screen {
       if (this.curtain.update(this.app.world.pending)) this.curtain = null;
     } else if (!this.paused) {
       const c = s.ctl;
-      c.pitch = k.axis('KeyS', 'KeyW');
-      c.yaw = k.axis('KeyA', 'KeyD');
-      c.roll = k.axis('KeyE', 'KeyQ');
+      const p = this.pad;
+      p.flip = this.app.settings.flip;
+      c.pitch = clamp(k.axis('KeyS', 'KeyW') + p.pitch, -1, 1);
+      c.yaw = clamp(k.axis('KeyA', 'KeyD') + p.yaw, -1, 1);
+      c.roll = clamp(k.axis('KeyE', 'KeyQ') + p.roll, -1, 1);
       if (!s.over) {
         const up = k.held('ShiftLeft', 'ShiftRight', 'KeyR') ? 1 : 0;
         const dn = k.held('ControlLeft', 'ControlRight', 'KeyF') ? 1 : 0;
@@ -279,9 +294,14 @@ export class FlightScreen implements Screen {
       if (s.over && !this.told && (this.ended += dt) > 2.6) { this.told = true; this.lost(); }
     }
     const w = this.app.world;
-    w.camera.aspect = this.app.width / this.app.height;
-    // Lift the picture so the ship sits above the dashboard.
-    w.camera.setViewOffset(this.app.width, this.app.height, 0, this.app.height * (this.mapOpen ? 0.13 : 0.1), this.app.width, this.app.height);
+    const W = this.app.width;
+    const H = this.app.height;
+    w.camera.aspect = W / H;
+    w.camera.fov = fovFor(W, H);
+    // Move the picture so the ship sits in the middle of what the controls leave free.
+    const free = this.hud.covered(this.mapOpen);
+    this.view.back = layout.now.touch ? standBack(W, H, free, 0.62) : 1;
+    w.camera.setViewOffset(W, H, (free.right - free.left) / 2, (free.bottom - free.top) / 2, W, H);
     if (this.mapOpen) {
       this.view.interpolate(dt);
       this.map.frame(dt, this.app.width, this.app.height, this.view.time, this.view.origin, 4, this.view.wind);
@@ -290,12 +310,14 @@ export class FlightScreen implements Screen {
     this.listen();
     this.app.renderer.render(w.scene, w.camera);
     ball!.update(s, this.view.q, this.view.origin);
-    ball!.render(this.app.renderer, this.hud.ballRect());
+    const at = this.hud.ballRect();
+    if (at.width > 1) ball!.render(this.app.renderer, at);
   }
 
   busy(): boolean { return this.sim.launched !== null && !this.sim.over; }
 
   leave(): void {
+    this.game.forgetAuto();
     this.curtain?.drop();
     this.app.renderer.shadowMap.autoUpdate = true;
     this.map.dispose();

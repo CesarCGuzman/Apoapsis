@@ -9,6 +9,8 @@ import { localFrame } from '../core/bodies';
 import type { VPart } from '../core/vessel';
 import { clock, dist, flag, h, signed, span, speed, text } from './dom';
 import { TINT, icon } from './icons';
+import { Edges, layout, plus } from './layout';
+import type { Pad } from './pad';
 
 export interface HudActions {
   hold(h: Hold): void;
@@ -130,7 +132,7 @@ export class Hud {
   private stageKey = '';
   private mapBtn: HTMLButtonElement;
 
-  constructor(act: HudActions) {
+  constructor(act: HudActions, private pad: Pad) {
     const btn = (name: string, tip: string, fn: () => void, cls = ''): HTMLButtonElement =>
       h('button', { class: `round ${cls}`, title: tip, 'aria-label': tip, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); fn(); } }, icon(name, 20) as unknown as Node);
     const holdRow = h('div', { class: 'holds' }, h('em', null, 'Hold'));
@@ -171,10 +173,12 @@ export class Hud {
     }
     const top = h('div', { class: 'topbar panel' },
       h('div', null, this.time, this.where),
-      h('div', { class: 'warp', title: 'Time warp: comma and period' }, h('kbd', null, ','), ...this.pips, h('kbd', null, '.'), this.warpTxt));
+      h('div', { class: 'warp', title: 'Time warp: comma and period' }, h('kbd', null, ','), ...this.pips, h('kbd', null, '.'),
+        h('button', { class: 'nudge', 'aria-label': 'Slow time down', onclick: () => act.warp(-1) }, icon('minus', 18) as unknown as Node), this.warpTxt,
+        h('button', { class: 'nudge', 'aria-label': 'Speed time up', onclick: () => act.warp(1) }, icon('plus', 18) as unknown as Node)));
     this.mapBtn = btn('map', 'Map (M)', () => act.map?.());
     flag(this.mapBtn, 'hidden', !act.map);
-    const menu = h('div', { class: 'corner' }, this.mapBtn, btn('save', 'Quicksave (F6)', act.save), btn('load', 'Quickload (F8)', act.load), btn('help', 'Controls (H)', act.help), btn('pause', 'Pause (Esc)', act.pause));
+    const menu = h('div', { class: 'corner' }, this.mapBtn, btn('save', 'Quicksave (F6)', act.save, 'extra'), btn('load', 'Quickload (F8)', act.load, 'extra'), btn('help', 'Controls (H)', act.help, 'extra'), btn('pause', 'Pause (Esc)', act.pause));
 
     this.node.append(
       h('div', { class: 'node-head' }, icon('maneuver', 16, TINT.maneuver) as unknown as Node, h('span', null, 'Maneuver'), this.nodeDv),
@@ -187,13 +191,24 @@ export class Hud {
     this.home = h('button', { class: 'recover hidden', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.recover(); } }, 'Recover the ship');
     this.goal.addEventListener('click', () => { this.goal.blur(); act.missions(); });
     this.side.append(this.goal);
-    this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, this.home, dash);
+    this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, this.home, dash, ...pad.nodes);
   }
 
   /** The mission being worked on, or nothing. */
   setGoal(name: string, brief: string): void {
     flag(this.goal, 'hidden', !name);
     if (name && this.goal.dataset.name !== name) { this.goal.dataset.name = name; this.goal.replaceChildren(h('b', null, name), h('span', null, brief)); }
+  }
+
+  /** Pixels at each edge that the controls cover, so the picture can sit in what is left. */
+  covered(map: boolean): Edges {
+    const L = layout.now;
+    const r = L.rem;
+    const card = L.touch && !map && document.querySelector('.coach:not(.hidden)') ? (L.tall ? 5.5 : 4.5) : 0;
+    if (!L.touch) return { top: 0, bottom: L.h * (map ? 0.26 : 0.2), left: 0, right: 0 };
+    if (!L.tall) return plus(L.safe, map ? { top: 3 * r, bottom: 3 * r, left: 16 * r, right: 11 * r } : { top: (3 + card) * r, bottom: 8.5 * r, left: 0, right: 0 });
+    const c = plus(L.safe, { top: ((map ? 4 : 11.5) + card) * r, bottom: 20.5 * r, left: 0, right: 0 });
+    return L.fold === null ? c : { ...c, bottom: Math.max(c.bottom, L.h - L.fold) };
   }
 
   ballRect(): DOMRect { return this.hole.getBoundingClientRect(); }
@@ -204,6 +219,7 @@ export class Hud {
     const v = sim.ship;
     const gauge = (p: SVGPathElement, k: number): void => p.setAttribute('stroke-dasharray', `${(Math.max(0, Math.min(1, k)) * 100).toFixed(1)} 200`);
     gauge(this.throttle, sim.ctl.throttle);
+    this.pad.show(sim.ctl.throttle);
     text(this.thrTxt, `${Math.round(sim.ctl.throttle * 100)}%`);
     for (const [id, b] of this.holds) flag(b, 'on', sim.ctl.hold === id);
     this.slow += dt;
