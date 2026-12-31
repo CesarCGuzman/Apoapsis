@@ -3,14 +3,16 @@ import * as THREE from 'three';
 import type { DesignPart } from '../core/design';
 import { neighbourAt } from '../core/design';
 import { PART } from '../core/parts';
-import { V3 } from '../core/vec';
-import { VPart, Vessel, legFoot } from '../core/vessel';
+import { V3, v3 } from '../core/vec';
+import { VPart, Vessel, legFoot, partRot } from '../core/vessel';
 import { paint } from './build';
 import { canopyGeometry, footGeometry, legGeometry, partGeometry, shroudGeometry } from './partmesh';
 import { Plume } from './effects';
 
 export const HULL = paint();
 const LINE = new THREE.LineBasicMaterial({ color: 0x4a3b30 });
+
+const Y = new THREE.Vector3(0, 1, 0);
 
 type AnyPart = DesignPart | VPart;
 
@@ -51,9 +53,16 @@ export function partObject(p: AnyPart, parts: AnyPart[]): THREE.Group {
     poseLeg(g, p.type, 0, 0);
   }
   g.position.set(p.pos.x, p.pos.y, p.pos.z);
-  g.rotation.y = p.yaw;
+  g.quaternion.copy(turnOf(p));
   g.userData.part = p.id;
   return g;
+}
+
+/** How a part is turned inside its ship. */
+function turnOf(p: AnyPart): THREE.Quaternion {
+  const y = new THREE.Quaternion().setFromAxisAngle(Y, p.yaw);
+  const f = (p as VPart).fq;
+  return f ? new THREE.Quaternion(f.x, f.y, f.z, f.w).multiply(y) : y;
 }
 
 export function poseLeg(g: THREE.Object3D, type: string, k: number, squash: number): void {
@@ -126,13 +135,14 @@ export class VesselView {
       if (d.leg) poseLeg(g, p.type, p.leg, p.squash);
       if (d.fin?.steer) {
         const s = look.steer;
-        const nx = Math.sin(p.yaw);
-        const nz = Math.cos(p.yaw);
+        const n = partRot(p, v3(0, 0, 1));
+        const nx = n.x;
+        const nz = n.z;
         hullMesh.rotation.x = 0.22 * Math.max(-1, Math.min(1, (s.x * nz + s.z * -nx) * 1 + s.y));
       }
       if (d.engine) {
         const pl = this.plumes.get(p.id)!;
-        const k = p.lit && hasFuel(p) ? (d.engine.solid ? 1 : look.throttle) : 0;
+        const k = p.lit && !p.off && hasFuel(p) ? (d.engine.solid ? 1 : look.throttle) : 0;
         pl.update(k, look.pressure, look.time);
         const tilt = (d.engine.gimbal * Math.PI) / 180;
         const a = -p.yaw;
@@ -197,7 +207,7 @@ export class VesselView {
     // Trail downwind of the mount, in the part's own frame.
     const dir = new THREE.Vector3(-wind.x, -wind.y, -wind.z);
     if (dir.lengthSq() < 0.01) dir.set(0, 1, 0);
-    dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), -p.yaw);
+    dir.normalize().applyQuaternion(turnOf(p).invert());
     const top = new THREE.Vector3(0, PART[p.type].h / 2, 0);
     c.canopy.position.copy(top).addScaledVector(dir, L);
     c.canopy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);

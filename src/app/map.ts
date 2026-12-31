@@ -1,8 +1,10 @@
 /** The orbital map: the same worlds seen from far away, with paths, markers and burn handles drawn over them. */
 import * as THREE from 'three';
-import { BODIES, BodyId, MOONS, bodyState } from '../core/bodies';
-import { Sim } from '../core/sim';
-import { ManeuverNode, Patch, closestApproach, nodeSize, orbitAxes, predict } from '../core/trajectory';
+import { BODIES, BODY_LIST, BodyId, MOONS, bodyState } from '../core/bodies';
+import { Orbit } from '../core/orbit';
+import { Offer, offers } from '../core/planner';
+import { Sim, Target } from '../core/sim';
+import { ManeuverNode, Patch, closestApproach, closestPass, nodeSize, orbitAxes, predict } from '../core/trajectory';
 import { V3, add, addS, clamp, dist as gap, len, scale, sub, v3 } from '../core/vec';
 import { PathLine, Sampled, samplePath } from '../render/paths';
 import type { WorldView } from '../render/world';
@@ -11,13 +13,15 @@ import { TINT, icon } from '../ui/icons';
 import { layout, phrase } from '../ui/layout';
 
 type Axis = 'pro' | 'nrm' | 'rad';
-type Focus = 'ship' | BodyId;
+type Focus = 'ship' | Target;
 interface Leg { patch: Patch; line: PathLine; path: Sampled; base: V3; ghost: boolean }
 interface Handle { el: HTMLElement; axis: Axis; sign: 1 | -1 }
 
 const CURRENT = 0x63cfc0;
 const PLANNED = 0xffb14a;
 const AWAY = 0xff8d6b;
+const MATE = 0xff9db5;
+const MOON_LINE: Record<string, number> = { cinder: 0xb08a78, wisp: 0x8fb3bd };
 const DEG = Math.PI / 180;
 const MAX_NODES = 4;
 
@@ -72,7 +76,14 @@ export class MapView {
   private nodeInfo = h('p', { class: 'dim' });
   private nodeTitle = h('b');
   private targetInfo = h('p', { class: 'dim' });
-  private targetBtns = new Map<string, HTMLButtonElement>();
+  private targetBtns = new Map<Target | 'none', HTMLButtonElement>();
+  private focusRow = h('div', { class: 'chips' });
+  private targetRow = h('div', { class: 'chips' });
+  private shipsKey = '';
+  private offerRow = h('div', { class: 'chips offers' });
+  private offerKey = '';
+  /** path of the target ship */
+  private mate = new PathLine(MATE, 1.8, false);
   private focusBtns = new Map<Focus, HTMLButtonElement>();
   private down: { x: number; y: number } | null = null;
   private mouse: { x: number; y: number } | null = null;
@@ -80,7 +91,7 @@ export class MapView {
 
   constructor(private world: WorldView, public sim: Sim, private say: (s: string) => void) {
     for (const m of MOONS) {
-      const line = new PathLine(m.id === 'cinder' ? 0xb08a78 : 0x8fb3bd, 1.4, false);
+      const line = new PathLine(MOON_LINE[m.id] ?? 0xa89a80, 1.4, false);
       const pts: V3[] = [];
       for (let i = 0; i <= 256; i++) pts.push(v3(Math.cos((i / 128) * Math.PI) * m.orbitRadius, 0, Math.sin((i / 128) * Math.PI) * m.orbitRadius));
       line.set(pts);
@@ -128,11 +139,14 @@ export class MapView {
       this.focusBtns.set(f, b);
       return b;
     };
-    const tgt = (id: BodyId | 'none', name: string): HTMLButtonElement => {
+    this.foc = foc;
+    const tgt = (id: Target | 'none', name: string): HTMLButtonElement => {
       const b = h('button', { class: 'chip', onclick: () => { b.blur(); this.setTarget(id === 'none' ? null : id); } }, name);
       this.targetBtns.set(id, b);
       return b;
     };
+    this.tgt = tgt;
+    this.group.add(this.mate.group);
     const line = (axis: Axis, name: string, glyph: string): HTMLElement => {
       const f = h('input', { type: 'text', inputmode: 'decimal', class: 'num', 'aria-label': `${name} delta-v, metres per second` });
       f.addEventListener('change', () => {
@@ -153,17 +167,67 @@ export class MapView {
     }
     const shift = (s: number, name: string): HTMLElement => h('button', { class: 'chip', onclick: () => this.edit((n) => { n.t = Math.max(this.sim.time + 5, n.t + s); }) }, name);
     const quick = (at: 'ap' | 'pe', label: string): HTMLElement => h('button', { class: 'small', 'data-add': at, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.addAt(at); } }, label);
-    this.emptyBox = h('div', null, h('p', { class: 'dim' }, phrase('Click your path to plan a burn, then pull the handles to shape the new orbit.')), h('div', { class: 'row' }, quick('ap', 'At apoapsis'), quick('pe', 'At periapsis')));
+    this.emptyBox = h('div', null, this.offerRow, h('p', { class: 'dim' }, phrase('Click your path to plan a burn yourself, then pull the handles to shape the new orbit.')), h('div', { class: 'row' }, quick('ap', 'At apoapsis'), quick('pe', 'At periapsis')));
     this.nodeBox = h('div', { class: 'hidden' },
       line('pro', 'Prograde', 'prograde'), line('nrm', 'Normal', 'normal'), line('rad', 'Radial', 'radialOut'), steps,
       h('div', { class: 'steps' }, h('span', null, 'When'), shift(-60, '−1m'), shift(-5, '−5s'), shift(5, '+5s'), shift(60, '+1m'),
         h('button', { class: 'chip', title: 'One lap later', onclick: () => this.edit((n) => { const P = this.patchBefore()?.orbit.el.period ?? 0; if (Number.isFinite(P)) n.t += P; }) }, '+lap')),
       this.nodeInfo,
-      h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => this.edit((n) => { n.pro = n.nrm = n.rad = 0; }) }, 'Zero'), h('button', { class: 'small', onclick: () => this.removeNode() }, 'Remove')));
+      h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => this.edit((n) => { n.pro = n.nrm = n.rad = 0; }) }, 'Zero'), h('button', { class: 'small', onclick: () => this.removeNode() }, 'Remove'), h('button', { class: 'small', onclick: () => { this.sim.nodes = []; this.sel = 0; this.stale = true; } }, 'Clear all')));
     this.panel.append(
-      h('section', { class: 'panel' }, h('h4', null, 'View'), h('div', { class: 'chips' }, foc('ship', 'Ship'), foc('tessel', 'Tessel'), foc('cinder', 'Cinder'), foc('wisp', 'Wisp'))),
-      h('section', { class: 'panel' }, h('h4', null, 'Target'), h('div', { class: 'chips' }, tgt('none', 'None'), tgt('cinder', 'Cinder'), tgt('wisp', 'Wisp')), this.targetInfo),
+      h('section', { class: 'panel' }, h('h4', null, 'View'), this.focusRow),
+      h('section', { class: 'panel' }, h('h4', null, 'Target'), this.targetRow, this.targetInfo),
       h('section', { class: 'panel' }, h('h4', null, 'Maneuver ', this.nodeTitle), this.emptyBox, this.nodeBox));
+  }
+
+  private foc: (f: Focus, name: string) => HTMLButtonElement;
+  private tgt: (id: Target | 'none', name: string) => HTMLButtonElement;
+  /** Chips for every world and every parked ship. */
+  private drawChips(): void {
+    const s = this.sim;
+    const key = s.fleet.map((v) => `${v.id}${v.name}`).join();
+    if (key === this.shipsKey) return;
+    this.shipsKey = key;
+    this.focusBtns.clear();
+    this.targetBtns.clear();
+    this.focusRow.replaceChildren(this.foc('ship', 'Ship'), ...BODY_LIST.map((b) => this.foc(b.id, b.name)), ...s.fleet.map((v) => this.foc(v.id, v.name)));
+    this.targetRow.replaceChildren(this.tgt('none', 'None'), ...MOONS.map((b) => this.tgt(b.id, b.name)), ...s.fleet.map((v) => this.tgt(v.id, v.name)));
+  }
+  /** One-tap plans that fit the moment. */
+  private drawOffers(): void {
+    const s = this.sim;
+    const list = offers(s);
+    const key = list.map((o) => o.id + o.label).join();
+    flag(this.offerRow, 'hidden', !list.length);
+    if (key === this.offerKey) return;
+    this.offerKey = key;
+    this.offerRow.replaceChildren(...list.map((o) => h('button', { class: 'chip', title: o.tip, 'data-plan': o.id, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.plan(o); } }, o.label)));
+  }
+  private plan(o: Offer): void {
+    this.say('Working out the burns');
+    // Let the message appear before the sums begin.
+    setTimeout(() => {
+      const r = o.run(this.sim);
+      if ('why' in r) { this.say(r.why); return; }
+      this.sim.nodes = r.nodes;
+      this.sel = 0;
+      this.stale = true;
+      this.say(r.say);
+    }, 60);
+  }
+  /** The player moved to another ship. */
+  follow(): void {
+    this.sel = 0;
+    this.focus = this.focus === 'ship' ? 'ship' : this.sim.ship.body;
+    this.stale = true;
+    this.lastFocus = null;
+  }
+  private bodyOf(f: Focus): BodyId | null { return typeof f === 'string' && f !== 'ship' ? f : null; }
+  private placeOf(f: Focus, time: number, ship: V3): V3 {
+    if (f === 'ship') return ship;
+    if (typeof f === 'string') return bodyState(BODIES[f], time).r;
+    const v = this.sim.fleet.find((x) => x.id === f);
+    return v ? this.abs(v.body, v.pos, time) : ship;
   }
 
   // ---- opening and closing
@@ -174,7 +238,7 @@ export class MapView {
     this.lastFocus = null;
     if (this.sim.ship.body !== 'tessel' && this.focus === 'tessel') this.focus = this.sim.ship.body;
     const el = this.sim.orbit().el;
-    const R = BODIES[this.focus === 'ship' ? this.sim.ship.body : this.focus].radius;
+    const R = BODIES[this.bodyOf(this.focus) ?? this.sim.ship.body].radius;
     const big = Number.isFinite(el.ra) ? el.ra : R * 8;
     this.dist = this.distNow = clamp(big * 3.7 * this.back, R * 4.2, 9e7);
     if (el.rp < R) {
@@ -198,6 +262,7 @@ export class MapView {
     this.close();
     for (const l of this.legs) l.line.dispose();
     for (const l of this.moonLines) l.dispose();
+    this.mate.dispose();
     this.layer.remove();
     this.panel.remove();
   }
@@ -209,16 +274,20 @@ export class MapView {
 
   setFocus(f: Focus): void {
     this.focus = f;
-    const b = f === 'ship' ? null : BODIES[f];
+    const id = this.bodyOf(f);
+    const b = id && BODIES[id];
     this.dist = b ? clamp(this.dist, b.radius * 3, b.parent ? b.soi * 3 : 9e7) : clamp(this.dist, 2e5, 9e7);
     if (b?.parent && this.dist > b.soi) this.dist = b.radius * 7;
   }
-  setTarget(id: BodyId | null): void {
+  setTarget(id: Target | null): void {
     this.sim.target = id;
+    if (typeof id !== 'number' && this.sim.speedFrame === 'target') this.sim.speedFrame = 'auto';
+    if (this.sim.auto && this.sim.auto.mode !== 'node') this.sim.stopAuto();
     this.stale = true;
   }
   zoom(f: number): void {
-    const min = this.focus === 'ship' ? 6e4 : BODIES[this.focus].radius * 1.25;
+    const id = this.bodyOf(this.focus);
+    const min = id ? BODIES[id].radius * 1.25 : 6e4;
     this.dist = clamp(this.dist * f, min, 1.1e8);
   }
   orbit(dx: number, dy: number): void {
@@ -425,9 +494,18 @@ export class MapView {
         g.userData.at = base;
       }
     });
+    const t = s.targetShip();
+    this.mateOrbit = t && !t.rest ? new Orbit(BODIES[t.body].mu, t.pos, t.vel, s.time) : null;
+    if (t && this.mateOrbit) {
+      const P = this.mateOrbit.el.period;
+      const stay = Number.isFinite(P) && this.mateOrbit.el.ra < BODIES[t.body].soi;
+      this.mate.set(samplePath(this.mateOrbit, s.time, s.time + (stay ? P : 40_000), 220).pts);
+      this.mate.resize(this.size.w, this.size.h);
+    }
     this.stale = false;
     this.dash();
   }
+  private mateOrbit: Orbit | null = null;
   /** Keep dashes the same size on screen whatever the zoom. */
   private dash(): void { for (const l of this.legs) l.line.dash(this.distNow * 0.014); }
 
@@ -435,7 +513,7 @@ export class MapView {
     const s = this.sim;
     if (w !== this.size.w || hgt !== this.size.h) {
       this.size = { w, h: hgt };
-      for (const l of [...this.legs.map((q) => q.line), ...this.moonLines]) l.resize(w, hgt);
+      for (const l of [...this.legs.map((q) => q.line), ...this.moonLines, this.mate]) l.resize(w, hgt);
     }
     // Pulling a handle works like a spring: the further out, the faster the burn grows.
     if (this.pull && this.node) {
@@ -452,7 +530,7 @@ export class MapView {
 
     // ---- camera
     const ship = this.abs(s.ship.body, shipPos, time);
-    const want = this.focus === 'ship' ? ship : bodyState(BODIES[this.focus], time).r;
+    const want = this.placeOf(this.focus, time, ship);
     if (this.lastFocus && this.focusKey !== this.focus) this.slide = add(this.slide, sub(this.lastFocus, want));
     this.focusKey = this.focus;
     this.lastFocus = want;
@@ -476,6 +554,9 @@ export class MapView {
       l.line.group.position.set(o.x, o.y, o.z);
     }
     for (const l of this.moonLines) l.group.position.set(-this.origin.x, -this.origin.y, -this.origin.z);
+    const T = s.targetShip();
+    this.mate.group.visible = !!T && !T.rest;
+    if (T && !T.rest) { const o = sub(this.abs(T.body, v3(), time), this.origin); this.mate.group.position.set(o.x, o.y, o.z); }
     for (const g of this.ghosts) if (g.visible) { const o = sub(g.userData.at as V3, this.origin); g.position.set(o.x, o.y, o.z); }
 
     this.drawMarks(time, ship);
@@ -495,6 +576,7 @@ export class MapView {
       const px = (b.radius / Math.max(1, gap(sub(c, this.origin), v3(cam.x, cam.y, cam.z)))) * this.size.h * 0.96;
       if (px < this.size.h * 0.3) this.mark(b.id, add(c, v3(0, b.radius * 1.02, 0)), b.name, `body${s.target === b.id ? ' target' : ''}`, undefined, f(b.id), true);
     }
+    for (const v of s.fleet) this.mark(`mate${v.id}`, this.abs(v.body, v.pos, time), v.name, `mate${s.target === v.id ? ' target' : ''}`, undefined, () => this.setTarget(s.target === v.id ? null : v.id));
     if (!s.over) this.mark('ship', ship, '', 'ship', 'ship', f('ship'), true);
     this.legs.forEach((l, i) => {
       const p = l.patch;
@@ -519,14 +601,32 @@ export class MapView {
       if (l) this.mark(`node${i}`, add(l.base, l.patch.orbit.stateAt(n.t).r), `Burn ${i + 1}`, 'node', 'maneuver', () => { this.sel = i; });
     });
     this.closest = null;
-    if (s.target) {
+    const mateShip = s.targetShip();
+    if (mateShip && this.mateOrbit) {
+      const o = this.mateOrbit;
+      const all: { t: number; distance: number; leg: Leg }[] = [];
+      for (const l of this.legs) if (l.patch.body === mateShip.body && !l.ghost) { const a = closestPass(l.patch, (t) => o.stateAt(t).r); if (a) all.push({ ...a, leg: l }); }
+      const low = Math.min(...all.map((a) => a.distance));
+      // Once the paths are matched the ships stay close, so the first good moment is the one to show.
+      const best = all.find((a) => a.distance < low * 2 + 60);
+      if (best) {
+        this.closest = { t: best.t, distance: best.distance };
+        const a = best.leg.patch.orbit.stateAt(best.t);
+        this.closing = len(sub(a.v, o.stateAt(best.t).v));
+        if (best.t > time + 5) {
+          this.mark('cl-ship', add(best.leg.base, a.r), `Closest: ${dist(best.distance)}`, 'close');
+          if (best.distance > 20_000) this.mark('cl-moon', add(best.leg.base, o.stateAt(best.t).r), `${mateShip.name} then`, 'close');
+        }
+      }
+    }
+    if (typeof s.target === 'string') {
       const T = BODIES[s.target];
       const met = this.legs.some((l) => l.patch.body === s.target);
       let best: { t: number; distance: number; leg: Leg } | null = null;
       // Judge the plan if there is one, otherwise the current path.
       const lastNode = Math.max(-1, ...this.legs.map((l) => l.patch.node));
       for (const l of this.legs) {
-        if (l.patch.body !== 'tessel' || l.patch.node !== lastNode) continue;
+        if (l.patch.body !== T.parent || l.patch.node !== lastNode) continue;
         const a = closestApproach(l.patch, T);
         if (a && (!best || a.distance < best.distance)) best = { ...a, leg: l };
       }
@@ -547,6 +647,7 @@ export class MapView {
   }
   private hoverTick = 0;
   private closest: { t: number; distance: number } | null = null;
+  private closing = 0;
 
   private drawGizmo(): void {
     const n = this.node;
@@ -596,6 +697,9 @@ export class MapView {
   private drawPanel(): void {
     if (++this.panelTick % 4) return;
     const s = this.sim;
+    this.drawChips();
+    if (!s.nodes.length) this.drawOffers();
+    if (typeof this.focus === 'number' && !s.fleet.some((v) => v.id === this.focus)) this.setFocus('ship');
     for (const [f, b] of this.focusBtns) flag(b, 'on', f === this.focus);
     for (const [t, b] of this.targetBtns) flag(b, 'on', (s.target ?? 'none') === t);
     this.sel = clamp(this.sel, 0, Math.max(0, s.nodes.length - 1));
@@ -608,8 +712,15 @@ export class MapView {
       const bt = s.nodeBurnTime(n);
       text(this.nodeInfo, `${speed(n.rem ? len(n.rem) : nodeSize(n))} · ${Number.isNaN(bt) ? 'more than the ship has' : `burn lasts ${span(bt)}`} · in ${span(n.t - s.time)}`);
     }
-    if (!s.target) text(this.targetInfo, 'Pick a moon to see how close you will pass.');
-    else {
+    if (!s.target) text(this.targetInfo, s.fleet.length ? 'Pick a moon or a ship to see how close you will pass.' : 'Pick a moon to see how close you will pass.');
+    else if (typeof s.target === 'number') {
+      const t = s.targetShip();
+      if (!t) this.setTarget(null);
+      else if (t.rest) text(this.targetInfo, `${t.name} is on the ground at ${BODIES[t.body].name}.`);
+      else if (t.body !== s.ship.body) text(this.targetInfo, `${t.name} is at ${BODIES[t.body].name}. Go there first.`);
+      else if (this.closest) text(this.targetInfo, `Closest approach ${dist(this.closest.distance)} in ${span(this.closest.t - s.time)}, passing at ${speed(this.closing)}.`);
+      else text(this.targetInfo, `${dist(gap(t.pos, s.ship.pos))} away.`);
+    } else {
       const T = BODIES[s.target];
       const met = this.legs.find((l) => l.patch.body === s.target);
       const now = s.ship.body === s.target ? len(s.ship.pos) - T.radius : gap(this.abs(s.ship.body, s.ship.pos, s.time), bodyState(T, s.time).r) - T.radius;

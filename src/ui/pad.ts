@@ -19,6 +19,14 @@ export class Pad {
   yaw = 0;
   roll = 0;
   flip = false;
+  /** small-thruster push along the ship's own axes, -1..1 */
+  sx = 0;
+  sy = 0;
+  sz = 0;
+  /** the stick slides the ship instead of turning it */
+  slide = false;
+  private slideBtn: HTMLElement;
+  private rollNames: HTMLElement[] = [];
   readonly nodes: HTMLElement[];
   private knob = h('i');
   private fill = h('i');
@@ -36,21 +44,40 @@ export class Pad {
       if (L > 1) { x /= L; y /= L; }
       this.knob.style.transform = `translate(${(x * r.width * 0.36).toFixed(1)}px, ${(y * r.height * 0.36).toFixed(1)}px)`;
       const c = stickCurve(x, y);
+      if (this.slide) { this.sx = c.x; this.sz = -c.y; return; }
       // Right is D, up is W.
       this.yaw = -c.x;
       this.pitch = this.flip ? -c.y : c.y;
-    }, () => { this.yaw = this.pitch = 0; this.knob.style.transform = ''; });
+    }, () => { this.yaw = this.pitch = this.sx = this.sz = 0; this.knob.style.transform = ''; });
     this.lever = h('div', { class: 'lever hit', role: 'slider', tabindex: '0', 'aria-label': 'Throttle', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-orientation': 'vertical' }, this.fill, this.value, h('em', null, 'throttle'));
     this.track(this.lever, (e) => {
       const r = this.lever.getBoundingClientRect();
       throttle(leverValue(1 - (e.clientY - r.top) / r.height));
     }, () => undefined);
     const turn = (dir: number, name: string, ic: string): HTMLElement => {
-      const b = h('button', { class: 'roll', 'aria-label': name }, icon(ic, 20) as unknown as Node, h('small', null, 'roll'));
-      this.track(b, () => { this.roll = dir; }, () => { this.roll = 0; });
+      const word = h('small', null, 'roll');
+      this.rollNames.push(word);
+      const b = h('button', { class: 'roll', 'aria-label': name }, icon(ic, 20) as unknown as Node, word);
+      this.track(b, () => { if (this.slide) this.sy = dir; else this.roll = dir; }, () => { this.roll = this.sy = 0; });
       return b;
     };
-    this.nodes = [stick, this.lever, h('div', { class: 'rolls' }, turn(-1, 'Roll left', 'rollL'), turn(1, 'Roll right', 'rollR'))];
+    this.slideBtn = h('button', { class: 'roll slide hidden', 'aria-label': 'Slide with small thrusters', onclick: () => { this.slideBtn.blur(); this.setSlide(!this.slide); } }, icon('slide', 20) as unknown as Node, h('small', null, 'slide'));
+    this.nodes = [stick, this.lever, h('div', { class: 'rolls' }, turn(-1, 'Roll left, or slide back', 'rollL'), this.slideBtn, turn(1, 'Roll right, or slide forward', 'rollR'))];
+    this.stickWord = stick.querySelector('em')!;
+  }
+  private stickWord: HTMLElement;
+  setSlide(on: boolean): void {
+    this.release();
+    this.slide = on;
+    flag(this.slideBtn, 'on', on);
+    text(this.rollNames[0], on ? 'back' : 'roll');
+    text(this.rollNames[1], on ? 'ahead' : 'roll');
+    text(this.stickWord, on ? 'up' : 'nose down');
+  }
+  /** Offer the slide switch only to ships with small thrusters. */
+  canSlide(yes: boolean): void {
+    if (!yes && this.slide) this.setSlide(false);
+    flag(this.slideBtn, 'hidden', !yes);
   }
 
   /** Follow one finger from the moment it lands until it lifts, whatever the others do. */

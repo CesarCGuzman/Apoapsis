@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BODIES, SUN_DIR } from '../core/bodies';
 import { MISSIONS, floorFunds } from '../core/career';
+import { DRILLS } from '../core/practice';
 import { cinderLander } from '../core/stock';
 import { Orbit } from '../core/orbit';
 import { V3, add, cross, norm, scale } from '../core/vec';
@@ -49,6 +50,7 @@ export class MenuScreen implements Screen {
         quick ? item('Continue flight', `${quick.name}, ${last!.auto ? 'left' : 'saved'} ${ago(quick.at)}`, () => game.resume(quick)) : null,
         item('Tutorial', 'Build a rocket and fly it to orbit, about ten minutes', () => game.tutorial(), fresh && !quick ? 'first' : ''),
         item('Missions', fresh ? 'Start small, earn cogs and unlock parts' : `${c.done.length} of ${MISSIONS.length} done, ${money(Math.max(c.funds, floorFunds(c)))} cogs`, () => game.hangar('missions')),
+        item('Practice', `${Object.keys(game.book).length} of ${DRILLS.length} flown. Dock, land and come home`, () => game.practice()),
         item('Sandbox', 'Every part, no budget', () => game.hangar('sandbox'))),
       h('div', { class: 'menu-row' },
         h('button', { onclick: () => showMissions(app, c) }, 'Mission board'),

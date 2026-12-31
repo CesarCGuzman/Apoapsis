@@ -411,6 +411,32 @@ export function dockLinks(v: Vessel): { child: number; a: string; b: string }[] 
   return out.sort((x, y) => y.child - x.child);
 }
 
+/** The parts on either side of a docked joint: the ship it hangs from, and the one that hangs. */
+export function dockSides(v: Vessel, child: number): { a: VPart[]; b: VPart[] } {
+  const b = new Set([child]);
+  for (let n = 0; n !== b.size;) { n = b.size; for (const p of v.parts) if (p.parent !== null && b.has(p.parent)) b.add(p.id); }
+  return { a: v.parts.filter((p) => !b.has(p.id)), b: v.parts.filter((p) => b.has(p.id)) };
+}
+const liquid = (p: VPart): boolean => PART[p.type].fuel > 0 && !PART[p.type].engine?.solid;
+export const fuelOf = (list: VPart[]): { fuel: number; cap: number } => {
+  let fuel = 0;
+  let cap = 0;
+  for (const p of list) if (liquid(p)) { fuel += p.fuel; cap += PART[p.type].fuel; }
+  return { fuel, cap };
+};
+/** Pump propellant between two docked ships. */
+export function pump(v: Vessel, child: number, how: 'a' | 'b' | 'even'): void {
+  const { a, b } = dockSides(v, child);
+  const A = fuelOf(a);
+  const B = fuelOf(b);
+  const all = A.fuel + B.fuel;
+  const toA = how === 'a' ? Math.min(A.cap, all) : how === 'b' ? all - Math.min(B.cap, all) : (all * A.cap) / Math.max(1, A.cap + B.cap);
+  const fill = (list: VPart[], cap: number, n: number): void => { for (const p of list) if (liquid(p)) p.fuel = cap > 0 ? (PART[p.type].fuel * n) / cap : 0; };
+  fill(a, A.cap, toA);
+  fill(b, B.cap, all - toA);
+  updateMass(v);
+}
+
 /** Rebuild derived fields after loading a saved vessel. */
 export function reviveVessel(s: Omit<Vessel, 'com' | 'mass' | 'inertia' | 'invInertia' | 'aero' | 'fuelGroups' | 'size'>): Vessel {
   const v = makeVessel(s.id, s.name, s.parts.map((p) => ({ ...p })), s.stages.map((x) => [...x]), s.body, s.debris);

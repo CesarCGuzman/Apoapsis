@@ -1,7 +1,7 @@
 /** Everything needed to draw a running simulation from outside: interpolation, camera, vessels and effects. */
 import { BodyId, airPressure, localFrame } from '../core/bodies';
 import { DT, Sim } from '../core/sim';
-import { Quat, V3, add, addS, clamp, lerp3, qnorm, qrot, qrotInv, qslerp, scale, sub, v3 } from '../core/vec';
+import { Quat, V3, add, addS, clamp, len, lerp3, qnorm, qrot, qrotInv, qslerp, scale, sub, v3 } from '../core/vec';
 import type { Vessel } from '../core/vessel';
 import { VesselView } from '../render/vesselview';
 import { WorldView } from '../render/world';
@@ -42,10 +42,31 @@ export class FlightView {
     world.scene.add(this.fx.group);
   }
 
+  /** Parked ships close enough to see. */
+  private near(): Vessel[] {
+    const s = this.sim;
+    return s.fleet.filter((v) => v.body === s.ship.body && len(sub(v.pos, s.ship.pos)) < 40_000);
+  }
+  /** A parked ship as drawn in the latest frame, relative to the picture's origin. */
+  whereIs(v: Vessel): V3 | null {
+    const g = this.views.get(v.id)?.group.position;
+    return g ? v3(g.x, g.y, g.z) : len(sub(v.pos, this.origin)) < 1e6 ? sub(v.pos, this.origin) : null;
+  }
+  /** The view moves to another ship. */
+  jump(): void {
+    this.lag = v3();
+    this.acc = 0;
+    this.mark();
+    this.fx.clear();
+    this.origin = this.sim.ship.pos;
+    this.q = this.sim.ship.q;
+    this.dist = clamp(this.dist, this.sim.ship.size * 1.2, Math.max(40, this.sim.ship.size * 5));
+  }
+
   private mark(): void {
     const s = this.sim;
     this.prev.clear();
-    for (const v of [s.ship, ...s.debris]) this.prev.set(v.id, { pos: v.pos, q: v.q });
+    for (const v of [s.ship, ...s.debris, ...this.near()]) this.prev.set(v.id, { pos: v.pos, q: v.q });
     this.prevTime = s.time;
     this.prevBody = s.ship.body;
   }
@@ -122,7 +143,9 @@ export class FlightView {
     const k = clamp(this.acc / DT, 0, 1);
     const warping = s.warp > 0;
 
-    const list = [s.ship, ...s.debris];
+    const parked = new Set(this.near());
+    const list = [s.ship, ...s.debris, ...parked];
+    const was = this.prev.get(s.ship.id)?.pos;
     const alive = new Set(list.map((v) => v.id));
     for (const [id, view] of this.views) if (!alive.has(id)) { view.dispose(); this.views.delete(id); }
     const press = Math.min(1, airPressure(s.body, s.altitude));
@@ -135,7 +158,9 @@ export class FlightView {
         w.scene.add(view.group);
       }
       const p = v === s.ship ? { pos: this.origin, q: this.q } : this.poseOf(v, k);
-      const at = v === s.ship ? v3() : sub(p.pos, this.origin);
+      const old = this.prev.get(v.id);
+      // Two ships on nearly the same path: blend the gap between them, which changes slowly even at high warp.
+      const at = v === s.ship ? v3() : parked.has(v) && old && was && this.prevBody === v.body ? lerp3(sub(old.pos, was), sub(v.pos, s.ship.pos), k) : sub(p.pos, this.origin);
       view.sync(v);
       view.group.position.set(at.x, at.y, at.z);
       view.group.quaternion.set(p.q.x, p.q.y, p.q.z, p.q.w);

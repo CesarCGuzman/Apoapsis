@@ -192,6 +192,21 @@ function build(id: string): Model {
       m.box(0.09, d.h * 0.9, 0.16, C.dark, -s + 0.02, 0, 0);
       break;
     }
+    case 'port':
+      m.lathe([[0, -h, C.dark], [0.56, -h, C.dark], [0.6, -h + 0.03, C.teal], [0.6, -0.03, C.steel], [0.5, 0.05, C.steel], [0.46, h - 0.03, C.mustard], [0.4, h, C.dark], [0.3, h, C.dark], [0.27, h - 0.05, C.cream], [0, h - 0.05, C.cream]], 24, undefined, (i, k) => (k === 5 ? (i % 4 < 2 ? C.mustard : C.dark) : null));
+      for (let i = 0; i < 3; i++) m.box(0.05, 0.12, 0.13, C.orange, Math.cos(i * 2.094) * 0.36, h - 0.01, -Math.sin(i * 2.094) * 0.36, i * 2.094);
+      break;
+    case 'portR': {
+      const x = at(0, 0, 0, 0, -Math.PI / 2);
+      m.lathe([[0.5, -d.r - 0.12, C.dark], [0.5, -d.r + 0.03, C.teal], [0.44, 0.02, C.cream], [0.44, d.r - 0.12, C.steel], [0.5, d.r - 0.09, C.mustard], [0.46, d.r - 0.02, C.dark], [0.4, d.r, C.dark], [0.3, d.r, C.dark], [0.27, d.r - 0.05, C.cream], [0, d.r - 0.05, C.cream]], 22, x, (i, k) => (k === 4 ? (i % 4 < 2 ? C.mustard : C.dark) : null));
+      for (let i = 0; i < 3; i++) m.box(0.12, 0.13, 0.05, C.orange, d.r - 0.01, Math.cos(i * 2.094) * 0.35, Math.sin(i * 2.094) * 0.35, 0, 0, i * 2.094);
+      break;
+    }
+    case 'rcs':
+      m.box(0.16, 0.26, 0.2, C.cream, -0.06, 0, 0).box(0.05, 0.36, 0.26, C.dark, -0.13, 0, 0);
+      for (const s of [-1, 1]) m.cyl(0.03, 0.065, 0.1, C.steel, -0.02, 0.17 * s, 0, 8, 0, 0, s > 0 ? Math.PI : 0).cyl(0.03, 0.065, 0.1, C.steel, -0.02, 0, 0.14 * s, 8, 0, 0, (-Math.PI / 2) * s);
+      m.cyl(0.065, 0.03, 0.09, C.mustard, 0.06, 0, 0, 8, 0, -Math.PI / 2);
+      break;
     case 'strut':
       m.box(0.07, d.h, 0.16, C.steel, -0.03, 0, 0).box(0.12, 0.16, 0.24, C.orange, 0, h - 0.1, 0).box(0.12, 0.16, 0.24, C.orange, 0, -h + 0.1, 0);
       m.box(0.13, d.h - 0.3, 0.05, C.cream, 0.02, 0, 0);

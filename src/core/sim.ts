@@ -374,6 +374,7 @@ export class Sim {
     const why = autoBlock(this, mode);
     if (why) return why;
     this.warp = 0;
+    this.count('auto');
     this.auto = { mode, say: '' };
     if (mode !== 'node') this.speedFrame = 'target';
     return null;

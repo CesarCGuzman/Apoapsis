@@ -1,12 +1,13 @@
 /** The flight dashboard. Reads the simulation and reports button presses; it never changes the simulation itself. */
 import { airPressure } from '../core/bodies';
 import { PART } from '../core/parts';
+import { AutoMode, autoBlock } from '../core/auto';
 import { Hold, Sim, WARPS } from '../core/sim';
 import { StageStat, stageStats } from '../core/staging';
 import { nodeSize } from '../core/trajectory';
-import { dot, len, norm, qrot, v3 } from '../core/vec';
+import { addS, dot, len, norm, qrot, scale, sub, v3 } from '../core/vec';
 import { localFrame } from '../core/bodies';
-import type { VPart } from '../core/vessel';
+import { VPart, dockFaces, dockLinks } from '../core/vessel';
 import { clock, dist, flag, h, signed, span, speed, text } from './dom';
 import { TINT, icon } from './icons';
 import { Edges, layout, plus } from './layout';
@@ -28,6 +29,8 @@ export interface HudActions {
   warpNext(): void;
   recover(): void;
   missions(): void;
+  auto(mode: AutoMode | null): void;
+  ship(): void;
 }
 
 const HOLDS: { id: Hold; name: string; tip: string }[] = [
@@ -39,6 +42,8 @@ const HOLDS: { id: Hold; name: string; tip: string }[] = [
   { id: 'radialOut', name: 'Radial out', tip: 'Point away from the orbit' },
   { id: 'radialIn', name: 'Radial in', tip: 'Point into the orbit' },
   { id: 'maneuver', name: 'Maneuver', tip: 'Point along the planned burn' },
+  { id: 'target', name: 'Target', tip: 'Point at your target' },
+  { id: 'antitarget', name: 'Away from target', tip: 'Point away from your target' },
 ];
 
 const partIcon = (type: string): string | null => {
@@ -131,6 +136,14 @@ export class Hud {
   private stageCap = 0;
   private stageKey = '';
   private mapBtn: HTMLButtonElement;
+  private shipBtn: HTMLButtonElement;
+  private flyBtn: HTMLButtonElement;
+  private meet = h('div', { class: 'meet hidden' });
+  private meetName = h('span');
+  private meetDist = h('b');
+  private meetTxt = h('span');
+  private meetSay = h('span', { class: 'say' });
+  private meetBtns: [AutoMode | null, HTMLButtonElement][] = [];
 
   constructor(act: HudActions, private pad: Pad) {
     const btn = (name: string, tip: string, fn: () => void, cls = ''): HTMLButtonElement =>
@@ -178,19 +191,27 @@ export class Hud {
         h('button', { class: 'nudge', 'aria-label': 'Speed time up', onclick: () => act.warp(1) }, icon('plus', 18) as unknown as Node)));
     this.mapBtn = btn('map', 'Map (M)', () => act.map?.());
     flag(this.mapBtn, 'hidden', !act.map);
-    const menu = h('div', { class: 'corner' }, this.mapBtn, btn('save', 'Quicksave (F6)', act.save, 'extra'), btn('load', 'Quickload (F8)', act.load, 'extra'), btn('help', 'Controls (H)', act.help, 'extra'), btn('pause', 'Pause (Esc)', act.pause));
+    const menu = h('div', { class: 'corner' }, this.mapBtn, btn('save', 'Quicksave (F6)', act.save, 'extra'), btn('load', 'Quickload (F8)', act.load, 'extra'), btn('help', 'Controls (H)', act.help, 'extra'), this.shipBtn = btn('ports', 'Docked ships, propellant and other ships (V)', act.ship, 'hidden'), btn('pause', 'Pause (Esc)', act.pause));
 
     this.node.append(
       h('div', { class: 'node-head' }, icon('maneuver', 16, TINT.maneuver) as unknown as Node, h('span', null, 'Maneuver'), this.nodeDv),
       h('div', { class: 'track' }, this.nodeBar), this.nodeT,
       h('div', { class: 'row' },
-        h('button', { class: 'small', 'data-act': 'warp-burn', title: 'Warp until 20 seconds before the burn', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpNext(); } }, 'Warp to burn'),
+        this.flyBtn = h('button', { class: 'small', 'data-act': 'fly-burn', title: 'The autopilot points the ship and does the burn', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.auto(this.flying ? null : 'node'); } }, 'Fly it'),
+        h('button', { class: 'small', 'data-act': 'warp-burn', title: 'Warp until 20 seconds before the burn', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpNext(); } }, 'Warp'),
         h('button', { class: 'small', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.dropNode(); } }, 'Remove')));
     const rail = h('div', { class: 'rail' }, this.node, this.ladder,
       this.stageBtn = h('button', { class: 'stage-btn', title: 'Fire the next stage', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.stage(); } }, h('span', null, 'Stage'), h('kbd', null, 'Space')));
     this.home = h('button', { class: 'recover hidden', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.recover(); } }, 'Recover the ship');
     this.goal.addEventListener('click', () => { this.goal.blur(); act.missions(); });
-    this.side.append(this.goal);
+    const pilot = (mode: AutoMode | null, label: string, tip: string): HTMLButtonElement => {
+      const b = h('button', { class: 'small', 'data-auto': mode ?? 'stop', title: tip, onclick: () => { b.blur(); act.auto(mode); } }, label);
+      this.meetBtns.push([mode, b]);
+      return b;
+    };
+    this.meet.append(h('div', { class: 'node-head' }, icon('target', 16, TINT.target) as unknown as Node, this.meetName, this.meetDist), this.meetTxt, this.meetSay,
+      h('div', { class: 'row' }, pilot('approach', 'Close in', 'Fly to about 100 m from the target and stop there'), pilot('match', 'Match', 'Stop moving relative to the target'), pilot('dock', 'Dock', 'Line up the ports and join the ships'), pilot(null, 'Take over', 'Switch the autopilot off')));
+    this.side.append(this.meet, this.goal);
     this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, this.home, dash, ...pad.nodes);
   }
 
@@ -232,9 +253,10 @@ export class Hud {
     const gh = Math.max(0, sim.groundHeight());
     this.alt.set(dist(alt));
     this.ground.set(gh < 100 ? `${gh.toFixed(1)} m` : dist(gh));
+    const mate = sim.speedFrame === 'target' ? sim.nearTarget() : null;
     const surf = sim.usesSurfaceFrame();
-    const vel = surf ? sim.surfaceVelocity() : v.vel;
-    text(this.spd.label, `${surf ? 'Surface' : 'Orbital'} speed`);
+    const vel = mate ? sub(v.vel, mate.vel) : surf ? sim.surfaceVelocity() : v.vel;
+    text(this.spd.label, mate ? 'To target' : `${surf ? 'Surface' : 'Orbital'} speed`);
     this.spd.set(speed(len(vel)));
     const vs = dot(sim.surfaceVelocity(), up);
     this.climb.set(v.rest ? '0.0 m/s' : signed(vs));
@@ -287,6 +309,9 @@ export class Hud {
     text(this.warpTxt, `${WARPS[sim.warp].toLocaleString('en-US')}×`);
     this.drawLadder(sim);
     this.drawNode(sim);
+    this.drawMeet(sim);
+    flag(this.shipBtn, 'hidden', !!sim.over || (!sim.fleet.length && !dockLinks(v).length));
+    this.pad.canSlide(v.parts.some((p) => PART[p.type].rcs));
     const warn = sim.over ? '' : sim.airLoad > 0.7 ? 'Too much side load: point into the wind' : sim.heat > 0.8 ? 'Overheating' : '';
     text(this.alarm, warn);
     flag(this.alarm, 'hidden', !warn);
@@ -356,17 +381,48 @@ export class Hud {
     });
   }
 
+  private flying = false;
+  /** The card for a ship close enough to visit. */
+  private drawMeet(sim: Sim): void {
+    const t = sim.over ? null : sim.nearTarget();
+    flag(this.meet, 'hidden', !t);
+    flag(this.root, 'has-meet', !!t);
+    // A target ship matters more than the radial directions, and phones have room for eight.
+    for (const id of ['target', 'antitarget'] as const) flag(this.holds.get(id)!, 'hidden', !t);
+    for (const id of ['radialOut', 'radialIn'] as const) flag(this.holds.get(id)!, 'hidden', !!t);
+    if (!t) return;
+    const to = sub(t.pos, sim.ship.pos);
+    const d = len(to);
+    const rv = sub(sim.ship.vel, t.vel);
+    const u = scale(to, 1 / Math.max(d, 0.01));
+    const close = dot(rv, u);
+    const drift = len(addS(rv, u, -close));
+    text(this.meetName, t.name);
+    text(this.meetDist, d < 200 ? `${d.toFixed(1)} m` : dist(d));
+    text(this.meetTxt, `${close >= 0 ? 'Closing' : 'Leaving'} ${speed(Math.abs(close))}, drift ${speed(drift)}`);
+    const a = sim.auto && sim.auto.mode !== 'node' ? sim.auto : null;
+    text(this.meetSay, a?.say ?? '');
+    for (const [m, b] of this.meetBtns) {
+      flag(b, 'hidden', m === null ? !a : !!a || (m === 'dock' && (!dockFaces(sim.ship).length || !dockFaces(t).length)));
+      // A greyed button would hide the reason, so it stays pressable and explains itself.
+      if (m && !a) b.style.opacity = autoBlock(sim, m) ? '0.55' : '';
+    }
+  }
+
   private drawNode(sim: Sim): void {
     const n = sim.nodes[0];
     flag(this.node, 'hidden', !n);
     if (!n) return;
+    this.flying = sim.auto?.mode === 'node';
+    text(this.flyBtn, this.flying ? 'Take over' : 'Fly it');
     const left = len(sim.nodeDelta(n));
     const total = n.rem ? n.total : nodeSize(n);
     text(this.nodeDv, speed(left));
     this.nodeBar.style.width = `${Math.min(100, (left / Math.max(total, 0.01)) * 100).toFixed(1)}%`;
     const bt = sim.nodeBurnTime(n);
     const start = sim.nodeStart(n) - sim.time;
-    if (n.rem && left < Math.max(1, total * 0.004)) text(this.nodeT, 'Burn complete: cut the engine');
+    if (this.flying && sim.auto!.say) text(this.nodeT, sim.auto!.say);
+    else if (n.rem && left < Math.max(1, total * 0.004)) text(this.nodeT, 'Burn complete: cut the engine');
     else if (Number.isNaN(bt)) text(this.nodeT, `Not enough propellant · node in ${span(n.t - sim.time)}`);
     else if (start > 0) text(this.nodeT, `Burn ${span(bt)}, starts in ${span(start)}`);
     else text(this.nodeT, sim.thrusting() ? `Burning · ${span(bt)} left` : `Burn now · ${span(bt)}`);

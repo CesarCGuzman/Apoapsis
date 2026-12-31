@@ -3,7 +3,7 @@ import { BODIES, Body, BodyId, bodyState } from './bodies';
 import { Orbit } from './orbit';
 import type { Sim } from './sim';
 import { ManeuverNode, nodeSize, orbitAxes, predict } from './trajectory';
-import { V3, addS, clamp, cross, dot, len, norm, scale, sub, v3 } from './vec';
+import { V3, addS, cross, dot, len, norm, scale, sub, v3 } from './vec';
 
 const TAU = Math.PI * 2;
 

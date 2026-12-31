@@ -2,7 +2,7 @@
 import { Music } from './music';
 
 export type UiSound = 'click' | 'pick' | 'place' | 'remove' | 'deny' | 'mission' | 'soi' | 'warp' | 'save' | 'alarm';
-export type WorldSound = 'ignite' | 'flameout' | 'decouple' | 'chute' | 'chuteOpen' | 'explode' | 'touchdown' | 'splash' | 'legs' | 'broke';
+export type WorldSound = 'ignite' | 'flameout' | 'decouple' | 'chute' | 'chuteOpen' | 'explode' | 'touchdown' | 'splash' | 'legs' | 'broke' | 'dock' | 'undock' | 'bump' | 'puff';
 
 /** What the flight sounds like right now. */
 export interface Mix {
@@ -228,6 +228,10 @@ export class Sound {
       case 'touchdown': this.tone('sine', 88, 38, 0.8 * k, 0.005, 0.2, both); this.burst(this.rumble, 'lowpass', 420, 90, 1.2 * k, 0.004, 0.3, both); break;
       case 'splash': this.burst(this.noise, 'bandpass', 900, 2400, 0.5, 0.03, 0.9, both); this.burst(this.rumble, 'lowpass', 700, 140, 1, 0.02, 0.6, both); break;
       case 'legs': this.tone('sawtooth', 140, 210, 0.09, 0.04, 0.5, both); this.tone('square', 95, 70, 0.2, 0.004, 0.06, both, 0.52); break;
+      case 'dock': this.tone('square', 120, 70, 0.4, 0.004, 0.1, both); this.burst(this.rumble, 'lowpass', 500, 100, 1.1, 0.004, 0.3, both); this.tone('sawtooth', 90, 180, 0.1, 0.05, 0.6, both, 0.2); this.tone('square', 140, 90, 0.3, 0.004, 0.08, both, 0.85); break;
+      case 'undock': this.tone('sawtooth', 180, 90, 0.1, 0.03, 0.35, both); this.tone('square', 150, 80, 0.3, 0.004, 0.08, both, 0.36); this.burst(this.noise, 'bandpass', 2200, 900, 0.35, 0.004, 0.25, both, 0.36); break;
+      case 'bump': this.tone('sine', 130, 60, 0.6 * k, 0.004, 0.15, both); this.burst(this.rumble, 'lowpass', 700, 150, 1 * k, 0.003, 0.2, both); break;
+      case 'puff': this.burst(this.noise, 'bandpass', 2400, 1700, 0.16, 0.02, 0.14, both); break;
       case 'broke': for (const a of [0, 0.05, 0.12]) this.burst(this.noise, 'bandpass', 1900, 600, 0.6, 0.002, 0.09, both, a); break;
     }
   }

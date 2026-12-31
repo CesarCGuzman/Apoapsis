@@ -1,0 +1,157 @@
+/** Short flights that start in the middle of things, for practising one skill at a time. */
+import { BODIES, BodyId } from './bodies';
+import type { Design } from './design';
+import { placeInOrbit, shipFrom, simFor, tugDesign } from './scenario';
+import type { Sim } from './sim';
+import { Builder } from './stock';
+import { add, cross, norm, qbasis, scale } from './vec';
+import type { Vessel } from './vessel';
+
+export interface Drill {
+  id: string;
+  name: string;
+  brief: string;
+  /** what to do, a line at a time */
+  tips: string[];
+  make(): Sim;
+  won(s: Sim): boolean;
+}
+
+/** A ship to visit: a cabin, tanks and a port at either end. */
+export function stationDesign(name = 'Lantern Station'): Design {
+  const b = new Builder(name, 'cabin');
+  b.over(b.root, 'port');
+  const t = b.under(b.root, 'tankMS');
+  b.under(t, 'port');
+  b.around(t, 'portR', 2, 0);
+  return b.d;
+}
+function landerDesign(name: string): Design {
+  const b = new Builder(name, 'pod');
+  b.over(b.root, 'chute');
+  const sh = b.under(b.root, 'shieldS');
+  const t = b.under(sh, 'tankS2');
+  b.under(t, 'wick');
+  b.around(t, 'leg', 4, b.low(t, 'leg', -0.1), Math.PI / 4);
+  return b.d;
+}
+function capsuleDesign(): Design {
+  const b = new Builder('Porch Light', 'pod');
+  b.over(b.root, 'chute');
+  const sh = b.under(b.root, 'shieldS');
+  const d = b.under(sh, 'decS');
+  const t = b.under(d, 'tankS1');
+  b.under(t, 'halo');
+  return b.d;
+}
+
+/** Point a ship along its path, with its belly toward the ground. */
+function face(v: Vessel, dir: 1 | -1 = 1): Vessel {
+  const y = scale(norm(v.vel), dir);
+  const up = norm(v.pos);
+  const x = norm(cross(y, up));
+  v.q = qbasis(x, y, cross(x, y));
+  return v;
+}
+function park(s: Sim, v: Vessel): Vessel {
+  v.id = s.nextId();
+  s.fleet.push(v);
+  return v;
+}
+function landing(body: BodyId, name: string, alt: number, fuel = 1): () => Sim {
+  return () => {
+    const v = face(placeInOrbit(shipFrom(landerDesign(name), ['wick']), body, alt, 0.6), -1);
+    if (fuel < 1) for (const p of v.parts) p.fuel *= fuel;
+    // One stage left: the parachute has nothing to do here.
+    const s = simFor(v);
+    s.setHold('retrograde');
+    return s;
+  };
+}
+
+export const DRILLS: Drill[] = [
+  {
+    id: 'dock', name: 'First handshake', brief: 'Dock with the station 250 metres away.',
+    tips: ['Lantern Station floats right in front of you, and it is already your target.', 'Point at it, drift over at about 2 m/s, and slow below 0.5 m/s for the last few metres. The ports pull together by themselves.', '[[I and K push forward and back, J and L left and right, U and O up and down.|Tap Slide to make the stick push sideways and the roll buttons push ahead and back.]]'],
+    make: () => {
+      const v = face(placeInOrbit(shipFrom(tugDesign('Tug'), ['halo']), 'tessel', 110_000, 0.9));
+      const s = simFor(v);
+      const st = face(placeInOrbit(shipFrom(stationDesign()), 'tessel', 110_000, 0.9), -1);
+      st.pos = add(st.pos, scale(norm(st.vel), 250));
+      st.vel = { ...v.vel };
+      park(s, st);
+      s.target = st.id;
+      s.speedFrame = 'target';
+      return s;
+    },
+    won: (s) => (s.log.did.dock ?? 0) > 0,
+  },
+  {
+    id: 'meet', name: 'Catch the station', brief: 'Meet the station in its higher orbit and dock.',
+    tips: ['The station circles 90 km above you and a little ahead.', 'Open the map and let “Plan for me” lay out the burns, or plan them yourself.', 'Once you are close, match its speed, then close in and dock.'],
+    make: () => {
+      const v = face(placeInOrbit(shipFrom(tugDesign('Tug'), ['halo']), 'tessel', 90_000, 0));
+      const s = simFor(v);
+      const st = face(placeInOrbit(shipFrom(stationDesign()), 'tessel', 180_000, 0.5, 0.02));
+      park(s, st);
+      s.target = st.id;
+      return s;
+    },
+    won: (s) => (s.log.did.dock ?? 0) > 0,
+  },
+  {
+    id: 'cinder', name: 'Feather on ash', brief: 'Land softly on Cinder from a low orbit.',
+    tips: ['You circle Cinder 18 km up. Burn retrograde to stop your sideways speed.', 'There is no air here. Keep retrograde held and let the engine do all the braking.', 'Put the legs out and touch down below 5 m/s.'],
+    make: landing('cinder', 'Ash Hopper', 18_000), won: (s) => s.ship.body === 'cinder' && !!s.ship.rest,
+  },
+  {
+    id: 'wisp', name: 'Snowfall', brief: 'Land softly on Wisp.',
+    tips: ['Wisp pulls so weakly that everything happens slowly.', 'Small burns are enough. Too much throttle sends you back up.'],
+    make: landing('wisp', 'Snow Hopper', 12_000, 0.5), won: (s) => s.ship.body === 'wisp' && !!s.ship.rest,
+  },
+  {
+    id: 'home', name: 'Through the fire', brief: 'Come down from orbit and land on Tessel in one piece.',
+    tips: ['Burn retrograde until the lowest point of your path is near 25 km.', 'Drop the engine before the air bites, then keep the heat shield first by holding surface retrograde.', 'Open the parachute below about 5 km, once you are slower than 250 m/s.'],
+    make: () => simFor(face(placeInOrbit(shipFrom2(capsuleDesign()), 'tessel', 95_000, 2.2))), won: (s) => s.ship.body === 'tessel' && !!s.ship.rest,
+  },
+  {
+    id: 'moon', name: 'Bound for Cinder', brief: 'Leave Tessel and get into orbit around Cinder.',
+    tips: ['Open the map and set Cinder as your target.', 'Burn prograde by about 990 m/s at the right spot, then slow down once you arrive.', 'Any closed orbit around Cinder counts.'],
+    make: () => {
+      const b = new Builder('Wanderer', 'pod');
+      b.over(b.root, 'chute');
+      const t = b.under(b.under(b.root, 'shieldS'), 'tankS3');
+      b.under(t, 'halo');
+      const s = simFor(face(placeInOrbit(shipFrom(b.d, ['halo']), 'tessel', 100_000, 0.2)));
+      s.target = 'cinder';
+      return s;
+    },
+    won: (s) => {
+      if (s.ship.body !== 'cinder' || s.thrusting()) return false;
+      const c = BODIES.cinder;
+      const el = s.orbit().el;
+      return el.e < 1 && el.ra < c.soi && el.rp > c.radius + c.maxTerrain;
+    },
+  },
+];
+
+/** Upper stage still attached: its engine burns, the split ring and the parachute are left to fire. */
+function shipFrom2(d: Design): Vessel {
+  const v = shipFrom(d);
+  for (const p of v.parts) if (p.type === 'halo') p.lit = true;
+  v.stages = v.stages.map((s) => s.filter((id) => v.parts.find((p) => p.id === id)?.type !== 'halo')).filter((s) => s.length);
+  return v;
+}
+
+export interface DrillRecord { time: number; hand: boolean }
+export type DrillBook = Record<string, DrillRecord>;
+export function parseBook(raw: unknown): DrillBook {
+  const out: DrillBook = {};
+  if (raw && typeof raw === 'object') for (const d of DRILLS) {
+    const r = (raw as DrillBook)[d.id];
+    if (r && typeof r.time === 'number' && r.time > 0) out[d.id] = { time: r.time, hand: !!r.hand };
+  }
+  return out;
+}
+/** Flying by hand beats any time set by the autopilot. */
+export const better = (a: DrillRecord, b: DrillRecord | undefined): boolean => !b || (a.hand !== b.hand ? a.hand : a.time < b.time);

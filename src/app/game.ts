@@ -1,13 +1,17 @@
 /** Ties the screens together: modes, career, tutorial, saving and starting over. */
-import { Career, MISSIONS, Mission, beginFlight, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
+import { Career, MISSIONS, Mission, beginFlight, cashedIn, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
 import { Design, cloneDesign, designCost } from '../core/design';
 import { flightAdvice, lessonRocket } from '../core/lesson';
 import { PART } from '../core/parts';
-import { Sim } from '../core/sim';
+import { Drill, DrillBook, better, parseBook } from '../core/practice';
+import { Sim, World, newWorld } from '../core/sim';
+import { parseWorld } from '../core/world';
 import { Coach } from '../ui/coach';
 import { h, money } from '../ui/dom';
 import { helpBody } from '../ui/help';
 import { showMissions } from '../ui/missions';
+import { showPractice, tipList } from '../ui/practicecard';
+import { showShips } from '../ui/ships';
 import { showSettings } from '../ui/settingscard';
 import type { App } from './app';
 import { Editor } from './editor';
@@ -15,14 +19,17 @@ import { FlightScreen } from './flight';
 import { MenuScreen } from './menu';
 import { SaveResult, store } from './store';
 
-export type Mode = 'sandbox' | 'missions' | 'tutorial';
-export interface QuickSave { mode: Mode; flight: number; at: number; name: string; sim: unknown }
+export type Mode = 'sandbox' | 'missions' | 'tutorial' | 'practice';
+export interface QuickSave { mode: Mode; flight: number; at: number; name: string; sim: unknown; boarded?: number }
 
 export class Game {
   career: Career = parseCareer(store.get('career'));
   mode: Mode = 'sandbox';
   coach: Coach | null = null;
   private lessonRead = false;
+  /** the practice flight in progress */
+  drill: Drill | null = null;
+  book: DrillBook = parseBook(store.get('practice'));
 
   constructor(readonly app: App) {}
 
@@ -43,6 +50,8 @@ export class Game {
     if (gift) this.saveCareer();
     const sandbox = mode !== 'missions';
     const board = h('button', { class: 'tool word funds', title: 'Mission board', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); showMissions(this.app, this.career); } }, 'Missions', h('b', null, `${this.career.done.length}/${MISSIONS.length}`));
+    const ships = mode === 'tutorial' ? 0 : this.world().ships.length;
+    const fleet = h('button', { class: 'tool word funds', title: 'Ships in space', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.ships(); } }, 'Ships', h('b', null, String(ships)));
     const ed = new Editor(this.app, {
       bench: `bench.${mode}`,
       rules: {
@@ -53,7 +62,7 @@ export class Game {
       launch: (d) => this.launch(d),
       menu: () => this.hangarMenu(),
       help: () => this.help(),
-      extras: mode === 'missions' ? [board] : [],
+      extras: [...(mode === 'missions' ? [board] : []), ...(ships ? [fleet] : [])],
     }, design ?? (mode === 'tutorial' ? lessonRocket() : null));
     this.app.go(ed);
     if (gift) this.app.toasts.say(`The Bolts’ hangar fund chipped in ${money(gift)} cogs`, 'good', 6000);
@@ -66,11 +75,39 @@ export class Game {
     const cost = designCost(d);
     const flight = this.mode === 'missions' ? beginFlight(this.career, cost) : 0;
     if (flight) this.saveCareer();
-    this.fly(Sim.launch(d), flight);
+    const sim = Sim.launch(d, this.mode === 'tutorial' ? newWorld() : this.world());
+    sim.flight = flight;
+    this.fly(sim, flight);
   }
 
-  private fly(sim: Sim, flight: number): void {
-    const f = new FlightScreen(this, sim, flight);
+  // ---- ships left in space
+
+  world(): World { return parseWorld(store.get(`world.${this.mode}`)); }
+  /** Write down where every ship is now that a flight has been left. */
+  commit(sim: Sim, keepShip = true): void {
+    if (this.mode === 'tutorial' || this.mode === 'practice' || sim.launched === null) return;
+    const r = store.set(`world.${this.mode}`, sim.world(keepShip));
+    if (!r.ok) this.app.toasts.say(`Your ships are kept for now. ${r.why}`, 'bad');
+  }
+  canBoard(id: number): boolean { return this.world().ships.some((v) => v.id === id); }
+  board(id: number): void {
+    const sim = Sim.board(this.world(), id);
+    if (!sim) { this.app.toasts.say('That ship cannot be flown', 'bad'); return; }
+    this.fly(sim, sim.flight, id);
+  }
+  ships(): void {
+    showShips(this.app, this.world(), {
+      fly: (id) => this.board(id),
+      scrap: (id) => {
+        const w = this.world();
+        store.set(`world.${this.mode}`, { ...w, ships: w.ships.filter((v) => v.id !== id) });
+        this.hangar(this.mode);
+      },
+    });
+  }
+
+  private fly(sim: Sim, flight: number, boarded = 0): void {
+    const f = new FlightScreen(this, sim, flight, boarded);
     this.app.go(f);
     if (this.mode === 'tutorial') {
       let slow = 0;
@@ -81,6 +118,24 @@ export class Game {
         return last;
       }, true);
     } else this.dropCoach();
+  }
+
+  // ---- practice flights
+
+  practice(): void { showPractice(this.app, this.book, (d) => this.startDrill(d)); }
+  /** Start a practice flight, with its briefing the first time round. */
+  startDrill(d: Drill, brief = true): void {
+    this.mode = 'practice';
+    this.drill = d;
+    this.fly(d.make(), 0);
+    if (brief) (this.app.screen as FlightScreen).brief(d.name, [d.brief, tipList(d)]);
+  }
+  /** Write the result down. True when it is the best so far. */
+  drillDone(sim: Sim): boolean {
+    const r = { time: sim.time - (sim.launched ?? 0), hand: !sim.log.did.auto };
+    const best = better(r, this.book[this.drill!.id]);
+    if (best) { this.book[this.drill!.id] = r; store.set('practice', this.book); }
+    return best;
   }
 
   // ---- the end of a flight
@@ -95,7 +150,7 @@ export class Game {
     this.hangar(this.mode, d);
   }
   /** can this flight still be undone with its cost returned? */
-  undoable(flight: number): boolean { return this.mode !== 'missions' || (this.career.before?.flight === flight && !this.career.recovered.includes(flight)); }
+  undoable(flight: number): boolean { return this.mode !== 'missions' || (this.career.before?.flight === flight && !cashedIn(this.career, flight)); }
   /** Would undoing this flight also undo missions? */
   missionsThisFlight(flight: number): Mission[] {
     const b = this.career.before;
@@ -115,9 +170,10 @@ export class Game {
     }
   }
   /** Pay out for the parts that came home. Null outside mission mode. */
-  recover(sim: Sim, flight: number): number | null {
+  recover(sim: Sim): number | null {
+    this.commit(sim, false);
     if (this.mode !== 'missions') return null;
-    const n = recover(this.career, flight, sim.ship.parts.map((p) => p.type));
+    const n = recover(this.career, homeKey(sim.flight, sim.ship.id), sim.ship.parts.map((p) => p.type));
     this.saveCareer();
     return n;
   }
@@ -125,13 +181,13 @@ export class Game {
   // ---- quicksave
 
   private key(mode = this.mode): string { return `quick.${mode}`; }
-  quicksave(sim: Sim, flight: number): SaveResult {
-    const q: QuickSave = { mode: this.mode, flight, at: Date.now(), name: sim.design?.name ?? 'Rocket', sim: sim.snapshot() };
+  quicksave(sim: Sim, flight: number, boarded = 0): SaveResult {
+    const q: QuickSave = { mode: this.mode, flight, at: Date.now(), name: sim.ship.name, sim: sim.snapshot(), boarded };
     return store.set(this.key(), q);
   }
   /** The flight as it was when the tab was last hidden. It never touches the player's own quicksave. */
-  autosave(sim: Sim, flight: number): void {
-    store.set(`auto.${this.mode}`, { mode: this.mode, flight, at: Date.now(), name: sim.design?.name ?? 'Rocket', sim: sim.snapshot() } satisfies QuickSave);
+  autosave(sim: Sim, flight: number, boarded = 0): void {
+    store.set(`auto.${this.mode}`, { mode: this.mode, flight, at: Date.now(), name: sim.ship.name, sim: sim.snapshot(), boarded } satisfies QuickSave);
   }
   /** That flight has ended or been left on purpose. */
   forgetAuto(): void { store.remove(`auto.${this.mode}`); }
@@ -157,7 +213,7 @@ export class Game {
     try {
       const sim = Sim.restore(q.sim);
       this.mode = q.mode;
-      this.fly(sim, Number.isInteger(q.flight) ? q.flight : 0);
+      this.fly(sim, Number.isInteger(q.flight) ? q.flight : 0, Number.isInteger(q.boarded) ? q.boarded : 0);
     } catch (e) { this.app.toasts.say((e as Error).message, 'bad'); }
   }
 
@@ -167,7 +223,7 @@ export class Game {
     this.app.dialog({ title: 'Controls', wide: true, body: helpBody(), onClose: done, choices: [{ label: 'Close', primary: true, run: done }] });
   }
   settings(done?: () => void): void { showSettings(this.app, done); }
-  resetCareer(): void { this.career = newCareer(); this.saveCareer(); store.remove(this.key('missions')); store.remove('auto.missions'); store.remove('bench.missions'); }
+  resetCareer(): void { this.career = newCareer(); this.saveCareer(); store.remove(this.key('missions')); store.remove('auto.missions'); store.remove('bench.missions'); store.remove('world.missions'); }
 
   private hangarMenu(): void {
     this.app.dialog({
@@ -176,6 +232,7 @@ export class Game {
         { label: 'Back to work', hint: 'Esc', primary: true },
         ...(this.mode === 'missions' ? [{ label: 'Mission board', run: () => showMissions(this.app, this.career) }] : []),
         ...(this.savedFlight() ? [{ label: 'Quickload', hint: `Back to ${this.savedFlight()!.name} in flight`, run: () => this.quickload() }] : []),
+        ...(this.world().ships.length ? [{ label: 'Ships', hint: 'Fly one you left in space', run: () => this.ships() }] : []),
         { label: 'Controls', hint: 'H', run: () => this.help() },
         { label: 'Settings', run: () => this.settings() },
         { label: 'Main menu', hint: 'Your rocket stays on the bench', run: () => this.menu() },

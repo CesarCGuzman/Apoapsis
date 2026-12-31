@@ -169,12 +169,16 @@ export function predict(state: StateVec, bodyId: BodyId, t: number, nodes: Maneu
 export interface Approach { t: number; distance: number }
 
 /** Closest pass to a moon along a Tessel patch, within the patch's own time span. */
-export function closestApproach(p: Patch, target: Body): Approach | null {
-  if (p.body !== 'tessel') return null;
+export const closestApproach = (p: Patch, target: Body): Approach | null => (p.body === target.parent ? closestPass(p, (t) => bodyState(target, t).r) : null);
+
+/** Closest pass to anything whose place around the same body is known. */
+export function closestPass(p: Patch, where: (t: number) => V3): Approach | null {
   const t0 = p.t0;
   const t1 = Math.min(p.t1, t0 + 1.2e6);
-  const f = (t: number): number => dist(p.orbit.stateAt(t).r, bodyState(target, t).r);
-  const N = 240;
+  const f = (t: number): number => dist(p.orbit.stateAt(t).r, where(t));
+  const P = p.orbit.el.period;
+  // Several laps may pass before a planned burn.
+  const N = Number.isFinite(P) ? Math.min(3600, 240 * Math.max(1, Math.ceil((t1 - t0) / P))) : 240;
   let bi = 0;
   let bd = Infinity;
   for (let i = 0; i <= N; i++) {

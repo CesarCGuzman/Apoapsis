@@ -1,0 +1,29 @@
+/** The list of ships waiting in space. */
+import type { World } from '../core/sim';
+import { ShipNote, shipNote } from '../core/world';
+import type { App } from '../app/app';
+import { Dialog } from './dialog';
+import { h } from './dom';
+
+export const shipFacts = (n: ShipNote): string =>
+  [n.where, n.crew ? `${n.crew} ${n.crew === 1 ? 'Bolt' : 'Bolts'} aboard` : '', n.cap ? `propellant ${Math.round((n.fuel / n.cap) * 100)}%` : ''].filter(Boolean).join(' · ');
+
+export function showShips(app: App, world: World, act: { fly(id: number): void; scrap(id: number): void }): void {
+  let card: Dialog;
+  const rows = world.ships.map((v) => {
+    const n = shipNote(v);
+    return h('li', { class: 'ship-row' }, h('div', null, h('b', null, n.name), h('span', null, shipFacts(n))),
+      h('button', { class: 'small', disabled: !n.flyable, title: n.flyable ? '' : 'Nothing aboard can steer it. Another ship can still dock with it.', onclick: () => { card.close(false); act.fly(n.id); } }, 'Fly'),
+      h('button', { class: 'small', onclick: () => {
+        card.close(false);
+        app.dialog({
+          title: `Scrap ${n.name}?`, body: [n.crew ? 'Its crew is picked up safely, but the ship is gone for good and nothing is paid for it.' : 'The ship is gone for good and nothing is paid for it.'],
+          choices: [{ label: 'Keep it', primary: true, run: () => showShips(app, world, act) }, { label: 'Scrap it', danger: true, run: () => act.scrap(n.id) }],
+        });
+      } }, 'Scrap'));
+  });
+  card = app.dialog({
+    title: 'Ships', wide: true, body: rows.length ? [h('ul', { class: 'ship-list' }, ...rows)] : ['Ships you leave in orbit or on the ground wait here, ready to be flown again.'],
+    choices: [{ label: 'Close', primary: true }],
+  });
+}

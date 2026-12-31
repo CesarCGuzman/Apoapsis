@@ -100,9 +100,14 @@ export function beginFlight(c: Career, cost: number): number {
   c.funds -= cost;
   return c.flight;
 }
+/** One launch can become several ships, and each of them may come home. */
+export const homeKey = (flight: number, ship: number): number => (flight ? flight * 1e6 + (ship % 1e6) : 0);
+/** Has anything from this launch been paid out already? */
+export const cashedIn = (c: Career, flight: number): boolean => c.recovered.some((r) => r === flight || Math.floor(r / 1e6) === flight);
+
 /** Make the latest flight never have happened. False when it is too long ago for that. */
 export function undoFlight(c: Career, flight: number): boolean {
-  if (c.before?.flight !== flight || c.recovered.includes(flight)) return false;
+  if (c.before?.flight !== flight || cashedIn(c, flight)) return false;
   c.funds = c.before.funds;
   c.done = [...c.before.done];
   c.before = null;
@@ -116,10 +121,11 @@ export function settle(c: Career, log: FlightLog): Mission[] {
   return fresh;
 }
 /** Money back for the parts that came home. */
-export function recover(c: Career, flight: number, types: string[]): number {
-  if (c.recovered.includes(flight)) return 0;
+export function recover(c: Career, key: number, types: string[]): number {
+  // Saves from before ships could be parked wrote down the bare flight number.
+  if (c.recovered.includes(key) || c.recovered.includes(Math.floor(key / 1e6))) return 0;
   const back = Math.round(types.reduce((s, t) => s + PART[t].cost, 0) * REFUND);
-  c.recovered = [...c.recovered.slice(-199), flight];
+  c.recovered = [...c.recovered.slice(-199), key];
   c.funds += back;
   return back;
 }

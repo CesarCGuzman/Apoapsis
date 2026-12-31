@@ -5,7 +5,7 @@ import { localFrame } from '../core/bodies';
 import { V3, dot, qrot, v3 } from '../core/vec';
 import { TINT, drawGlyph } from './icons';
 
-const MARKS: Hold[] = ['prograde', 'retrograde', 'normal', 'antinormal', 'radialOut', 'radialIn', 'maneuver'];
+const MARKS: Hold[] = ['prograde', 'retrograde', 'normal', 'antinormal', 'radialOut', 'radialIn', 'maneuver', 'target', 'antitarget'];
 
 function numerals(): THREE.CanvasTexture {
   const W = 2048;

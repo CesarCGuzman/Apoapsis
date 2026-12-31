@@ -4,7 +4,7 @@ import { airDensity, airPressure, localFrame } from '../core/bodies';
 import { PART } from '../core/parts';
 import { Sim, SimEvent } from '../core/sim';
 import { V3, add, dot, len, qrot, scale, sub, v3 } from '../core/vec';
-import type { Vessel } from '../core/vessel';
+import { Vessel, partUp } from '../core/vessel';
 import { Flashes, Puffs, ReentryGlow } from '../render/effects';
 
 const DUST: Record<string, [number, number]> = { tessel: [0xd9cdb8, 0xb9ab92], cinder: [0xa07a64, 0x6d5145], wisp: [0xeef4f4, 0xc3d6dc] };
@@ -55,6 +55,8 @@ export class FlightFx {
         d.addScaledVector(up, -d.dot(up)).normalize();
         this.smoke.spawn({ p: low.clone().addScaledVector(d, 0.8), v: d.multiplyScalar(3 + Math.random() * 5).addScaledVector(up, e.kind === 'splash' ? 5 + Math.random() * 6 : 1 + Math.random() * 2), life: 1.4 + Math.random() * 1.4, r0: 0.25, r1: 0.7 + Math.random() * 0.9, c0: col[0], c1: col[1], drag: 1.1, fall: sim.body.g * (e.kind === 'splash' ? 0.8 : 0.35) });
       }
+    } else if (e.kind === 'dock' || e.kind === 'undock') {
+      this.flashes.add(T(sub(e.pos, origin)), 1.6, 0.25);
     } else if (e.kind === 'decouple') {
       const p = T(sub(e.pos, origin));
       const air = T(sim.surfaceVelocity());
@@ -81,6 +83,7 @@ export class FlightFx {
     const shift = T(sub(scale(air, dt), moved));
     const press = airPressure(b, alt);
     if (!warping && dt > 0) for (const s of ships) this.exhaust(sim, s, press, height, dt);
+    if (!warping && dt > 0 && sim.puffing()) this.puffs(sim, ships[0], dt);
     this.smoke.update(dt, shift, T(up), -height);
     this.fire.update(dt, shift, T(up), -height);
     this.flashes.update(dt, shift);
@@ -116,19 +119,38 @@ export class FlightFx {
     return low;
   }
 
+  /** Little jets from the small thrusters, opposite to the way the ship is pushed. */
+  private puffs(sim: Sim, s: { v: Vessel; at: V3; q: { x: number; y: number; z: number; w: number } }, dt: number): void {
+    const push = sim.ctl.slide;
+    const L = len(push);
+    if (L < 0.05) return;
+    const back = T(qrot(s.q, scale(push, -1 / L)));
+    const drift = T(sim.surfaceVelocity());
+    for (const p of s.v.parts) {
+      if (!PART[p.type].rcs) continue;
+      let n = (this.debt.get(p.id) ?? 0) + 26 * Math.min(1, L) * dt;
+      const from = T(add(s.at, qrot(s.q, sub(p.pos, s.v.com))));
+      while (n >= 1) {
+        n--;
+        this.smoke.spawn({ p: from.clone().addScaledVector(back, 0.15), v: drift.clone().addScaledVector(back, 7 + 3 * Math.random()).add(jit(1.4)), life: 0.22 + Math.random() * 0.16, r0: 0.05, r1: 0.2, c0: 0xffffff, c1: 0xdfeceb, drag: 0 });
+      }
+      this.debt.set(p.id, n);
+    }
+  }
+
   private exhaust(sim: Sim, s: { v: Vessel; at: V3; q: { x: number; y: number; z: number; w: number } }, press: number, height: number, dt: number): void {
     const v = s.v;
     const mine = v === sim.ship;
-    const lit = v.parts.filter((p) => p.lit && PART[p.type].engine && sim.hasFuel(v, p) && (PART[p.type].engine!.solid || (mine && sim.ctl.throttle > 0)));
+    const lit = v.parts.filter((p) => p.lit && !p.off && PART[p.type].engine && sim.hasFuel(v, p) && (PART[p.type].engine!.solid || (mine && sim.ctl.throttle > 0)));
     if (!lit.length) return;
-    const back = qrot(s.q, v3(0, -1, 0));
     const surf = sub(v.vel, sub(sim.ship.vel, sim.surfaceVelocity()));
     const gap = height;
     for (const p of lit) {
       const d = PART[p.type];
       const e = d.engine!;
       const k = e.solid ? 1 : sim.ctl.throttle;
-      const nozzle = add(s.at, qrot(s.q, sub(add(p.pos, v3(0, -d.h / 2, 0)), v.com)));
+      const back = qrot(s.q, scale(partUp(p), -1));
+      const nozzle = add(s.at, qrot(s.q, sub(add(p.pos, scale(partUp(p), -d.h / 2)), v.com)));
       // Lay the trail by distance flown, so it stays a ribbon at speed instead of thinning into dots.
       const thick = Math.min(1, press * 5);
       const pace = len(surf);

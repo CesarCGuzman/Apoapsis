@@ -44,12 +44,16 @@ export const GLYPH: Record<string, Glyph> = {
   target: { stroke: 'M12 5a7 7 0 1 0 .01 0ZM12 1.8V7M12 17V22.2M1.8 12H7M17 12H22.2' },
   focus: { stroke: 'M3 8V3H8M16 3H21V8M21 16V21H16M8 21H3V16', fill: 'M12 9.4a2.6 2.6 0 1 0 .01 0Z' },
   warp: { stroke: 'M4 5 11 12 4 19M12.5 5 19.5 12 12.5 19', width: 2.4 },
+  toward: { stroke: 'M12 5a7 7 0 1 0 .01 0ZM12 1.8V7M12 17V22.2M1.8 12H7M17 12H22.2' },
+  antitarget: { stroke: 'M12 5a7 7 0 1 0 .01 0ZM8.6 8.6 15.4 15.4M15.4 8.6 8.6 15.4' },
+  ports: { stroke: 'M3 5H9V19H3M21 5H15V19H21M9 9H15M9 15H15' },
+  slide: { stroke: 'M12 2.5V21.5M2.5 12H21.5M9 5.5 12 2.5 15 5.5M9 18.5 12 21.5 15 18.5M5.5 9 2.5 12 5.5 15M18.5 9 21.5 12 18.5 15' },
   ship: { fill: 'M12 2 17 12 14.5 11.4V20H9.5V11.4L7 12Z' },
 };
 
 export const TINT: Record<string, string> = {
   prograde: '#ffc65a', retrograde: '#ffc65a', normal: '#79e0d0', antinormal: '#79e0d0',
-  radialOut: '#ff9a78', radialIn: '#ff9a78', maneuver: '#c9d4ff', stability: '#f6e7c8', off: '#f6e7c8',
+  radialOut: '#ff9a78', radialIn: '#ff9a78', maneuver: '#c9d4ff', stability: '#f6e7c8', off: '#f6e7c8', target: '#ffb3c4', antitarget: '#ffb3c4',
 };
 
 export function icon(name: string, size = 20, color = 'currentColor'): SVGSVGElement {

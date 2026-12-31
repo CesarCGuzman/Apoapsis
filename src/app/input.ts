@@ -1,6 +1,6 @@
 /** Keyboard state. Game keys never trigger browser shortcuts while a flight or the hangar has focus. */
 const GAME = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyT', 'KeyG', 'KeyM', 'KeyH', 'KeyV', 'KeyC',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyT', 'KeyG', 'KeyM', 'KeyH', 'KeyV', 'KeyC', 'KeyI', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyO',
   'Space', 'Comma', 'Period', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'F6', 'F8', 'Escape',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete', 'Backspace', 'Tab',
 ]);
