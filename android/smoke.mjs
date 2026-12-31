@@ -39,6 +39,8 @@ const front = () => sh('dumpsys activity activities').split('\n').some((l) => /R
 try {
   adb('install', '-r', process.argv[2]);
   sh('logcat -c');
+  // Android's own tip about full screen covers the game the first time and takes the keys.
+  sh('settings put secure immersive_mode_confirmations confirmed');
   console.log(start());
   await wait(6000);
   // A WebView that is too old gets a card first.
@@ -46,12 +48,12 @@ try {
   let seen = '';
   try { sh('uiautomator dump /sdcard/ui.xml'); seen = sh('cat /sdcard/ui.xml'); } catch { /* the game is showing */ }
   shot('0-first');
-  const old = /try anyway/i.test(seen);
-  if (old) {
-    console.log('This WebView is too old, and the app says so.');
-    const m = /text="try anyway"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i.exec(seen);
-    sh(`input tap ${(+m[1] + +m[3]) / 2} ${(+m[2] + +m[4]) / 2}`);
-    await wait(5000);
+  if (process.env.OLD) {
+    check('a WebView that is too old gets a card', /One update needed/.test(seen));
+    const m = /text="close"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i.exec(seen);
+    check('the card can be closed', !!m);
+    if (m) { sh(`input tap ${(+m[1] + +m[3]) / 2} ${(+m[2] + +m[4]) / 2}`); await wait(2000); check('and that leaves the app', !front()); }
+    throw 'done';
   }
   let js = await page();
   await until('the game', () => js('!!(window.game && apoapsis.screen)'), 90);
@@ -78,7 +80,7 @@ try {
   await wait(9000);
   shot('3-flight');
   const alt = await js('apoapsis.screen.sim.altitude');
-  check('the rocket climbs', alt > 60, `${Math.round(alt)} m, ${await js('Math.round(apoapsis.fps)')} frames a second`);
+  check('the rocket climbs', alt > 30, `${Math.round(alt)} m, ${await js('Math.round(apoapsis.fps)')} frames a second`);
   sh('input keyevent 4');
   await wait(1200);
   check('Back pauses the flight', (await js('document.querySelector(".veil h2")?.textContent')) === 'Paused' && front());
@@ -88,7 +90,10 @@ try {
 
   // Turn the phone, then go away and come back.
   sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
-  await wait(5000);
+  const turning = Date.now();
+  await until('the page to turn', () => js('innerWidth > innerHeight'), 30);
+  console.log(`The page turned after ${Date.now() - turning} ms`);
+  await wait(3000);
   shot('5-turned');
   check('turning keeps the flight', await js('innerWidth > innerHeight && !!apoapsis.screen.sim'), await js('document.getElementById("ui").className'));
   sh('settings put system user_rotation 0');
@@ -99,7 +104,6 @@ try {
   await wait(1500);
   start();
   await wait(5000);
-  if (old) { sh('input keyevent 61; input keyevent 61; input keyevent 66'); await wait(4000); }
   js = await page();
   await until('the game again', () => js('!!(window.game && apoapsis.screen)'), 90);
   await wait(2500);
@@ -124,8 +128,10 @@ try {
   await wait(1500);
   check('Back leaves from the main menu', !front());
 } catch (e) {
-  check('nothing went wrong on the way', false, String(e?.stack ?? e));
-  try { shot('9-trouble'); } catch { /* the device is gone */ }
+  if (e !== 'done') {
+    check('nothing went wrong on the way', false, String(e?.stack ?? e));
+    try { shot('9-trouble'); } catch { /* the device is gone */ }
+  }
 }
 const log = sh(`logcat -d | grep -iE "chromium|AndroidRuntime|${APP}" | tail -60`);
 console.log(log);

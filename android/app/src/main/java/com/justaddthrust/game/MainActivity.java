@@ -40,6 +40,8 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://" + HOST + "/index.html";
     /** The page's styles need at least this Chromium. */
     private static final int OLDEST = 105;
+    /** Before this one the game's code cannot even be read, so there is nothing to try. */
+    private static final int HOPELESS = 94;
     private static final int PICK = 1;
     private static final int SAVE = 2;
 
@@ -64,9 +66,10 @@ public class MainActivity extends Activity {
             sorry = new AlertDialog.Builder(this).setTitle(R.string.old_title).setMessage(R.string.none_text).setCancelable(false)
                 .setPositiveButton(R.string.close, (d, w) -> finish()).show();
         } else if (major(made.versionName) < OLDEST) {
+            boolean hope = major(made.versionName) >= HOPELESS;
             sorry = new AlertDialog.Builder(this).setTitle(R.string.old_title).setMessage(R.string.old_text).setCancelable(false)
                 .setPositiveButton(R.string.old_update, (d, w) -> { update(made.packageName); finish(); })
-                .setNegativeButton(R.string.old_try, (d, w) -> show()).show();
+                .setNegativeButton(hope ? R.string.old_try : R.string.close, (d, w) -> { if (hope) show(); else finish(); }).show();
         } else show();
     }
 

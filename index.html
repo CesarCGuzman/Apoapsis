@@ -16,5 +16,15 @@
 <canvas id="view" tabindex="0" aria-label="Game view"></canvas>
 <div id="ui"></div>
 <script type="module" src="/src/main.ts"></script>
+<script>
+// Plain old code on purpose: a browser too old to read the game can still say so.
+window.addEventListener('load', function () {
+  setTimeout(function () {
+    var ui = document.getElementById('ui');
+    if (window.apoapsis || ui.firstChild) return;
+    ui.innerHTML = '<div style="position:absolute;top:0;left:0;right:0;padding:18% 8%;font:18px/1.5 sans-serif;color:#f5e6c8;text-align:center"><b style="font-size:24px">Just Add Thrust could not start</b><p>This browser is too old for the game. Update it, or on Android update \u201cAndroid System WebView\u201d in the Play Store, then come back.</p></div>';
+  }, 500);
+});
+</script>
 </body>
 </html>

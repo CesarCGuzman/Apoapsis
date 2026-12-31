@@ -8,7 +8,7 @@ import { nodeSize } from '../core/trajectory';
 import { addS, dot, len, norm, qrot, scale, sub, v3 } from '../core/vec';
 import { localFrame } from '../core/bodies';
 import { VPart, dockFaces } from '../core/vessel';
-import { PUFF, isBolt, isFlag } from '../core/crew';
+import { PUFF, boarding, isBolt, isFlag, seats } from '../core/crew';
 import { clock, dist, flag, h, signed, span, speed, text } from './dom';
 import { TINT, icon } from './icons';
 import { Edges, layout, plus } from './layout';
@@ -141,6 +141,8 @@ export class Hud {
   private stageKey = '';
   private mapBtn: HTMLButtonElement;
   private shipBtn: HTMLButtonElement;
+  /** the tutorial has no crew list on the pad */
+  lesson = false;
   private flyBtn: HTMLButtonElement;
   private meet = h('div', { class: 'meet hidden' });
   private meetName = h('span');
@@ -328,7 +330,7 @@ export class Hud {
     this.drawLadder(sim);
     this.drawNode(sim);
     this.drawMeet(sim);
-    flag(this.shipBtn, 'hidden', !!sim.over || sim.launched === null || (afoot && !sim.fleet.some((x) => !isFlag(x))));
+    flag(this.shipBtn, 'hidden', !!sim.over || (sim.launched === null && (this.lesson || !boarding(sim) || !sim.ship.parts.some((p) => seats(p)))) || (afoot && !sim.fleet.some((x) => !isFlag(x))));
     this.pad.canSlide(v.parts.some((p) => PART[p.type].rcs));
     const warn = sim.over ? '' : sim.airLoad > 0.7 ? 'Too much side load: point into the wind' : sim.heat > 0.8 ? 'Overheating' : '';
     text(this.alarm, warn);

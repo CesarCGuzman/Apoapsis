@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { BODIES, SITE_DIR, toFixed } from '../src/core/bodies';
 import { addNotes, beginFlight, fillJobs, finishJob, newCareer, parseCareer, undoFlight } from '../src/core/career';
 import { Contract, dropJob, jobBrief, jobHome, jobMet, jobTitle, makeContract, openJob } from '../src/core/contracts';
-import { boardable, climbIn, crewList, stepOut } from '../src/core/crew';
+import { boardable, climbIn, crewList, stepOut, fillSeats, freeSeats, sendHome } from '../src/core/crew';
 import { placeInOrbit } from '../src/core/scenario';
 import { NOTES } from '../src/core/science';
 import { DT, Sim, newWorld } from '../src/core/sim';
@@ -118,4 +118,27 @@ test('a stranded Bolt can cross to another ship and be brought home', () => {
   expect(crewList(s.ship.parts)).toContain(j.who);
   expect(jobHome(j, s)).toBe(true);
   expect(len(s.ship.pos)).toBeGreaterThan(BODIES.cinder.radius);
+});
+
+test('seats can be freed for a rescue, but a ship is never left without a pilot', () => {
+  const cabin = Sim.launch(new Builder('Taxi', 'cabin').d);
+  expect(crewList(cabin.ship.parts)).toHaveLength(3);
+  expect(freeSeats(cabin.ship.parts, 1)).toHaveLength(1);
+  expect(freeSeats(cabin.ship.parts, 5)).toHaveLength(1);
+  expect(crewList(cabin.ship.parts)).toHaveLength(1);
+  const solo = Sim.launch(new Builder('Solo', 'pod').d);
+  expect(freeSeats(solo.ship.parts, 1)).toEqual([]);
+  expect(crewList(solo.ship.parts)).toHaveLength(1);
+});
+
+test('the crew can be changed on the pad only', () => {
+  const s = Sim.launch(new Builder('Taxi', 'cabin').d);
+  const [first] = crewList(s.ship.parts);
+  sendHome(s, first);
+  expect(crewList(s.ship.parts)).not.toContain(first);
+  fillSeats(s);
+  expect(new Set(crewList(s.ship.parts)).size).toBe(3);
+  s.launched = s.time;
+  sendHome(s, crewList(s.ship.parts)[0]);
+  expect(crewList(s.ship.parts)).toHaveLength(3);
 });

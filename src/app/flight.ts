@@ -7,7 +7,7 @@ import { Vector3 } from 'three';
 import { add, clamp, len, scale, sub, v3 } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Deed, Hud } from '../ui/hud';
-import { boardable, climbIn, crewList, isBolt, isFlag, plantFlag, stepOut, stepOutBlock } from '../core/crew';
+import { boardable, boarding, climbIn, crewList, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock } from '../core/crew';
 import { nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
 import { dist, flag, h, money, span, speed, text } from '../ui/dom';
@@ -59,6 +59,7 @@ export class FlightScreen implements Screen {
       missions: () => this.board(),
       auto: (m) => this.auto(m), ship: () => this.shipCard(),
     }, this.pad);
+    this.hud.lesson = game.mode === 'tutorial';
     this.map = new MapView(app.world, sim, (m) => app.toasts.say(m));
     this.map.close();
     app.ui.append(this.map.layer, this.blip, this.hud.root);
@@ -94,14 +95,16 @@ export class FlightScreen implements Screen {
     const why = this.sim.startAuto(m);
     if (why) { this.app.toasts.say(why); this.app.sound('deny'); } else this.app.sound('save');
   }
+  /** On the pad the ship's card is there to choose who flies. */
+  private crewCall(): boolean { return this.game.mode !== 'tutorial' && boarding(this.sim) && this.sim.ship.parts.some((p) => seats(p)); }
   private shipCard(): void {
     const s = this.sim;
-    if (s.over || s.launched === null) return;
+    if (s.over || (s.launched === null && !this.crewCall())) return;
     showShipCard(this.app, s, {
       done: this.freeze(),
       undock: (id) => { this.view.act(() => s.undock(id)); this.events(); },
       target: (id) => this.map.setTarget(id),
-      out: this.game.mode === 'tutorial' ? undefined : (name) => this.stepOut(name),
+      out: this.game.mode === 'tutorial' || s.launched === null ? undefined : (name) => this.stepOut(name),
       fly: (id) => {
         const why = s.switchTo(id);
         if (why) { this.app.toasts.say(why, 'bad'); this.app.sound('deny'); return; }

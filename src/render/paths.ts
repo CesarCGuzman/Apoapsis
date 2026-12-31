@@ -64,7 +64,11 @@ export class PathLine {
     this.group.add(this.ghost, this.line);
   }
 
-  set(pts: V3[], dashed = false): void {
+  set(all: V3[], dashed = false): void {
+    // One bad point would make the whole line vanish.
+    const pts = all.every((p) => Number.isFinite(p.x + p.y + p.z)) ? all : all.filter((p) => Number.isFinite(p.x + p.y + p.z));
+    this.group.visible = pts.length > 1;
+    if (pts.length < 2) return;
     const flat = new Float32Array(pts.length * 3);
     for (let i = 0; i < pts.length; i++) { flat[i * 3] = pts[i].x; flat[i * 3 + 1] = pts[i].y; flat[i * 3 + 2] = pts[i].z; }
     if (pts.length !== this.count) {

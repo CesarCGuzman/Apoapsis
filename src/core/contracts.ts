@@ -87,10 +87,10 @@ export function jobBrief(j: Contract): string {
   return `${j.a === 1 ? 'A Bolt wants' : `${j.a} Bolts want`} to see ${b} from up close. Bring ${j.a + 1} seats, pass within ${km(viewFrom(j.body))} of it and recover the ship at home.`;
 }
 export function jobTip(j: Contract): string {
-  if (j.kind === 'rescue') return `Bring an empty seat. Match speed near the pod, open its card, switch to ${j.who} and let them step across, or dock.`;
+  if (j.kind === 'rescue') return `Bring a ship with more than one seat, or with a probe core and a pod: a seat is kept free for ${j.who}. Match speed near the pod, open its card, switch to ${j.who} and let them step across, or dock.`;
   if (j.kind === 'orbit') return 'The job counts as soon as the engine is off and the path fits.';
   if (j.kind === 'beacon') return 'Set it as your target. The map and the marker in the picture show where it stands.';
-  return 'A Trio Cabin holds three, a Study Cabin two. They count when the ship is recovered on Tessel.';
+  return 'A Lookout Cabin holds three, a Study Cabin two. They count when the ship is recovered on Tessel.';
 }
 const viewFrom = (b: BodyId): number => (b === 'cinder' ? 100_000 : 60_000);
 

@@ -69,7 +69,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'shake', ch: 'round', name: 'Shaking hands', brief: 'Dock two ships in orbit around Tessel.', reward: 14_000, unlocks: ['portR', 'hub'],
-    tip: 'Put a ship with a Handshake Port into orbit and leave it there. Then send another one, set the first as its target, and let the map suggest a burn to meet it.', met: (l) => did(l, 'dock.tessel') > 0,
+    tip: 'Put a ship with a Button Port into orbit and leave it there. Then send another one, set the first as its target, and let the map suggest a burn to meet it.', met: (l) => did(l, 'dock.tessel') > 0,
   },
   {
     id: 'station', ch: 'round', name: 'Room for five', brief: 'Build a station in orbit: three or more docked pieces with room for five Bolts.', reward: 20_000, unlocks: ['lab', 'tankL'],

@@ -53,7 +53,8 @@ jobs:
       matrix:
         include:
           - { api: 36, image: google_apis, device: medium_phone }
-          - { api: 30, image: google_apis, device: pixel_4 }
+          - { api: 34, image: google_apis, device: pixel_tablet }
+          - { api: 30, image: google_apis, device: pixel_4, old: yes }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -85,6 +86,8 @@ jobs:
           tail -60 emulator.log
           exit 1
       - name: Play
+        env:
+          OLD: ${{ matrix.old }}
         run: |
           command -v convert || sudo apt-get install -y imagemagick > /dev/null
           PATH=$ANDROID_HOME/platform-tools:$PATH node android/smoke.mjs out/apk/debug/app-debug.apk

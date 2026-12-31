@@ -1,5 +1,6 @@
 /** Ties the screens together: modes, career, tutorial, saving and starting over. */
 import { Career, MISSIONS, Mission, addNotes, beginFlight, cashedIn, fillJobs, finishJob, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
+import { freeSeats } from '../core/crew';
 import { Contract, dropJob, jobHome, jobMet, jobTitle, openJob } from '../core/contracts';
 import { isFlag } from '../core/crew';
 import { Design, cloneDesign, designCost } from '../core/design';
@@ -111,7 +112,11 @@ export class Game {
     if (flight) this.saveCareer();
     const sim = Sim.launch(d, this.mode === 'tutorial' ? newWorld() : this.world());
     sim.flight = flight;
+    // Leave room for whoever is waiting to be fetched.
+    const waiting = this.mode === 'missions' ? this.career.jobs.filter((j) => j.taken && j.kind === 'rescue') : [];
+    const left = freeSeats(sim.ship.parts, waiting.length).length;
     this.fly(sim, flight);
+    if (left) this.app.toasts.say(`${left === 1 ? 'A seat is' : `${left} seats are`} free for ${waiting.slice(0, left).map((j) => j.who).join(' and ')}. [[Press V|Tap the link button]] to change who flies.`, 'good', 7000);
   }
 
   // ---- ships left in space
@@ -135,6 +140,14 @@ export class Game {
       scrap: (id) => {
         const w = this.world();
         store.set(`world.${this.mode}`, { ...w, ships: w.ships.filter((v) => v.id !== id) });
+        // A job whose pod or beacon is gone cannot be finished any more.
+        const lost = this.mode === 'missions' ? this.career.jobs.find((j) => j.taken && j.ship === id) : undefined;
+        if (lost) {
+          this.career.jobs = this.career.jobs.filter((j) => j !== lost);
+          if (this.career.before) this.career.before.jobs = structuredClone(this.career.jobs);
+          fillJobs(this.career);
+          this.saveCareer();
+        }
         this.hangar(this.mode);
       },
     });

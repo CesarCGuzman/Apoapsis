@@ -47,6 +47,31 @@ export function seatCrew(parts: VPart[], away: string[], start: number): void {
   };
   for (const p of parts) if (seats(p)) p.crew = Array.from({ length: seats(p) }, next);
 }
+/** Send up to `n` of the crew home before launch, last cabins first, as long as somebody or something can still steer. */
+export function freeSeats(parts: VPart[], n: number): string[] {
+  const gone: string[] = [];
+  for (const p of parts.filter((x) => seats(x)).reverse()) while (gone.length < n && p.crew?.length) {
+    const who = p.crew.pop()!;
+    if (!parts.some(canSteer)) { p.crew.push(who); break; }
+    gone.push(who);
+  }
+  return gone;
+}
+/** Is the ship still waiting on the pad, where people can come and go? */
+export const boarding = (s: Sim): boolean => s.launched === null && !!s.ship.rest;
+export function sendHome(s: Sim, name: string): void {
+  if (boarding(s)) for (const p of s.ship.parts) if (p.crew) p.crew = p.crew.filter((n) => n !== name);
+}
+export function fillSeats(s: Sim): void {
+  if (!boarding(s)) return;
+  const out = [...s.fleet.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts))), ...crewList(s.ship.parts)];
+  for (const p of s.ship.parts) while (seats(p) && crewOf(p).length < seats(p)) {
+    let n = NAMES.find((x) => !out.includes(x));
+    for (let k = 2; !n; k++) n = NAMES.map((x) => `${x} ${k}`).find((x) => !out.includes(x));
+    out.push(n);
+    p.crew = [...crewOf(p), n];
+  }
+}
 
 const lonePart = (id: number, type: string, fuel = 0): VPart => ({
   id, type, parent: null, joint: { kind: 'root' }, pos: v3(), yaw: 0, fuel, ablator: 0, temp: 290, lit: false, chute: 'stowed', open: 0, leg: 0, squash: 0,
