@@ -49,6 +49,7 @@ antinormal, radial out, radial in and maneuver. With a ship as your target, two 
 | Alt-click | Copy |
 | Q / E | Turn the held part |
 | C | Change symmetry (1×, 2×, 3×, 4×, 6×) |
+| K | Keep the held piece, or the one under the cursor, under **Pieces** for other rockets |
 | P | Paint: pick a scheme, then click parts, or paint the whole rocket |
 | Ctrl+Z / Ctrl+Y / Ctrl+S | Undo / redo / save |
 | Drag, scroll, arrow keys | Look around |
@@ -81,7 +82,7 @@ The game switches to touch controls by itself when you use a finger, and back wh
 | Map | Tap your path to plan a burn, pull the handles to shape it |
 | Docking | **Slide** makes the stick push sideways and the roll buttons push ahead and back |
 | Outside | Stick walks, drives or jetpacks. Buttons appear for climbing in, planting a flag and taking readings |
-| Hangar | Drag a part out of the list, or tap it and then drag anywhere to move it. Let go when it snaps on. Tap a part on the rocket to pick it up. Two fingers zoom and move the view |
+| Hangar | Drag a part out of the list, or tap it and then drag anywhere to move it. Let go when it snaps on. Tap a part on the rocket to pick it up; **Keep** then puts a copy under **Pieces** for other rockets. Two fingers zoom and move the view |
 
 - Turning, folding, unfolding or splitting the screen rearranges the controls without interrupting the flight. Half folded, the controls sit below the crease.
 - The flight is saved every 20 seconds and whenever the phone hides the game. If the phone closes it, the flight is offered as **Continue flight** on the main menu. It does not replace your own quicksave.
@@ -124,6 +125,7 @@ The **Go to…** button on the map works all of this out for you.
 - **54 parts** in five groups, eight ready-made ships, and your own designs, which can be saved and shared as codes.
 - **Missions:** 48 goals in eight chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
 - **Where can it go?** The hangar says which worlds a rocket has the Δv to pass, land on and come back from.
+- **Pieces.** Keep a favourite upper stage, lander or booster and snap it onto any other rocket.
 - **Sandbox**, with everything unlocked, and **Practice**, thirteen short drills with best times.
 - **Docking and stations.** Ships you leave behind stay where they are. Fly back to them, dock, pass fuel across, swap crew and build bigger.
 - **Autopilot, if you want it:** planning a trip, flying a burn, matching speed, closing in and docking. **Fly to orbit** flies the whole climb from any world,

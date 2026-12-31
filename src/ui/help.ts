@@ -31,7 +31,7 @@ export function helpBody(): HTMLElement[] {
     ...part('Map', row('Plan a burn', 'Tap your path'), row('Shape it', 'Pull a handle'), row('Move it along the path', 'Drag the star')),
     ...part('Hangar',
       row('Add a part', 'Drag it out, or tap it'), row('Move a held part', 'Drag anywhere'), row('Pick up a part', 'Tap it on the rocket'),
-      row('Look around', 'Drag'), row('Zoom, move up and down', 'Two fingers'), row('Paint', 'Paint, then tap parts'), row('Share a rocket', 'Save, then Open')),
+      row('Look around', 'Drag'), row('Zoom, move up and down', 'Two fingers'), row('Paint', 'Paint, then tap parts'), row('Reuse part of a rocket', 'Pick it up, then Keep'), row('Share a rocket', 'Save, then Open')),
     ...controller(),
   ];
   return [
@@ -46,7 +46,7 @@ export function helpBody(): HTMLElement[] {
       row('Step outside / climb in', 'B'), row('Walk, drive or jetpack', 'W', 'A', 'S', 'D'), row('Jump or rise / come down', 'Space', 'C'), row('Take a reading', 'N'), row('Plant a flag', 'P')),
     ...part('Hangar',
       row('Place / pick up a part', 'Click'), row('Look around / zoom', 'Drag', 'Scroll'), row('Turn the held part', 'Q', 'E'), row('Delete the held part', 'Del'),
-      row('Undo / redo', 'Ctrl Z', 'Ctrl Y'), row('Paint', 'P'), row('Symmetry', 'C'), row('Share a rocket', 'Save, then Open')),
+      row('Undo / redo', 'Ctrl Z', 'Ctrl Y'), row('Paint', 'P'), row('Symmetry', 'C'), row('Keep a piece for other rockets', 'K'), row('Share a rocket', 'Save, then Open')),
     ...controller(),
   ];
 }

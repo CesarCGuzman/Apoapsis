@@ -6,12 +6,13 @@ import {
   freeNodes, moveToStage, nodeY, painted, parseDesign, placeRoot, placements, shiftStage, siblings, singlePart, subtree,
 } from '../core/design';
 import { COATS, coatOf } from '../core/coats';
+import { LONGEST, MOST_PIECES, Piece, freshName, pieceDesign, pieceName, readPieces } from '../core/pieces';
 import { CATEGORIES, Category, PART, PARTS, PartDef } from '../core/parts';
 import { liteParts, stageParts, launchStats, stageStats } from '../core/staging';
 import { clamp } from '../core/vec';
 import { Hangar } from '../render/hangar';
 import { C } from '../render/build';
-import { partIcons } from '../render/icons3d';
+import { designPicture, partIcons } from '../render/icons3d';
 import { HULL, partObject } from '../render/vesselview';
 import { showDesigns } from '../ui/designlist';
 import { showReach } from '../ui/reachcard';
@@ -65,7 +66,7 @@ export class Editor implements Screen {
   private sym = 1;
   private snap = true;
   private env: Env = 'launch';
-  private cat: Category = 'command';
+  private cat: Category | 'pieces' = 'command';
   private history: string[] = [];
   private at = -1;
   private room: Hangar;
@@ -96,7 +97,7 @@ export class Editor implements Screen {
 
   private name = h('input', { type: 'text', class: 'rocket-name', maxlength: '40', 'aria-label': 'Rocket name', spellcheck: 'false' });
   private list = h('div', { class: 'part-list' });
-  private tabs = new Map<Category, HTMLButtonElement>();
+  private tabs = new Map<Category | 'pieces', HTMLButtonElement>();
   private info = h('div', { class: 'part-info hidden' });
   private stagesEl = h('div', { class: 'stages' });
   private totals = h('div', { class: 'totals' });
@@ -117,7 +118,7 @@ export class Editor implements Screen {
   /** the last press came from a finger, which hides whatever is under it */
   private finger = false;
   /** a part being pulled out of the list: not yet known to be a drag rather than a scroll */
-  private pull: { type: string; pid: number; x: number; y: number; out: boolean } | null = null;
+  private pull: { take: () => void; pid: number; x: number; y: number; out: boolean } | null = null;
   /** put another of the same down each time */
   private again = false;
   private side: HTMLElement;
@@ -125,6 +126,7 @@ export class Editor implements Screen {
   private hand: HTMLElement;
   private placeBtn: HTMLButtonElement;
   private againBtn: HTMLButtonElement;
+  private keepBtn: HTMLButtonElement;
   private advice = '';
   private potName = h('b');
   /** the paint on the brush, or null while building */
@@ -160,7 +162,7 @@ export class Editor implements Screen {
       word('Save', 'Save this rocket', () => this.save()), this.paintBtn = word('Paint', 'Paint the rocket (P)', () => this.brush(this.coat === null)), this.undoBtn, this.redoBtn, ...(hooks.extras ?? []), tool('help', 'Controls (H)', hooks.help));
 
     const tabs = h('div', { class: 'tabs', role: 'tablist' });
-    for (const c of CATEGORIES) {
+    for (const c of [...CATEGORIES, { id: 'pieces' as const, name: 'Pieces' }]) {
       const b = h('button', { role: 'tab', 'data-tab': c.id, onclick: () => { this.cat = c.id; this.drawParts(); b.blur(); } }, c.name);
       this.tabs.set(c.id, b);
       tabs.append(b);
@@ -185,6 +187,7 @@ export class Editor implements Screen {
       this.placeBtn = act('Place', 'Put the part down here', 'check', () => this.put()),
       act('Turn', 'Turn the part', 'redo', () => { this.yaw -= STEP; }),
       this.againBtn = act('Repeat', 'Keep another in hand after placing', 'plus', () => { this.again = !this.again; flag(this.againBtn, 'on', this.again); }),
+      this.keepBtn = act('Keep', 'Keep a copy under Pieces, for other rockets', 'save', () => this.keep()),
       act('Bin', 'Throw the part away', 'trash', () => this.drop()), act('Cancel', 'Put it back where it was', 'close', () => this.restore(this.at)));
 
     const syms = h('div', { class: 'paper symbar' }, h('span', null, 'Symmetry'));
@@ -305,6 +308,62 @@ export class Editor implements Screen {
     this.fromList = performance.now();
     // New parts come in the colours of the rocket they are for.
     this.hold(singlePart(type, this.design.parts[0]?.paint));
+  }
+
+  // ---- pieces
+
+  private pieces(): Piece[] { return readPieces(store.get('pieces')); }
+  private lockedIn(p: Piece): string[] { return [...new Set(p.parts.filter((q) => !this.hooks.rules.unlocked(q.type)).map((q) => PART[q.type].name))]; }
+  private pickPiece(p: Piece): void {
+    const locked = this.lockedIn(p);
+    if (locked.length) { this.app.toasts.say(`Not unlocked yet: ${locked.join(', ')}.`); this.app.sound('deny'); return; }
+    if (this.held) this.restore(this.at);
+    if (this.coat !== null) this.brush(false);
+    this.fromList = performance.now();
+    if (SYMS.includes(p.copies) && p.copies > 1) this.setSym(p.copies);
+    this.hold({ parts: p.parts, copies: p.copies });
+  }
+  /** Put a copy of what is in hand, or under the cursor, by for other rockets. */
+  private keep(): void {
+    const f = this.held ?? (this.hover ? detach(cloneDesign(this.design), this.hover) : null);
+    if (!f) { this.app.toasts.say('Pick up the piece you want to keep, or point at it'); return; }
+    if (f.parts.length < 2) { this.app.toasts.say('That is a single part. Pieces are two or more parts together.'); return; }
+    const all = this.pieces();
+    if (all.length >= MOST_PIECES) { this.app.toasts.say(`There is room for ${MOST_PIECES} pieces. Throw one away first.`, 'bad'); return; }
+    const name = freshName(pieceName(f), all.map((p) => p.name));
+    this.storePieces([{ name, parts: f.parts, copies: f.copies }, ...all], `Kept ${name} under Pieces`);
+  }
+  private storePieces(all: Piece[], done: string): void {
+    const r = store.set('pieces', all);
+    if (r.ok) this.app.sound('place');
+    this.app.toasts.say(r.ok ? done : `Not kept for good. ${r.why}`, r.ok ? 'good' : 'bad');
+    if (this.cat === 'pieces') this.drawParts();
+  }
+  private editPiece(p: Piece): void {
+    const rest = (): Piece[] => this.pieces().filter((q) => q.name !== p.name);
+    const box = h('input', { type: 'text', class: 'piece-name', maxlength: String(LONGEST), value: p.name, 'aria-label': 'Name of the piece', spellcheck: 'false' });
+    const rename = (): void => {
+      const name = freshName(box.value, rest().map((q) => q.name));
+      if (name !== p.name) this.storePieces(this.pieces().map((q) => (q.name === p.name ? { ...q, name } : q)), `Now called ${name}`);
+    };
+    const dlg = this.app.dialog({ title: 'This piece', body: [box], choices: [{ label: 'Save the name', primary: true, run: rename }, { label: 'Throw it away', run: () => this.storePieces(rest(), `Threw away ${p.name}`) }, { label: 'Close' }] });
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { dlg.close(); rename(); } });
+  }
+  private drawPieces(): void {
+    const all = this.pieces();
+    this.list.replaceChildren(...(all.length ? all.map((p) => {
+      const locked = this.lockedIn(p);
+      const card = h('button', { class: `part${locked.length ? ' locked' : ''}`, 'data-piece': p.name }, designPicture(this.app.renderer, pieceDesign(p), 84, 84),
+        h('span', { class: 'pname' }, p.name), h('span', { class: 'psub' }, locked.length ? h('i', null, icon('lock', 13) as unknown as Node, 'Locked') : `${p.parts.length} parts`));
+      this.wire(card, () => this.pickPiece(p));
+      return h('div', { class: 'piece' }, card, h('button', { class: 'more', title: 'Rename or throw away', 'aria-label': `Rename or throw away ${p.name}`, onclick: () => this.editPiece(p) }, '…'));
+    }) : [h('p', { class: 'note none' }, layout.now.touch ? 'Nothing here yet. Tap a part on your rocket to pick it up with everything attached to it, then tap Keep. It will wait here for your other rockets.'
+      : 'Nothing here yet. Point at a part of your rocket and press K to keep it with everything attached to it. It will wait here for your other rockets.')]));
+  }
+  /** Works both as click-to-carry and as press-and-drag. */
+  private wire(card: HTMLElement, take: () => void): void {
+    card.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { this.pull = { take, pid: e.pointerId, x: e.clientX, y: e.clientY, out: false }; return; } if (e.button === 0) { e.preventDefault(); take(); } });
+    card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); take(); } });
   }
   private hold(f: Fragment | null): void {
     if (f) this.app.sound('pick');
@@ -486,7 +545,7 @@ export class Editor implements Screen {
     const dx = e.clientX - p.x;
     const dy = e.clientY - p.y;
     // Along the list is a scroll, across it takes the part out.
-    if (!p.out && (layout.now.tall ? -dy : dx) > 9) { p.out = true; this.pick(p.type); flag(this.info, 'hidden', true); }
+    if (!p.out && (layout.now.tall ? -dy : dx) > 9) { p.out = true; p.take(); flag(this.info, 'hidden', true); }
     if (p.out && this.held) this.aimAt(e, !this.overList(e));
   };
   /** Aim a little above the finger, so the joint stays visible. */
@@ -505,7 +564,8 @@ export class Editor implements Screen {
     if (!p.out) {
       // A tap: the part waits in the middle of the hangar until it is dragged somewhere.
       if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 12) return;
-      this.pick(p.type);
+      p.take();
+      if (!this.held) return;
       this.finger = true;
       const f = this.covered();
       this.mouse = { x: f.left + (layout.now.w - f.left - f.right) * 0.72, y: f.top + (layout.now.h - f.top - f.bottom) * 0.5, over: true };
@@ -585,6 +645,7 @@ export class Editor implements Screen {
       case 'KeyE': this.yaw -= STEP; return true;
       case 'KeyC': this.setSym(SYMS[(SYMS.indexOf(this.sym) + 1) % SYMS.length]); return true;
       case 'KeyH': this.hooks.help(); return true;
+      case 'KeyK': this.keep(); return true;
       case 'KeyP': this.brush(this.coat === null); return true;
       case 'Delete': case 'Backspace':
         if (this.held) this.drop();
@@ -699,6 +760,7 @@ export class Editor implements Screen {
     for (const [id, g] of this.meshes) this.tint(g, ids.has(id) ? this.hot : HULL);
     this.drawTip(over);
     flag(this.hand, 'hidden', !this.held);
+    flag(this.keepBtn, 'hidden', (this.held?.parts.length ?? 0) < 2);
     this.placeBtn.disabled = !!this.design.parts.length && !this.mount;
     const s = 1 + Math.sin(this.clock * 6) * 0.18;
     for (const d of this.dots) { d.scale.setScalar(s); d.rotation.y = this.clock * 2; }
@@ -734,6 +796,7 @@ export class Editor implements Screen {
 
   private drawParts(): void {
     for (const [c, b] of this.tabs) { flag(b, 'on', c === this.cat); b.setAttribute('aria-selected', String(c === this.cat)); }
+    if (this.cat === 'pieces') { this.drawPieces(); return; }
     this.list.replaceChildren(...PARTS.filter((p) => p.cat === this.cat).map((p) => {
       const ok = this.hooks.rules.unlocked(p.id);
       const pic = h('canvas', { width: 84, height: 84 });
@@ -743,9 +806,7 @@ export class Editor implements Screen {
       pic.getContext('2d')!.drawImage(src, 0, 0);
       const card = h('button', { class: `part${ok ? '' : ' locked'}`, 'data-part': p.id }, pic,
         h('span', { class: 'pname' }, p.name), h('span', { class: 'psub' }, ok ? this.brief(p) : h('i', null, icon('lock', 13) as unknown as Node, 'Locked')));
-      // Works both as click-to-carry and as press-and-drag.
-      card.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { this.pull = { type: p.id, pid: e.pointerId, x: e.clientX, y: e.clientY, out: false }; return; } if (e.button === 0) { e.preventDefault(); this.pick(p.id); } });
-      card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.pick(p.id); } });
+      this.wire(card, () => this.pick(p.id));
       card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.showInfo(p, card); });
       card.addEventListener('focus', () => { if (!layout.now.touch) this.showInfo(p, card); });
       card.addEventListener('pointerleave', () => flag(this.info, 'hidden', true));
@@ -799,9 +860,9 @@ export class Editor implements Screen {
         : !this.design.parts.length ? 'Drag it where you like and let go' : 'Drag it to a glowing joint and let go');
       return;
     }
-    const s = !f ? (this.design.parts.length ? 'Click a part to pick it up. Right-click deletes it. Alt-click copies it.' : 'Pick a command pod on the left, then click in the hangar to put it down.')
+    const s = !f ? (this.design.parts.length ? 'Click a part to pick it up. Right-click deletes it. Alt-click copies it. K keeps it for other rockets.' : 'Pick a command pod on the left, then click in the hangar to put it down.')
       : !this.design.parts.length ? 'Click anywhere to put down the first part'
-        : `Placing ${def(f.parts[0]).name}. Glowing joints accept it${def(f.parts[0]).side ? ', and so do the sides of tanks and pods' : ''}. Right-click or Del discards it, Esc cancels.`;
+        : `Placing ${def(f.parts[0]).name}. Glowing joints accept it${def(f.parts[0]).side ? ', and so do the sides of tanks and pods' : ''}. Right-click or Del discards it, ${f.parts.length > 1 ? 'K keeps a copy under Pieces, ' : ''}Esc cancels.`;
     text(this.hint, s);
   }
 
