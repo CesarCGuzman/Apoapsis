@@ -2,7 +2,7 @@ import { V3, Quat, add, cross, qyaw, rotY, scale, sub, v3 } from './vec';
 import type { StateVec } from './orbit';
 
 export const G0 = 9.81;
-export type BodyId = 'tessel' | 'cinder' | 'wisp' | 'crumb' | 'fen';
+export type BodyId = 'tessel' | 'cinder' | 'wisp' | 'crumb' | 'fen' | 'marl';
 
 export interface Atmosphere { top: number; rho0: number; H: number; p0: number }
 
@@ -67,11 +67,19 @@ export const BODIES: Record<BodyId, Body> = {
   crumb: moon('crumb', 'Crumb', 15_000, 0.15, 30_000_000, 3.7, 2200, 9),
   // Far out and wrapped in orange haze. Its air is thick enough to brake in and to hang a parachute on.
   fen: { ...moon('fen', 'Fen', 200_000, 2.4, 45_000_000, 0.9, 1900, 12), hasOcean: true, atmo: { top: 45_000, rho0: 1.6, H: 6000, p0: 1.6 * 2.4 * 6000 } },
+  // The end of the line: a red world so big that some call it a second planet, with rings and a breath of air.
+  marl: { ...moon('marl', 'Marl', 300_000, 3.4, 115_000_000, 4.2, 9500, 13), atmo: { top: 48_000, rho0: 0.22, H: 9000, p0: 0.22 * 3.4 * 9000 } },
 };
-export const BODY_LIST: Body[] = [BODIES.tessel, BODIES.cinder, BODIES.wisp, BODIES.crumb, BODIES.fen];
+export const BODY_LIST: Body[] = [BODIES.tessel, BODIES.cinder, BODIES.wisp, BODIES.crumb, BODIES.fen, BODIES.marl];
 /** The middle of the huge hollow something once knocked out of Crumb, fixed to the moon. */
 export const BITE_DIR: V3 = v3(0.62, 0.24, Math.sqrt(1 - 0.62 ** 2 - 0.24 ** 2));
-export const MOONS: Body[] = [BODIES.cinder, BODIES.wisp, BODIES.crumb, BODIES.fen];
+/** The mouth of Old Kettle, the volcano on Marl, fixed to that world. */
+export const KETTLE_DIR: V3 = v3(-0.52, 0.31, Math.sqrt(1 - 0.52 ** 2 - 0.31 ** 2));
+/** Marl's rings, in radii of Marl. They lean, so a ship arriving level with the moons still sees them open. */
+export const RINGS = { inner: 1.5, outer: 2.45 };
+export const RING_N: V3 = (() => { const l = Math.hypot(0.38, 0.92, 0.1); return v3(-0.38 / l, 0.92 / l, 0.1 / l); })();
+/** Every world that circles Tessel, nearest first. */
+export const MOONS: Body[] = [BODIES.cinder, BODIES.wisp, BODIES.crumb, BODIES.fen, BODIES.marl];
 
 /** Direction from any body to the sun, inertial frame. The sun is treated as infinitely far away. */
 export const SUN_DIR: V3 = (() => {
@@ -119,8 +127,8 @@ export function airDensity(b: Body, alt: number): number {
   const x = Math.max(0, h / a.top);
   return a.rho0 * Math.max(0, Math.exp(-h / a.H) - edge * x * x);
 }
-/** Pressure relative to sea level, 0..1. */
-export const airPressure = (b: Body, alt: number): number => (b.atmo ? airDensity(b, alt) / b.atmo.rho0 : 0);
+/** Pressure relative to sea level on Tessel, 0..1. */
+export const airPressure = (b: Body, alt: number): number => (b.atmo ? Math.min(1, airDensity(b, alt) / 1.225) : 0);
 export const SOUND_SPEED = 320;
 
 /** Local east / north / up unit vectors at inertial position r. */

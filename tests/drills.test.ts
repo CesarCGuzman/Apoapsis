@@ -176,3 +176,24 @@ test('Fen can be landed on under a parachute, and lifted off from again', () => 
   expect(s.over).toBeFalsy();
   expect(d.won(s)).toBe(true);
 });
+
+test('Marl can be landed on with its thin air, a parachute and a last short burn', () => {
+  const d = drill('marl');
+  const s = d.make();
+  const R = BODIES.marl.radius;
+  s.setHold('retrograde');
+  run(s, () => false, 15);
+  run(s, () => s.orbit().el.rp < R + 5000, 60, () => { s.ctl.throttle = 0.4; });
+  s.ctl.throttle = 0;
+  s.speedFrame = 'surface';
+  s.ship.legsDown = true;
+  coastTo(s, s.time + 4000, () => s.altitude < 47_000);
+  run(s, () => len(s.surfaceVelocity()) < 330, 3000);
+  expect(s.over).toBeFalsy();
+  s.stage();
+  expect(run(s, () => s.groundHeight() < 40, 1500)).toBe(true);
+  expect(len(s.surfaceVelocity())).toBeLessThan(30);
+  expect(run(s, () => !!s.ship.rest || !!s.over, 300, () => { s.ctl.throttle = -dot(s.surfaceVelocity(), norm(s.ship.pos)) > 3 ? 0.6 : 0; })).toBe(true);
+  expect(s.over).toBeFalsy();
+  expect(d.won(s)).toBe(true);
+});

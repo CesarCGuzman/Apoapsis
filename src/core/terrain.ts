@@ -2,7 +2,7 @@
  * Terrain heights. The renderer builds meshes from `gridHeight` on nested cube-sphere grids, and the
  * physics intersects the exact triangles of the finest grid, so what you see is what you land on.
  */
-import { BITE_DIR, Body, BodyId, PAD_RADIUS, PAD_TOP, SITE_DIR, SITE_HEIGHT } from './bodies';
+import { BITE_DIR, Body, BodyId, KETTLE_DIR, PAD_RADIUS, PAD_TOP, SITE_DIR, SITE_HEIGHT } from './bodies';
 import { craters, fbm, noise3, ridged } from './noise';
 import { V3, add, cross, dot, len, norm, scale, smoothstep, sub, v3 } from './vec';
 
@@ -126,12 +126,59 @@ const CRUMB_CRATERS: [number, number, number, number][] = [
   [4.3, 311, 0.5, 0.13], [9.7, 312, 0.5, 0.17], [22, 313, 0.5, 0.18], [55, 314, 0.45, 0.17], [140, 315, 0.4, 0.14], [390, 316, 0.35, 0.1],
 ];
 
+/** Angle between two directions, in radians. */
+const angle = (x: number, y: number, z: number, d: V3): number => 2 * Math.asin(Math.min(1, Math.hypot(x - d.x, y - d.y, z - d.z) / 2));
+/** Old Kettle's foot and mouth, in radians as seen from the middle of Marl. */
+const KETTLE = 0.21;
+const MOUTH = 0.028;
+/** Flat steps with steep risers, like a canyon wall. */
+const steps = (d: number, n: number): number => { const k = d * n; const f = Math.floor(k); return (f + smoothstep(0.55, 1, k - f)) / n; };
+const MARL_CRATERS: [number, number, number, number][] = [
+  [4.1, 411, 0.35, 0.07], [9.3, 412, 0.35, 0.11], [21, 413, 0.35, 0.14], [52, 414, 0.35, 0.16], [130, 415, 0.3, 0.16], [340, 416, 0.3, 0.14], [900, 417, 0.3, 0.12],
+];
+/** Red uplands and wide plains, a canyon that runs half way round, and one enormous volcano. */
+function marlHeight(x: number, y: number, z: number, fine: number): number {
+  const wx = noise3(x * 2.3, y * 2.3, z * 2.3, 401) * 0.32;
+  const wz = noise3(x * 2.3, y * 2.3 + 7, z * 2.3, 402) * 0.32;
+  const base = fbm(x * 1.4 + wx, y * 1.4, z * 1.4 - wz, 5, 403, 0.5);
+  const up = smoothstep(-0.05, 0.16, base);
+  let h = base * 2600 + up * 700;
+  for (const [f, seed, den, depth] of MARL_CRATERS) {
+    if (f * 4 > fine) break;
+    h += craters(x, y, z, f, seed, den, depth) * (300_000 / f) * (0.35 + 0.65 * up);
+  }
+  // The great canyon follows one long wandering line, with smaller ones feeding into it.
+  const line = Math.abs(noise3(x * 1.15 + wx + 4, y * 1.7 + wz, z * 1.15, 404));
+  const wide = 0.055;
+  if (line < wide * 1.6) {
+    const d = steps(1 - smoothstep(wide * 0.3, wide * 1.35, line), 4);
+    h = h * (1 - 0.7 * d) - 3300 * d;
+  }
+  const gully = Math.abs(noise3(x * 6.2 + wx * 3, y * 6.2, z * 6.2 + wz * 3, 405));
+  if (gully < 0.07 && fine > 60) h -= steps(1 - smoothstep(0.012, 0.07, gully), 3) * 850 * smoothstep(wide * 5, wide * 1.5, line);
+  const a = angle(x, y, z, KETTLE_DIR);
+  if (a < KETTLE) {
+    const k = 1 - a / KETTLE;
+    const cone = 10_200 * (1 - Math.max(a, MOUTH) / KETTLE) ** 1.35;
+    h = h * (1 - smoothstep(0, 0.35, k)) + cone;
+    // A flat floor inside a sheer rim.
+    h -= smoothstep(MOUTH * 1.06, MOUTH * 0.86, a) * 2300;
+    h += ridged(x * 60, y * 60, z * 60, 4, 406, fine / 60) * 160 * smoothstep(0, 0.2, k) * smoothstep(MOUTH, MOUTH * 1.3, a);
+  }
+  if (fine > 90) h += fbm(x * 90, y * 90, z * 90, 5, 407, 0.5, fine / 90) * 130 * (0.3 + 0.7 * up);
+  if (fine > 1500) h += fbm(x * 1500, y * 1500, z * 1500, 6, 408, 0.5, fine / 1500) * 10;
+  return Math.min(9400, h);
+}
+/** Is this spot inside Old Kettle's mouth? */
+export const inKettle = (d: V3): boolean => dot(d, KETTLE_DIR) > Math.cos(MOUTH * 0.95);
+
 const HEIGHT: Record<BodyId, (x: number, y: number, z: number, fine: number) => number> = {
   tessel: tesselHeight,
   cinder: cinderHeight,
   wisp: wispHeight,
   crumb: crumbHeight,
   fen: fenHeight,
+  marl: marlHeight,
 };
 
 /**
@@ -144,7 +191,7 @@ export const rawHeight = (b: Body, dir: V3, cell = 0): number =>
 
 /** Large-scale tint variation used only for colouring, 0..1. */
 export function biome(b: Body, d: V3): number {
-  const s = b.id === 'tessel' ? 201 : b.id === 'cinder' ? 211 : b.id === 'wisp' ? 221 : b.id === 'crumb' ? 251 : 241;
+  const s = b.id === 'tessel' ? 201 : b.id === 'cinder' ? 211 : b.id === 'wisp' ? 221 : b.id === 'crumb' ? 251 : b.id === 'marl' ? 261 : 241;
   const f = b.id === 'tessel' ? 3.3 : 2.4;
   let v = 0.5 + fbm(d.x * f, d.y * f, d.z * f, 5, s) * 1.25;
   if (b.id === 'tessel') {
@@ -198,7 +245,7 @@ export function dirToFace(d: V3): { face: number; s: number; t: number } {
 /** Number of finest grid cells along a cube face edge. */
 export const gridSize = (b: Body): number => CHUNK_RES * 2 ** b.maxLevel;
 
-const caches: Record<BodyId, Map<number, number>> = { tessel: new Map(), cinder: new Map(), wisp: new Map(), crumb: new Map(), fen: new Map() };
+const caches: Record<BodyId, Map<number, number>> = { tessel: new Map(), cinder: new Map(), wisp: new Map(), crumb: new Map(), fen: new Map(), marl: new Map() };
 
 /** Terrain height at a finest-grid vertex. Shared by mesh building and collision. */
 export function gridHeight(b: Body, face: number, i: number, j: number): number {

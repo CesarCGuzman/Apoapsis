@@ -8,6 +8,8 @@ const TINT: Record<string, { air: string; haze: string; gain: string }> = {
   tessel: { air: '0.022, 0.092, 0.150', haze: '0.026, 0.019, 0.011', gain: '1.75' },
   // amber fog, with a cold blue sun behind it
   fen: { air: '0.270, 0.135, 0.040', haze: '0.050, 0.060, 0.085', gain: '1.35' },
+  // a thin butterscotch veil
+  marl: { air: '0.085, 0.056, 0.034', haze: '0.040, 0.030, 0.022', gain: '1.7' },
 };
 
 export interface AirUniforms { [k: string]: THREE.IUniform; uCenter: THREE.IUniform<THREE.Vector3>; uSun: THREE.IUniform<THREE.Vector3>; uAir: THREE.IUniform<number> }

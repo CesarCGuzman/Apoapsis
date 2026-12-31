@@ -29,7 +29,7 @@ const rand = (n: number): number => {
   return x - Math.floor(x);
 };
 const km = (m: number): string => `${Math.round(m / 1000).toLocaleString('en-US')} km`;
-const HOW_FAR: Record<BodyId, number> = { tessel: 1, cinder: 2.6, wisp: 3.2, crumb: 3.8, fen: 3.6 };
+const HOW_FAR: Record<BodyId, number> = { tessel: 1, cinder: 2.6, wisp: 3.2, crumb: 3.8, fen: 3.6, marl: 5 };
 
 /** Which worlds the player has shown they can work at. */
 function reach(c: Career): BodyId[] {
@@ -39,6 +39,7 @@ function reach(c: Career): BodyId[] {
   if (c.done.includes('wisp')) out.push('wisp');
   if (c.done.includes('crumb')) out.push('crumb');
   if (c.done.includes('fen')) out.push('fen');
+  if (c.done.includes('marl')) out.push('marl');
   return out;
 }
 

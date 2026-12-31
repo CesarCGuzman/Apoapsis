@@ -1,12 +1,13 @@
 /** Everything natural: planets, sky, sun, stars, clouds and the lights they imply. */
 import * as THREE from 'three';
-import { BODY_LIST, Body, BodyId, SUN_DIR, bodyState, spinAngle, toFixed } from '../core/bodies';
+import { BODIES, BODY_LIST, Body, BodyId, SUN_DIR, bodyState, spinAngle, toFixed } from '../core/bodies';
 import { roughHeight } from '../core/terrain';
 import { V3, add, dot, len, norm, sub } from '../core/vec';
 import { Sky } from './atmosphere';
 import { PlanetMesh } from './planet';
 import { LaunchSite, Scatter } from './site';
 import { detailTexture } from './textures';
+import { Rings } from './rings';
 import { Clouds, Sun, makeStars } from './sky';
 
 export interface Quality { detail: number; scatter: number; shadow: number; pixelRatio: number; /** anisotropic samples on ground detail */ blur: number }
@@ -18,7 +19,7 @@ export const QUALITY: Record<'low' | 'medium' | 'high', Quality> = {
 
 export class WorldView {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 4e8);
+  readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 8e8);
   readonly planets: Record<BodyId, PlanetMesh>;
   readonly sun = new THREE.DirectionalLight(0xfff0d8, 3);
   readonly fill = new THREE.HemisphereLight(0xcfe4e4, 0x8a6a4a, 1);
@@ -26,6 +27,7 @@ export class WorldView {
   readonly scatter = new Scatter();
   private skies = new Map(BODY_LIST.filter((b) => b.atmo).map((b) => [b.id, new Sky(b)]));
   private clouds = new Clouds();
+  private rings = new Rings(BODIES.marl);
   private sunDisc = new Sun();
   private stars = makeStars();
   private scatterDensity = 0.6;
@@ -42,7 +44,7 @@ export class WorldView {
     this.setShadow(2048, 22);
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.bias = -0.0004;
-    this.scene.add(this.stars, this.sunDisc.group, ...[...this.skies.values()].map((s) => s.mesh), this.clouds.mesh, this.sun, this.sun.target, this.fill);
+    this.scene.add(this.stars, this.sunDisc.group, ...[...this.skies.values()].map((s) => s.mesh), this.clouds.mesh, this.rings.mesh, this.sun, this.sun.target, this.fill);
     this.planets.tessel.group.add(this.site.group);
     this.scene.add(this.scatter.group);
   }
@@ -110,6 +112,10 @@ export class WorldView {
       const sky = this.skies.get(b.id);
       sky?.mesh.position.set(center.x, center.y, center.z);
       sky?.uniforms.uCenter.value.set(center.x, center.y, center.z);
+      if (b.id === 'marl') {
+        this.rings.mesh.position.set(center.x, center.y, center.z);
+        this.rings.uniforms.uCenter.value.set(center.x, center.y, center.z);
+      }
       if (b.id === 'tessel') {
         this.clouds.mesh.position.set(center.x, center.y, center.z);
         this.clouds.mesh.rotation.y = spinAngle(b, time);
@@ -147,7 +153,7 @@ export class WorldView {
     const haze = ref.id === 'fen';
     if (haze) this.sun.color.setRGB(Math.exp(-0.2 * path), Math.exp(-0.15 * path) * 0.95, Math.exp(-0.09 * path) * 0.87);
     else this.sun.color.setRGB(Math.exp(-0.06 * path), Math.exp(-0.13 * path) * 0.95, Math.exp(-0.2 * path) * 0.87);
-    this.fill.color.setHex(haze && air > 0.1 ? 0xf0c890 : 0xcfe4e4);
+    this.fill.color.setHex(haze && air > 0.1 ? 0xf0c890 : ref.id === 'marl' && air > 0.1 ? 0xeccbab : 0xcfe4e4);
     this.sun.intensity = 3.1 * lit;
     this.sun.position.set(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).multiplyScalar(120);
     this.fill.position.set(up.x, up.y, up.z);

@@ -24,8 +24,9 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 - **Docking, space stations and ships that stay where you leave them**, with fuel transfer, crew swaps, a trip planner and an optional autopilot.
 - **Fen**, a moon with thick orange air, and **Crumb**, a tiny lump of a moon where a jetpack is enough to reach orbit.
 - **Going outside:** walking, a jetpack, flags, wheels and rovers, instruments and field notes.
-- **42 missions in seven chapters** (there were eight missions) and endless odd jobs. **48 parts** (there were 31) and six ready-made ships.
-- **Practice**, with twelve short drills. **26 badges** and records.
+- **Marl**, a big red world far beyond Fen, with thin air, a canyon that goes down in steps, a volcano and rings that arch across its sky. It has its own six missions, a practice drill and field notes, and a ready-made rocket that my test pilot flies there and back.
+- **48 missions in eight chapters** (there were eight missions) and endless odd jobs. **48 parts** (there were 31) and seven ready-made ships.
+- **Practice**, with thirteen short drills. **27 badges** and records.
 - **Challenges:** ten building contests with medals (cheapest, lightest, fastest and so on), so there is a reason to keep building after the missions. My test pilot wins gold in all ten, so none is impossible.
 - **Paint** in eight schemes, and a **photo mode** with postcards to save or send.
 - **Choose the crew** on the launch pad, and send a drifting Bolt across to a ship with one button.

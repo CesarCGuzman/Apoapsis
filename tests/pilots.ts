@@ -35,13 +35,13 @@ export function coastTo(s: Sim, t: number, stopIf?: () => boolean): void {
   s.warp = 0;
 }
 
-/** Gravity-turn ascent to a circular orbit. */
-export function ascend(s: Sim, targetAp: number, turnEnd = 45_000): boolean {
+/** Gravity-turn ascent through air to a circular orbit. `lit` when the engine that does it is burning already. */
+export function ascend(s: Sim, targetAp: number, turnEnd = 45_000, lit = false): boolean {
   const R = s.body.radius;
   s.setHold('custom');
   s.holdDir = norm(s.ship.pos);
   s.ctl.throttle = 1;
-  s.stage();
+  if (!lit) s.stage();
   const steer = (): void => {
     const { east, up } = localFrame(s.ship.pos);
     const alt = s.altitude;
@@ -64,7 +64,7 @@ export function ascend(s: Sim, targetAp: number, turnEnd = 45_000): boolean {
   // Leave the air before warping, topping the apoapsis back up if drag ate into it.
   run(s, () => s.altitude > s.body.atmo!.top + 100, 600, () => {
     s.ctl.throttle = s.orbit().el.ra < R + targetAp - 400 ? 0.3 : 0;
-    s.holdDir = localFrame(s.ship.pos).east;
+    s.holdDir = lit ? s.surfaceVelocity() : localFrame(s.ship.pos).east;
   });
   s.ctl.throttle = 0;
   return circularize(s);
@@ -190,9 +190,37 @@ export function capture(s: Sim): boolean {
 
 const thrustAcc = (s: Sim): number => {
   const lit = s.ship.parts.filter((p) => p.lit);
-  const T = lit.reduce((a, p) => a + (p.type === 'wick' ? 22_000 : p.type === 'corona' ? 250_000 : p.type === 'halo' ? 60_000 : 0), 0);
+  const T = lit.reduce((a, p) => a + (PART[p.type].engine?.thrust ?? 0), 0);
   return T / s.ship.mass;
 };
+
+/** Point the nose up, leaning against any sideways drift. */
+function lean(s: Sim, hold: number): void {
+  const up = norm(s.ship.pos);
+  const vs = s.surfaceVelocity();
+  const vh = addS(vs, up, -dot(vs, up));
+  const h = len(vh);
+  // Lean against the sideways drift, less and less as it dies away.
+  const lean = Math.min(1.35, h * hold);
+  s.holdDir = h > 0.02 ? norm(add(scale(up, Math.cos(lean)), scale(neg(norm(vh)), Math.sin(lean)))) : up;
+}
+
+/** The last stretch down on the engine, ending in a gentle walk. */
+export function touchDown(s: Sim): boolean {
+  const b = s.body;
+  return run(s, () => !!s.ship.rest, 900, () => {
+    lean(s, 0.09);
+    const g = b.mu / len(s.ship.pos) ** 2;
+    const amax = thrustAcc(s);
+    const h = s.groundHeight();
+    const vs = dot(s.surfaceVelocity(), norm(s.ship.pos));
+    // Descend as fast as a 60% burn could still stop, easing to a gentle walk near the ground.
+    const want = -Math.min(Math.sqrt(Math.max(0, 2 * (amax * 0.6 - g) * Math.max(0, h - 12))) + 1.2, 180);
+    const cmd = g + (want - vs) * 1.5;
+    const tilt = angleBetween(noseOf(s), norm(s.ship.pos));
+    s.ctl.throttle = h < 0.15 && vs > -1.5 ? 0 : clamp(cmd / (amax * Math.max(0.3, Math.cos(tilt))), 0, 1);
+  });
+}
 
 /** Powered descent on an airless moon from low orbit. */
 export function descend(s: Sim): boolean {
@@ -226,21 +254,13 @@ export function descend(s: Sim): boolean {
   }
   if (!found) return false;
   // Kill horizontal speed.
+  const aim = (hold: number): void => lean(s, hold);
   const horiz = (): number => {
     const vs = s.surfaceVelocity();
     const up = norm(s.ship.pos);
     return len(addS(vs, up, -dot(vs, up)));
   };
   s.setHold('custom');
-  const aim = (hold: number): void => {
-    const up = norm(s.ship.pos);
-    const vs = s.surfaceVelocity();
-    const vh = addS(vs, up, -dot(vs, up));
-    const h = len(vh);
-    // Lean against the sideways drift, less and less as it dies away.
-    const lean = Math.min(1.35, h * hold);
-    s.holdDir = h > 0.02 ? norm(add(scale(up, Math.cos(lean)), scale(neg(norm(vh)), Math.sin(lean)))) : up;
-  };
   aim(1);
   run(s, () => false, 12, () => aim(1));
   run(s, () => horiz() < 3, 400, () => {
@@ -254,18 +274,7 @@ export function descend(s: Sim): boolean {
     while (!s.ship.parts.some((p) => p.type === 'wick' && p.lit)) if (!s.stage()) return false;
   }
   if (!s.ship.legsDown) s.toggleLegs();
-  return run(s, () => !!s.ship.rest, 900, () => {
-    aim(0.09);
-    const g = b.mu / len(s.ship.pos) ** 2;
-    const amax = thrustAcc(s);
-    const h = s.groundHeight();
-    const vs = dot(s.surfaceVelocity(), norm(s.ship.pos));
-    // Descend as fast as a 60% burn could still stop, easing to a gentle walk near the ground.
-    const want = -Math.min(Math.sqrt(Math.max(0, 2 * (amax * 0.6 - g) * Math.max(0, h - 12))) + 1.2, 180);
-    const cmd = g + (want - vs) * 1.5;
-    const tilt = angleBetween(noseOf(s), norm(s.ship.pos));
-    s.ctl.throttle = h < 0.15 && vs > -1.5 ? 0 : clamp(cmd / (amax * Math.max(0.3, Math.cos(tilt))), 0, 1);
-  });
+  return touchDown(s);
 }
 
 export const slopeHere = (s: Sim): number => {

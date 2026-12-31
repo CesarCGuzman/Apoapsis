@@ -2,7 +2,7 @@
 import { BODIES, BODY_LIST, BodyId, SITE_DIR, toFixed } from './bodies';
 import { crewOf, isBolt } from './crew';
 import { PART } from './parts';
-import { groundAt, inBite } from './terrain';
+import { groundAt, inBite, inKettle } from './terrain';
 import { dot, norm } from './vec';
 import type { Sim } from './sim';
 
@@ -125,24 +125,50 @@ const RAW: Record<BodyId, Partial<Record<Gauge, [string, string][]>>> = {
       ['peak', 'Old, clean ice with no dust on it. The rain washes the hilltops first.'],
     ],
   },
+  marl: {
+    thermo: [
+      ['ground', 'Warm at the feet, freezing at the antenna. The air is too thin to share.'],
+      ['air', 'Hot in front, cold behind, and all of it over in a few minutes.'],
+      ['low', 'The canyon stays warm long after sunset. The volcano does not, whatever its name says.'],
+      ['high', 'The rings are far colder than the world they go round. Nothing out there is in the sun for long.'],
+    ],
+    sniff: [
+      ['ground', 'Rust and very old dust. About a sixth of the air we have at home, and none of the useful part.'],
+      ['air', 'Fine red powder, all the way up. The filter now matches the ground.'],
+      ['low', 'Something gritty. It appears the rings are falling in, one crumb at a time. No hurry.'],
+    ],
+    ear: [['ground', 'Tick. Tick. Tick. Small stones landing, somewhere, every few seconds, for ever.']],
+    eye: [
+      ['ground', 'A white arch from one horizon to the other. Nobody said anything for a while.'],
+      ['low', 'The canyon goes down in steps, as if it had been built. It was not. Probably.'],
+      ['high', 'Three rings and a gap. We counted twice, then just looked.'],
+    ],
+    scoop: [
+      ['canyon', 'Pale layers, thin as pages. Water wrote these, a very long time ago.'],
+      ['plain', 'Red dust, fine as flour. It will be in everything until we get home, and for some time after.'],
+      ['high', 'Dark, heavy stone under a coat of red. A magnet picks up most of it.'],
+      ['cap', 'Frost that smokes instead of melting. The sample is now an empty bag.'],
+      ['kettle', 'Black glass from the mouth of Old Kettle. Stone cold. We checked with a hand first, then a thermometer.'],
+    ],
+  },
 };
 
 export interface Note { key: string; gauge: Gauge; body: BodyId; place: string; text: string; pay: number }
 
 const PLACE: Record<string, string> = {
-  ground: 'on the ground', air: 'in the air', low: 'from low above', shore: 'the shore', plain: 'the plains', hill: 'the hills', peak: 'the peaks', cap: 'the ice caps', pad: 'the launch pad', flat: 'the lava flats', dune: 'the dunes', bite: 'the great bite',
+  ground: 'on the ground', air: 'in the air', low: 'from low above', shore: 'the shore', plain: 'the plains', hill: 'the hills', peak: 'the peaks', cap: 'the ice caps', pad: 'the launch pad', flat: 'the lava flats', dune: 'the dunes', bite: 'the great bite', canyon: 'the great canyon', kettle: 'inside Old Kettle',
 };
 export const placeName = (n: { gauge: Gauge; body: BodyId; place: string }): string =>
   n.gauge === 'scoop' && n.place === 'low' ? 'the hollows' : n.gauge === 'scoop' && n.place === 'high' ? 'the uplands' : n.place === 'high' ? 'from high above' : PLACE[n.place];
 
 const WORTH: Record<Gauge, number> = { thermo: 1, sniff: 1.2, ear: 2, eye: 1.4, scoop: 1.6 };
-const FAR: Record<BodyId, number> = { tessel: 250, cinder: 1500, wisp: 2000, crumb: 2400, fen: 2600 };
+const FAR: Record<BodyId, number> = { tessel: 250, cinder: 1500, wisp: 2000, crumb: 2400, fen: 2600, marl: 4000 };
 export const NOTES: Note[] = BODY_LIST.flatMap((b) => (Object.entries(RAW[b.id]) as [Gauge, [string, string][]][]).flatMap(([gauge, list]) =>
   list.map(([place, text]) => ({ key: `${gauge}.${b.id}.${place}`, gauge, body: b.id, place, text, pay: Math.round((WORTH[gauge] * FAR[b.id]) / 50) * 50 }))));
 const BY_KEY = new Map(NOTES.map((n) => [n.key, n]));
 
 /** Below this height above the ground counts as close to a world. */
-const NEAR: Record<BodyId, number> = { tessel: 200_000, cinder: 60_000, wisp: 40_000, crumb: 15_000, fen: 100_000 };
+const NEAR: Record<BodyId, number> = { tessel: 200_000, cinder: 60_000, wisp: 40_000, crumb: 15_000, fen: 100_000, marl: 150_000 };
 
 export function whereIs(s: Sim): Where {
   const v = s.ship;
@@ -167,6 +193,7 @@ export function countryAt(s: Sim): string | null {
   if (b.id === 'cinder') return h < 250 ? 'flat' : h < 1100 ? 'high' : 'peak';
   if (b.id === 'wisp') return h < -150 ? 'low' : h < 350 ? 'plain' : 'high';
   if (b.id === 'crumb') return inBite(d) ? 'bite' : h < 500 ? 'plain' : 'high';
+  if (b.id === 'marl') return inKettle(d) ? 'kettle' : Math.abs(d.y) > 0.88 ? 'cap' : h < -1700 ? 'canyon' : h < 700 ? 'plain' : 'high';
   return h < 40 ? 'shore' : h < 450 ? 'dune' : h < 1000 ? 'high' : 'peak';
 }
 

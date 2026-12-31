@@ -3,9 +3,10 @@
  * so the finest chunks reproduce the collision surface triangle for triangle.
  */
 import * as THREE from 'three';
-import { Body } from '../core/bodies';
+import { Body, RING_N } from '../core/bodies';
 import { CHUNK_RES, FACES, biome, faceDir, rawHeight } from '../core/terrain';
 import { V3, len } from '../core/vec';
+import { RING_GLSL } from './rings';
 import { airGlsl, AirUniforms, airUniforms } from './atmosphere';
 import { detailTexture } from './textures';
 
@@ -125,6 +126,28 @@ const PALETTE: Record<string, string> = {
       c = mix(c, inside * 0.86, smoothstep(0.24, 0.6, slope) * 0.5);
       return c * (0.80 + 0.40 * n.y);
     }`,
+  marl: /* glsl */ `
+    #define DEEP vec3(0.0)
+    #define SHAL vec3(0.0)
+    #define FOAM vec3(0.0)
+    #define GLOW vec3(0.0)
+    #define AMB vec3(0.20, 0.155, 0.12)
+    vec3 ground(float h, float b, float slope, vec2 n, float lat) {
+      vec3 dust = vec3(0.60, 0.235, 0.10);
+      vec3 ochre = vec3(0.70, 0.40, 0.19);
+      vec3 slate = vec3(0.155, 0.105, 0.105);
+      vec3 bone = vec3(0.78, 0.60, 0.42);
+      vec3 c = mix(dust, ochre, smoothstep(0.52, 0.76, b + (n.x - 0.5) * 0.16));
+      c = mix(c, slate, smoothstep(0.40, 0.22, b + (n.y - 0.5) * 0.14) * 0.8);
+      // Layers in the canyon walls, one above the other.
+      float layer = 0.5 + 0.5 * sin((h + (n.x - 0.5) * 60.0) / 55.0);
+      vec3 wall = mix(vec3(0.42, 0.155, 0.075), bone, layer * 0.75);
+      c = mix(c, wall, smoothstep(0.20, 0.42, slope));
+      c = mix(c, bone * 0.92, smoothstep(-1500.0, -2500.0, h + (n.y - 0.5) * 500.0) * 0.75);
+      c = mix(c, slate * 1.25, smoothstep(2600.0, 6500.0, h + (n.x - 0.5) * 1500.0) * 0.75);
+      float ice = smoothstep(0.875, 0.905, lat + (n.x - 0.5) * 0.05 + (n.y - 0.5) * 0.02);
+      return mix(c * (0.82 + 0.36 * n.y), vec3(0.88, 0.84, 0.80), ice);
+    }`,
   wisp: /* glsl */ `
     #define DEEP vec3(0.0)
     #define SHAL vec3(0.0)
@@ -218,6 +241,13 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
       #include <logdepthbuf_pars_fragment>
       ${airGlsl(b)}
       ${PALETTE[b.id]}
+      ${b.id === 'marl' ? RING_GLSL : ''}
+      /** Sunlight left after the rings have had their share. */
+      float overhead(vec3 up) {
+        ${b.id === 'marl' ? `vec3 rn = vec3(${RING_N.x.toFixed(5)}, ${RING_N.y.toFixed(5)}, ${RING_N.z.toFixed(5)});
+        float t = -dot(rn, up) / dot(rn, uSun);
+        return t > 0.0 ? 1.0 - 0.8 * ringAt(length(up + uSun * t)) : 1.0;` : 'return 1.0;'}
+      }
       void main() {
         #include <logdepthbuf_fragment>
         vec3 up = normalize(vUp);
@@ -241,7 +271,7 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
         slope = sqrt(slope * 2.0);
         float sunUp = dot(up, uSun);
         float day = smoothstep(-0.10, 0.12, sunUp);
-        float shadow = getShadowMask();
+        float shadow = getShadowMask() * overhead(up);
         vec3 col;
         if (uLand > 0.5 || vData.x > 0.0) {
           vec3 alb = ground(vData.x, vData.y, slope, nn, vLat);

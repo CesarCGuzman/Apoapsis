@@ -50,7 +50,7 @@ function stand(v: Vessel, body: BodyId, dir = v3(0.3, 0.1, 0.9)): Sim {
 const run = (s: Sim, sec: number, stop: () => boolean = () => false): void => { for (let i = 0; i < sec / DT && !stop(); i++) s.tick(DT); };
 
 describe('outside', () => {
-  test.each(['cinder', 'wisp', 'crumb', 'fen', 'tessel'] as BodyId[])('a Bolt walks away on %s, plants a flag and climbs back in', (body) => {
+  test.each(['cinder', 'wisp', 'crumb', 'fen', 'marl', 'tessel'] as BodyId[])('a Bolt walks away on %s, plants a flag and climbs back in', (body) => {
     const s = stand(lander(), body);
     expect(s.ship.rest).toBeTruthy();
     const ship = s.ship.id;
@@ -136,7 +136,7 @@ describe('outside', () => {
     expect(Sim.board(s.world(), s.ship.id)?.ship.name).toBe(s.ship.name);
   });
 
-  test.each(['cinder', 'wisp', 'crumb', 'fen', 'tessel'] as BodyId[])('a rover drives where it is told on %s and stops upright', (body) => {
+  test.each(['cinder', 'wisp', 'crumb', 'fen', 'marl', 'tessel'] as BodyId[])('a rover drives where it is told on %s and stops upright', (body) => {
     const s = stand(rover(), body);
     expect(s.ship.rest).toBeTruthy();
     const from = s.ship.rest!.pos;

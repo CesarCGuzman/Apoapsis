@@ -22,7 +22,7 @@ const CURRENT = 0x63cfc0;
 const PLANNED = 0xffb14a;
 const AWAY = 0xff8d6b;
 const MATE = 0xff9db5;
-const MOON_LINE: Record<string, number> = { cinder: 0xb08a78, wisp: 0x8fb3bd, crumb: 0xc9a15c, fen: 0xc98f4a };
+const MOON_LINE: Record<string, number> = { cinder: 0xb08a78, wisp: 0x8fb3bd, crumb: 0xc9a15c, fen: 0xc98f4a, marl: 0xd0724a };
 const DEG = Math.PI / 180;
 const MAX_NODES = 4;
 
@@ -290,7 +290,7 @@ export class MapView {
   zoom(f: number): void {
     const id = this.bodyOf(this.focus);
     const min = id ? BODIES[id].radius * 1.25 : 6e4;
-    this.dist = clamp(this.dist * f, min, 1.1e8);
+    this.dist = clamp(this.dist * f, min, 2.4e8);
   }
   orbit(dx: number, dy: number): void {
     this.az -= dx * 0.006;

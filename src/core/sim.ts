@@ -3,7 +3,7 @@
  * the game reads its state and drains `events` for effects and sound.
  */
 import {
-  BODIES, Body, BodyId, G0, MOONS, PAD_TOP, SITE_DIR, SOUND_SPEED, airDensity, airPressure, bodyState, changeFrame,
+  BODIES, Body, BodyId, G0, MOONS, PAD_TOP, RINGS, RING_N, SITE_DIR, SOUND_SPEED, airDensity, airPressure, bodyState, changeFrame,
   localFrame, spinQuat, surfaceVel, toFixed, toInertial,
 } from './bodies';
 import { AutoMode, AutoState, autoBlock, runAuto } from './auto';
@@ -25,7 +25,7 @@ export const DT = 0.02;
 export const LEG_TRAVEL = 0.4;
 /** top speed of a rover, m/s */
 const ROVE = 11;
-export const WARPS = [1, 2, 5, 10, 50, 100, 500, 1000, 5000, 10000];
+export const WARPS = [1, 2, 5, 10, 50, 100, 500, 1000, 5000, 10000, 50000];
 
 export type Hold =
   | 'off' | 'stability' | 'prograde' | 'retrograde' | 'normal' | 'antinormal' | 'radialOut' | 'radialIn' | 'maneuver'
@@ -1828,6 +1828,16 @@ export class Sim {
     this.events.push({ kind: water ? 'splash' : 'touchdown', pos: this.ship.pos, size: 1 }, { kind: 'landed', body: b.id, water });
   }
 
+  private side = 0;
+  /** Count a pass through Marl's rings. */
+  private hoop(): void {
+    const p = this.ship.pos;
+    const side = Math.sign(dot(p, RING_N));
+    const r = len(p) / BODIES.marl.radius;
+    if (this.side && side && side !== this.side && r > RINGS.inner && r < RINGS.outer) this.count('ring.marl');
+    this.side = side;
+  }
+
   /** Update the flight record. */
   private track(): void {
     const alt = this.altitude;
@@ -1850,6 +1860,7 @@ export class Sim {
       L.space = true;
       const prev = L.passed[this.ship.body];
       if (prev === undefined || alt < prev) L.passed[this.ship.body] = alt;
+      if (this.ship.body === 'marl') this.hoop();
       // A Bolt going round a moon on a jetpack alone, clear of every hill.
       if (isBolt(this.ship) && !this.ship.rest && !this.puff && this.ship.stood === this.ship.body && !L.did[`solo.${this.ship.body}`]) {
         const el = this.orbit().el;

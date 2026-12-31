@@ -147,6 +147,11 @@ export const DRILLS: Drill[] = [
     make: landing('fen', 'Bog Hopper', 60_000), won: (s) => s.ship.body === 'fen' && !!s.ship.rest,
   },
   {
+    id: 'marl', name: 'Thin help', brief: 'Land on Marl, where the air does only half the job.',
+    tips: ['Bring the lowest point of your path down to about 5 km and let the air slow you. It takes a while to bite.', 'Hold surface retrograde. Open the parachute once you are slower than 320 m/s, or burn a little if the ground comes first.', 'Under the parachute you still sink at more than 20 m/s. Burn just before the ground.'],
+    make: landing('marl', 'Dust Hopper', 70_000), won: (s) => s.ship.body === 'marl' && !!s.ship.rest,
+  },
+  {
     id: 'moon', name: 'Bound for Cinder', brief: 'Leave Tessel and get into orbit around Cinder.',
     tips: ['Open the map and set Cinder as your target.', 'Burn prograde by about 750 m/s at the right spot, then slow down once you arrive.', 'Any closed orbit around Cinder counts.'],
     make: () => {

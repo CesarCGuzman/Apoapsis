@@ -23,11 +23,12 @@ import { store } from './store';
 
 const SYMS = [1, 2, 3, 4, 6];
 const STEP = Math.PI / 12;
-type Env = 'launch' | 'vac' | 'cinder' | 'wisp' | 'crumb' | 'fen';
+type Env = 'launch' | 'vac' | 'cinder' | 'wisp' | 'crumb' | 'fen' | 'marl';
 const ENVS: { id: Env; name: string; body: BodyId; tip: string }[] = [
   { id: 'launch', name: 'Launch', body: 'tessel', tip: 'First stage at sea level, the rest in vacuum' }, { id: 'vac', name: 'Vacuum', body: 'tessel', tip: 'Every stage in vacuum, against Tessel’s gravity' },
   { id: 'cinder', name: 'Cinder', body: 'cinder', tip: 'Every stage in vacuum, against Cinder’s gravity' }, { id: 'wisp', name: 'Wisp', body: 'wisp', tip: 'Every stage in vacuum, against Wisp’s gravity' },
   { id: 'crumb', name: 'Crumb', body: 'crumb', tip: 'Every stage in vacuum, against Crumb’s gravity' }, { id: 'fen', name: 'Fen', body: 'fen', tip: 'Every stage in thin air, against Fen’s gravity' },
+  { id: 'marl', name: 'Marl', body: 'marl', tip: 'Every stage in Marl’s thin air, against its gravity' },
 ];
 
 let hangar: Hangar | null = null;

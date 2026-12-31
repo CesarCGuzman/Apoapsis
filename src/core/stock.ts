@@ -131,6 +131,32 @@ export function skitterbug(): Design {
   return b.d;
 }
 
+/** Takes a Bolt to Marl and back. Pocket parachutes on the lander for Marl, and one on the pod kept for Tessel. */
+export function farewell(): Design {
+  const b = new Builder('Long Goodbye', 'pod');
+  b.over(b.root, 'chute');
+  const sh = b.under(b.root, 'shieldS');
+  const d0 = b.under(sh, 'decS');
+  const t1 = b.under(b.under(d0, 'tankS1'), 'tankS2');
+  const w = b.under(t1, 'spark');
+  b.around(t1, 'leg', 4, b.low(t1, 'leg', -0.4), Math.PI / 4);
+  const c = b.around(t1, 'chuteR', 2, 0.45);
+  const d1 = b.under(w, 'decS');
+  const t2 = b.under(b.under(d1, 'tankMS'), 'tankM1');
+  const e2 = b.under(t2, 'corona');
+  const d2 = b.under(e2, 'decM');
+  const t3 = b.under(d2, 'tankL');
+  b.under(t3, 'kiln');
+  b.around(t3, 'finS', 4, b.low(t3, 'finS'), Math.PI / 4);
+  // The pocket parachutes open on Marl, before the lander is dropped, so they get a stage of their own.
+  const d = b.d;
+  const pair = d.parts.filter((p) => p.type === byId(d, c)!.type).map((p) => p.id);
+  d.stages = d.stages.map((r) => r.filter((id) => !pair.includes(id)));
+  d.stages.splice(3, 0, pair);
+  d.custom = true;
+  return d;
+}
+
 /** The ready-made ships come in different paint, so a new player sees that they can. */
 const inPaint = (make: () => Design, paint: number) => (): Design => { const d = make(); for (const p of d.parts) p.paint = paint; return d; };
 
@@ -141,4 +167,5 @@ export const STOCK: { id: string; make: () => Design; blurb: string }[] = [
   { id: 'handyman', make: inPaint(handyman, 4), blurb: 'Orbital rocket with a docking port and small thrusters, for visiting other ships.' },
   { id: 'crossroads', make: inPaint(crossroads, 5), blurb: 'The heart of a space station, with five ports for more pieces.' },
   { id: 'skitterbug', make: inPaint(skitterbug, 2), blurb: 'Lands on Cinder on its own four wheels and drives off.' },
+  { id: 'farewell', make: inPaint(farewell, 6), blurb: 'Goes all the way to Marl and back, with parachutes for both ends of the trip.' },
 ];

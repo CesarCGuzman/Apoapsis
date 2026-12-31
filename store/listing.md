@@ -8,7 +8,7 @@ Ready to paste. Lengths are within Google's limits.
 
 **Short description** (80 at most)
 
-> Build rockets, reach orbit, dock ships and walk on four moons. Plays offline.
+> Build rockets, reach orbit, dock ships and walk on five worlds. Plays offline.
 
 **Full description** (4,000 at most)
 
@@ -18,7 +18,7 @@ Ready to paste. Lengths are within Google's limits.
 >
 > BUILD
 > • 48 parts: pods, tanks, engines, boosters, docking ports, parachutes, legs and wheels
-> • Six ready-made ships, or start from nothing
+> • Seven ready-made ships, or start from nothing
 > • Paint them in eight colour schemes, and share them with friends as short codes
 >
 > FLY
@@ -28,6 +28,7 @@ Ready to paste. Lengths are within Google's limits.
 >
 > EXPLORE
 > • Land on dusty Cinder, icy Wisp, hazy Fen and tiny Crumb, where a jetpack is enough to reach orbit
+> • Fly on to Marl, a far red world with canyons, a volcano and rings across its sky
 > • Step outside to walk, jetpack, plant flags and take readings
 > • Dock ships together and build your own space station
 > • Drive rovers you designed yourself
@@ -35,11 +36,11 @@ Ready to paste. Lengths are within Google's limits.
 >
 > PLAY YOUR WAY
 > • A tutorial that takes you from the hangar to orbit
-> • 42 missions in seven chapters, plus an endless supply of odd jobs
+> • 48 missions in eight chapters, plus an endless supply of odd jobs
 > • Ten building challenges with bronze, silver and gold medals
 > • Practice drills for docking, landing and coming home
 > • A sandbox with everything unlocked
-> • 26 badges to earn
+> • 27 badges to earn
 >
 > FAIR AND SIMPLE
 > • Pay once. No ads, no in-app purchases, no account

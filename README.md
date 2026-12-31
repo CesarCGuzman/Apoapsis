@@ -3,7 +3,7 @@
 *Build it. Launch it. Bring them home.*
 
 A 3D rocket-building and spaceflight game for phones, tablets, foldables and desktop browsers. Build a rocket in the hangar, fly it off
-the planet Tessel, plan burns on the map, dock ships together, and take a crew of small round robots called Bolts to walk on the moons Cinder, Wisp, Crumb and Fen.
+the planet Tessel, plan burns on the map, dock ships together, and take a crew of small round robots called Bolts to walk on the moons Cinder, Wisp, Crumb and Fen and on ringed Marl, far beyond them.
 
 **Play it in your browser: https://cesarcguzman.github.io/Just-Add-Thrust/**
 
@@ -115,22 +115,22 @@ parachute. It opens by itself below 3.5 km when it is slow enough to be safe.
 along the path until an encounter appears. Aim to pass 15–50 km above the surface. The coast takes about 6 hours of game time, a few
 seconds at high warp. At the closest point burn about 220 m/s retrograde to be captured. Then slow down, press **G** for the legs, and touch down under 5 m/s.
 
-**Wisp** and **Fen** work the same way, with about 810 m/s and a 17-hour coast, and about 840 m/s and a coast of two to three days. **Crumb** needs about 830 m/s and a day and a half, and it is so small that you should ask the map for a correction on the way. Fen has thick air: let it brake you, then use a parachute.
+**Wisp** and **Fen** work the same way, with about 810 m/s and a 17-hour coast, and about 840 m/s and a coast of two to three days. **Marl** is more than twice as far as Fen, yet needs only about 830 m/s and nine days: use the fastest warp, and correct the pass on the way. **Crumb** needs about 830 m/s and a day and a half, and it is so small that you should ask the map for a correction on the way. Fen has thick air: let it brake you, then use a parachute.
 The **Go to…** button on the map works all of this out for you.
 
 ## What is in it
 
-- **Worlds:** Tessel (500 km radius, air to 60 km) and four moons: Cinder (150 km), Wisp (60 km), lumpy little Crumb (15 km, where a jetpack is enough to reach orbit) and hazy Fen (200 km, with its own air and seas).
-- **48 parts** in five groups, six ready-made ships, and your own designs, which can be saved and shared as codes.
-- **Missions:** 42 goals in seven chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
-- **Sandbox**, with everything unlocked, and **Practice**, twelve short drills with best times.
+- **Worlds:** Tessel (500 km radius, air to 60 km) and five worlds that circle it: Cinder (150 km), Wisp (60 km), lumpy little Crumb (15 km, where a jetpack is enough to reach orbit), hazy Fen (200 km, with its own air and seas) and red Marl (300 km, with thin air, canyons, a volcano and rings).
+- **48 parts** in five groups, seven ready-made ships, and your own designs, which can be saved and shared as codes.
+- **Missions:** 48 goals in eight chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
+- **Sandbox**, with everything unlocked, and **Practice**, thirteen short drills with best times.
 - **Docking and stations.** Ships you leave behind stay where they are. Fly back to them, dock, pass fuel across, swap crew and build bigger.
 - **Autopilot, if you want it:** planning a trip, flying a burn, matching speed, closing in and docking.
 - **Going outside:** walk, jump, use the jetpack, plant flags, and drive rovers you built yourself.
 - **Challenges:** ten building contests with bronze, silver and gold medals, such as the cheapest, lightest or fastest rocket to orbit. Medal limits are fixed and compare you with nobody but yourself. A test flies a gold-winning rocket for each of them.
 - **Paint:** eight schemes, for the whole rocket or part by part. Shared codes carry them.
 - **Photo mode:** pause and choose **Take a picture**. Three lenses, an optional postcard frame, then save it or send it.
-- **Field notes** to collect with instruments all over the five worlds, and **26 badges**.
+- **Field notes** to collect with instruments all over the six worlds, and **27 badges**.
 - Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound and music.
 
 ## Building and testing
@@ -156,7 +156,7 @@ The code is split so that physics never touches the browser:
 
 The tests cover, among others: a circular orbit held for 100 laps; continuous position and velocity through
 sphere-of-influence changes; measured Δv within 1% of the rocket equation; scripted flights from the pad to a stable orbit and home, to a soft
-landing on Cinder and home, and to soft landings on Wisp and Fen; round trips to every moon with nothing but the map buttons; a Bolt that jumps into orbit around Crumb and lands again; docking by hand and by autopilot; saves that restore the same flight; ships resting without sliding; collision
+landing on Cinder and home, and to soft landings on Wisp and Fen; round trips to every world with nothing but the map buttons; the ready-made Long Goodbye all the way from the launch pad to the ground on Marl and home; a Bolt that jumps into orbit around Crumb and lands again; docking by hand and by autopilot; saves that restore the same flight; ships resting without sliding; collision
 height matching the visible terrain; the mission economy never getting stuck; and a scripted student who follows the tutorial word for word and reaches orbit.
 
 ## Choices made along the way
@@ -172,7 +172,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - **No electricity.** Probes, wheels and instruments always work.
 - **Shared codes and backups are checked before use.** A broken one is refused and changes nothing.
 - **Landing lamps** switch on by themselves near dark ground.
-- **Moon orbits are measured from Tessel's centre:** 9,000 km, 20,000 km, 30,000 km and 45,000 km.
+- **Moon orbits are measured from Tessel's centre:** 9,000 km, 20,000 km, 30,000 km, 45,000 km and 115,000 km.
 - **Moon altitudes are measured from a reference radius,** so ground in a basin can read below zero. "Above ground" is the real distance.
 
 ## Known limitations
@@ -182,6 +182,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - **Touch play has been tested with simulated fingers and screen sizes, not on real phones.** iPhone Safari in particular has not been tried.
 - Very small windows, such as a phone in split screen, work but have small buttons.
 - The rocket is one rigid body. It does not bend, and struts simply raise the sideways load it can survive.
+- Marl's rings are only for looking at. You fly straight through them.
 - Ships do not collide with trees, buildings, the launch tower or dropped stages.
 - You fly one ship at a time. Anything with a crewed cabin or a probe core stays where you leave it; other dropped stages are scenery and disappear when they are far away.
 - Docked ships are perfectly rigid too.

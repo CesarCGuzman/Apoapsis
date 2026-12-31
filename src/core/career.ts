@@ -5,10 +5,10 @@ import { PART, PARTS } from './parts';
 import { NOTES, Note, cleanBook } from './science';
 import type { FlightLog } from './sim';
 
-export type Chapter = 'sparks' | 'round' | 'cinder' | 'wisp' | 'crumb' | 'fen' | 'far';
+export type Chapter = 'sparks' | 'round' | 'cinder' | 'wisp' | 'crumb' | 'fen' | 'marl' | 'far';
 export const CHAPTERS: { id: Chapter; name: string }[] = [
   { id: 'sparks', name: 'First sparks' }, { id: 'round', name: 'Round Tessel' }, { id: 'cinder', name: 'Cinder' },
-  { id: 'wisp', name: 'Wisp' }, { id: 'crumb', name: 'Crumb' }, { id: 'fen', name: 'Fen' }, { id: 'far', name: 'Showing off' },
+  { id: 'wisp', name: 'Wisp' }, { id: 'crumb', name: 'Crumb' }, { id: 'fen', name: 'Fen' }, { id: 'marl', name: 'Marl' }, { id: 'far', name: 'Showing off' },
 ];
 
 export interface Mission {
@@ -176,6 +176,30 @@ export const MISSIONS: Mission[] = [
   {
     id: 'homeF', ch: 'fen', name: 'Smells of lamp oil', brief: 'Land on Fen, then come home to Tessel.', reward: 60_000, unlocks: [],
     tip: 'The climb out through Fen’s air costs about 1,100 m/s. Engines made for space do badly near the ground there, so check the numbers for thin air.', met: (l) => did(l, 'home.fen') > 0,
+  },
+  {
+    id: 'byMarl', ch: 'marl', name: 'The far red dot', brief: 'Pass within 1,500 km of Marl.', reward: 30_000, unlocks: [],
+    tip: 'Marl is more than twice as far away as Fen, and hardly costs more to reach. Pack a good book and warp.', met: (l) => near(l, 'marl', 1_500_000),
+  },
+  {
+    id: 'hoop', ch: 'marl', name: 'Through the hoop', brief: 'Fly through Marl’s rings.', reward: 25_000, unlocks: [],
+    tip: 'Any path that crosses the rings will do. The gravel is spread so thin that you will not feel a thing.', met: (l) => did(l, 'ring.marl') > 0,
+  },
+  {
+    id: 'marl', ch: 'marl', name: 'End of the line', brief: 'Land on Marl.', reward: 70_000, unlocks: [],
+    tip: 'The air is thin. It will take most of your speed and a parachute will take some more, but the last 20 m/s are up to the engine.', met: (l) => !!l.landed.marl,
+  },
+  {
+    id: 'canyonM', ch: 'marl', name: 'Mind the step', brief: 'Scoop up some soil from the floor of Marl’s great canyon.', reward: 45_000, unlocks: [],
+    tip: 'The canyon shows from orbit as a long, pale scar with steps down both sides. Its floor is wide, so aim for the middle.', met: (_, n) => n.includes('scoop.marl.canyon'),
+  },
+  {
+    id: 'kettleM', ch: 'marl', name: 'Is it still warm?', brief: 'Scoop up some soil inside the mouth of Old Kettle.', reward: 60_000, unlocks: [],
+    tip: 'Old Kettle is the giant volcano, more than 8 km tall. There is hardly any air up there, so save fuel for the landing.', met: (_, n) => n.includes('scoop.marl.kettle'),
+  },
+  {
+    id: 'homeM', ch: 'marl', name: 'There and back again', brief: 'Land on Marl, then come home to Tessel.', reward: 150_000, unlocks: [],
+    tip: 'Leaving costs about 1,700 m/s from the ground to the way home. Long Goodbye, one of the ready-made rockets, can do it with a little to spare.', met: (l) => did(l, 'home.marl') > 0,
   },
   {
     id: 'notes', ch: 'far', name: 'Dear diary', brief: 'Fill 20 pages of the logbook.', reward: 20_000, unlocks: [],

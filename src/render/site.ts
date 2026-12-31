@@ -155,6 +155,7 @@ export class Scatter {
       tessel: [{ geo: pine, min: 0.8, max: 2.0 }, { geo: round, min: 0.8, max: 1.7 }, { geo: bush, min: 0.7, max: 1.5 }],
       cinder: [{ geo: rock(0x6b5a50, 1), min: 0.2, max: 0.9 }, { geo: rock(0x4a3f3c, 2), min: 0.2, max: 1.1 }],
       crumb: [{ geo: rock(0x8a5a30, 5), min: 0.2, max: 1.3 }, { geo: rock(0xc9a878, 6), min: 0.15, max: 0.7 }],
+      marl: [{ geo: rock(0x8a4526, 7), min: 0.2, max: 1.4 }, { geo: rock(0x4d3a38, 8), min: 0.2, max: 0.9 }],
       wisp: [{ geo: shard, min: 0.2, max: 0.8 }, { geo: rock(0xcfe2e6, 3), min: 0.2, max: 0.8 }],
     };
   }

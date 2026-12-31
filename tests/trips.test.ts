@@ -23,7 +23,7 @@ function flyIt(s: Sim): void {
 }
 
 describe('whole trips with the map buttons', () => {
-  for (const id of ['cinder', 'wisp', 'crumb', 'fen'] as BodyId[]) it(`goes to ${id} and home`, () => {
+  for (const id of ['cinder', 'wisp', 'crumb', 'fen', 'marl'] as BodyId[]) it(`goes to ${id} and home`, () => {
     const s = starship(100_000);
     s.target = id;
     const wait = (f: () => boolean, max: number): void => { const t = s.time + max; while (!f() && s.time < t && !s.over) { s.setWarp(WARPS.length - 1); s.tick(0.05); } };
@@ -32,7 +32,7 @@ describe('whole trips with the map buttons', () => {
     // A long burn is never perfect, so correct it on the way, as the game tells you to.
     for (let k = 0; k < 4 && s.ship.body !== id; k++) {
       if (!press(s, 'moon')) flyIt(s);
-      wait(() => s.ship.body === id, k < 2 ? 4000 : 4e5);
+      wait(() => s.ship.body === id, k < 2 ? 4000 : 2e6);
     }
     expect(s.ship.body).toBe(id);
     expect(s.orbit().el.rp).toBeGreaterThan(s.body.radius + s.body.maxTerrain);
@@ -41,7 +41,7 @@ describe('whole trips with the map buttons', () => {
     expect(s.orbit().el.e).toBeLessThan(0.05);
     expect(press(s, 'home')).toBe('');
     flyIt(s);
-    wait(() => s.ship.body === 'tessel', 4e5);
+    wait(() => s.ship.body === 'tessel', 2e6);
     if (!press(s, 'home')) flyIt(s);
     const low = s.orbit().el.rp - BODIES.tessel.radius;
     expect(low).toBeGreaterThan(18_000);
