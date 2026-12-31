@@ -125,7 +125,7 @@ The **Go to…** button on the map works all of this out for you.
 - **Docking and stations.** Ships you leave behind stay where they are. Fly back to them, dock, pass fuel across, swap crew and build bigger.
 - **Autopilot, if you want it:** planning a trip, flying a burn, matching speed, closing in and docking.
 - **Going outside:** walk, jump, use the jetpack, plant flags, and drive rovers you built yourself.
-- **Field notes** to collect with instruments all over the four worlds, and **22 badges**.
+- **Field notes** to collect with instruments all over the four worlds, and **23 badges**.
 - Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound and music.
 
 ## Building and testing

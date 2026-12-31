@@ -37,7 +37,7 @@ Ready to paste. Lengths are within Google's limits.
 > • 37 missions in six chapters, plus an endless supply of odd jobs
 > • Practice drills for docking, landing and coming home
 > • A sandbox with everything unlocked
-> • 22 badges to earn
+> • 23 badges to earn
 >
 > FAIR AND SIMPLE
 > • Pay once. No ads, no in-app purchases, no account

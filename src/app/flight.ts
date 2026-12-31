@@ -21,6 +21,7 @@ import { fovFor, layout, standBack } from '../ui/layout';
 import { Pad } from '../ui/pad';
 import { PART } from '../core/parts';
 import { FlightView } from './flightview';
+import { Photo } from './photo';
 import { tipList } from '../ui/practicecard';
 import { showShipCard } from '../ui/shipcard';
 import { MapView } from './map';
@@ -306,11 +307,26 @@ export class FlightScreen implements Screen {
         { label: 'Quicksave', hint: 'F6', disabled: !!this.sim.over, run: () => { go(); this.quicksave(); } },
         { label: 'Quickload', hint: 'F8', disabled: g.mode === 'practice' || !g.savedFlight(), run: () => { go(); this.quickload(); } },
         ...this.ways(),
+        { label: 'Take a picture', hint: 'F2', run: () => { go(); this.shoot(); } },
         { label: 'Logbook', hint: 'Field notes', run: () => g.logbook(go) },
         { label: 'Controls', hint: 'H', run: () => g.help(go) },
         { label: 'Settings', run: () => g.settings(() => { this.view.shakeScale = this.app.settings.shake ? 1 : 0; go(); }) },
         { label: 'Main menu', hint: this.busy() ? 'Leaves this flight' : '', run: () => this.quit() },
       ],
+    });
+  }
+  private photo: Photo | null = null;
+  /** Stop the clock and hand over the camera. */
+  shoot(): void {
+    if (this.curtain || this.photo) return;
+    if (this.mapOpen) this.toggleMap();
+    const go = this.freeze();
+    this.view.shakeScale = 0;
+    this.photo = new Photo(this.app, this.sim, () => {
+      this.photo?.close();
+      this.photo = null;
+      this.view.shakeScale = this.app.settings.shake ? 1 : 0;
+      go();
     });
   }
   private quit(): void {
@@ -397,6 +413,7 @@ export class FlightScreen implements Screen {
   key(code: string): boolean {
     const s = this.sim;
     if (this.curtain) return true;
+    if (this.photo) return this.photo.key(code);
     if (code === 'Space' && isBolt(s.ship)) return true;
     switch (code) {
       case 'KeyB': return this.deed('board', 'out');
@@ -411,6 +428,7 @@ export class FlightScreen implements Screen {
       case 'KeyM': this.toggleMap(); return true;
       case 'KeyH': this.help(); return true;
       case 'Escape': if (this.mapOpen) this.toggleMap(); else this.pause(); return true;
+      case 'F2': this.shoot(); return true;
       case 'F6': this.quicksave(); return true;
       case 'F8': this.quickload(); return true;
       case 'Comma': this.warp(s.warp - 1); return true;
@@ -426,7 +444,8 @@ export class FlightScreen implements Screen {
     if (layout.now.touch && !this.paused && !this.curtain && !topDialog()) this.pause();
   }
 
-  drag(dx: number, dy: number): void { if (this.mapOpen) this.map.orbit(dx, dy); else this.view.orbit(dx, dy); }
+  slide(dx: number, dy: number): void { this.photo?.slide(dx, dy); }
+  drag(dx: number, dy: number, e?: PointerEvent): void { if (this.photo && e && e.buttons & 6) this.photo.slide(dx, dy); else if (this.mapOpen) this.map.orbit(dx, dy); else this.view.orbit(dx, dy); }
   wheel(f: number): void { if (this.mapOpen) this.map.zoom(f); else this.view.zoom(f); }
   pointer(kind: 'down' | 'move' | 'up' | 'leave', e: PointerEvent): boolean { return this.mapOpen && this.map.pointer(kind, e); }
 
@@ -486,6 +505,16 @@ export class FlightScreen implements Screen {
     const w = this.app.world;
     const W = this.app.width;
     const H = this.app.height;
+    if (this.photo) {
+      this.photo.aim(w.camera);
+      this.view.back = 1;
+      this.view.draw(dt, false, 5);
+      const draw = (): void => this.app.renderer.render(w.scene, w.camera);
+      draw();
+      this.photo.after(draw);
+      this.listen();
+      return;
+    }
     w.camera.aspect = W / H;
     w.camera.fov = fovFor(W, H);
     // Move the picture so the ship sits in the middle of what the controls leave free.
@@ -524,6 +553,7 @@ export class FlightScreen implements Screen {
   busy(): boolean { return this.sim.launched !== null && !this.sim.over; }
 
   leave(): void {
+    this.photo?.close();
     this.game.forgetAuto();
     this.curtain?.drop();
     this.app.renderer.shadowMap.autoUpdate = true;

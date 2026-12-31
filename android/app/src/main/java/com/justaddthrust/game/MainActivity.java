@@ -3,6 +3,7 @@ package com.justaddthrust.game;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
@@ -11,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.AtomicFile;
+import android.util.Base64;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -50,7 +52,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> picking;
-    private String saving;
+    private byte[] saving;
     /** Shown in place of the game when the web view is missing or too old. */
     private AlertDialog sorry;
 
@@ -176,12 +178,12 @@ public class MainActivity extends Activity {
             picking.onReceiveValue(to == null ? null : new Uri[] { to });
             picking = null;
         } else if (request == SAVE && saving != null) {
-            String text = saving;
+            byte[] what = saving;
             saving = null;
             if (to == null) return;
             boolean ok = false;
             try (OutputStream out = getContentResolver().openOutputStream(to, "wt")) {
-                if (out != null) { out.write(text.getBytes(StandardCharsets.UTF_8)); ok = true; }
+                if (out != null) { out.write(what); ok = true; }
             } catch (IOException | RuntimeException e) { /* reported below */ }
             Toast.makeText(this, ok ? R.string.saved : R.string.not_saved, Toast.LENGTH_LONG).show();
         }
@@ -233,11 +235,33 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public void saveFile(String name, String text) {
+            save(name, "application/json", text.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @JavascriptInterface
+        public void saveImage(String name, String data) { save(name, "image/jpeg", Base64.decode(data, Base64.DEFAULT)); }
+
+        private void save(String name, String type, byte[] what) {
             runOnUiThread(() -> {
-                saving = text;
-                open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), SAVE,
+                saving = what;
+                open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name), SAVE,
                     () -> { saving = null; Toast.makeText(MainActivity.this, R.string.not_saved, Toast.LENGTH_LONG).show(); });
             });
+        }
+
+        @JavascriptInterface
+        public void shareImage(String name, String data) {
+            try (OutputStream out = new FileOutputStream(Pictures.file(MainActivity.this))) {
+                out.write(Base64.decode(data, Base64.DEFAULT));
+            } catch (IOException e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, R.string.not_saved, Toast.LENGTH_LONG).show());
+                return;
+            }
+            Uri at = Pictures.uri(name);
+            Intent send = new Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, at).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            // The clip is what carries the permission through the chooser.
+            send.setClipData(ClipData.newRawUri(null, at));
+            runOnUiThread(() -> open(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), 0, () -> { }));
         }
 
         /** A second copy of the saves, on disk before this returns. */

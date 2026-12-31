@@ -33,6 +33,7 @@ export const GLYPH: Record<string, Glyph> = {
   rollL: { stroke: 'M4.5 6V12H10.5M5 12A8 8 0 1 1 8 18.5', width: 2.4 },
   rollR: { stroke: 'M19.5 6V12H13.5M19 12A8 8 0 1 0 16 18.5', width: 2.4 },
   brush: { stroke: 'M20.5 3.5 11 13M9.4 12.2a3.6 3.6 0 0 1 2.6 3.9C11.6 19.6 7.6 21 3 20.2 5 19 4.6 17.4 5.2 15.2A3.6 3.6 0 0 1 9.4 12.2Z' },
+  camera: { stroke: 'M3.5 7.5H7.5L9.3 4.8H14.7L16.5 7.5H20.5V19H3.5ZM12 9.6a3.5 3.5 0 1 0 .01 0Z' },
   trash: { stroke: 'M4 6.5H20M9 6.5V4H15V6.5M6.2 6.5 7.2 20H16.8L17.8 6.5M10 10.5V16.5M14 10.5V16.5' },
   up: { stroke: 'M5 15 12 8 19 15', width: 2.4 },
   down: { stroke: 'M5 9 12 16 19 9', width: 2.4 },

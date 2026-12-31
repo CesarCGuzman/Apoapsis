@@ -4,6 +4,9 @@
 interface Host {
   saveFile(name: string, text: string): void;
   share(text: string): void;
+  /** pictures travel as base64 */
+  saveImage(name: string, data: string): void;
+  shareImage(name: string, data: string): void;
 }
 const host = (): Host | undefined => (window as unknown as { JustAddThrust?: Host }).JustAddThrust;
 export const inApp = (): boolean => !!host();
@@ -11,7 +14,10 @@ export const inApp = (): boolean => !!host();
 export function saveFile(name: string, text: string): void {
   const app = host();
   if (app) { app.saveFile(name, text); return; }
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  download(name, new Blob([text], { type: 'application/json' }));
+}
+function download(name: string, what: Blob): void {
+  const url = URL.createObjectURL(what);
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -25,6 +31,25 @@ export function share(text: string): void {
   if (app) app.share(text);
   // Closing the share sheet is not an error.
   else void navigator.share({ text }).catch(() => undefined);
+}
+
+const base64 = async (b: Blob): Promise<string> => {
+  const bytes = new Uint8Array(await b.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+export async function savePicture(name: string, pic: Blob): Promise<void> {
+  const app = host();
+  if (app) app.saveImage(name, await base64(pic));
+  else download(name, pic);
+}
+const asFile = (name: string, pic: Blob): File => new File([pic], name, { type: pic.type });
+export const canSharePicture = (pic: Blob): boolean => inApp() || !!navigator.canShare?.({ files: [asFile('a.jpg', pic)] });
+export async function sharePicture(name: string, pic: Blob): Promise<void> {
+  const app = host();
+  if (app) app.shareImage(name, await base64(pic));
+  else await navigator.share({ files: [asFile(name, pic)] }).catch(() => undefined);
 }
 
 /** Copy text, or say that it has to be done by hand. */

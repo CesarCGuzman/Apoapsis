@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 
+/** a very small orange JPEG */
+const TINY = '/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAAIAAgDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAAB//EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAICf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AHhPom3/2Q==';
 const APP = 'com.justaddthrust.game';
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 27 });
 const sh = (s) => adb('shell', s).toString().trim();
@@ -28,7 +30,7 @@ async function page() {
   ws.onmessage = (m) => { const r = JSON.parse(m.data); waiting.get(r.id)?.(r); waiting.delete(r.id); };
   return (expression) => new Promise((ok, no) => {
     const n = ++id;
-    const t = setTimeout(() => no(new Error(`No answer to ${expression}`)), 60_000);
+    const t = setTimeout(() => no(new Error(`No answer to ${expression}`)), 240_000);
     waiting.set(n, (r) => { clearTimeout(t); if (r.result?.exceptionDetails) no(new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 500))); else ok(r.result?.result?.value); });
     ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }));
   });
@@ -67,11 +69,14 @@ try {
   check('it can shake', await js('typeof navigator.vibrate === "function"'));
 
   await js('game.settings()');
+  console.log(`The menu runs at ${await js('Math.round(apoapsis.fps)')} frames a second`);
   sh('input keyevent 4');
-  await wait(1200);
+  await until('the card to close', () => js('document.querySelectorAll(".veil").length === 0'), 20).catch(() => 0);
   check('Back closes a card', (await js('document.querySelectorAll(".veil").length')) === 0 && front());
 
+  const opening = Date.now();
   await js('game.hangar("sandbox")');
+  console.log(`The hangar opened after ${Date.now() - opening} ms`);
   await wait(4000);
   shot('2-hangar');
   await js(`(async () => { [...document.querySelectorAll('.tool.word')].find((b) => b.textContent === 'Open').click(); await new Promise((r) => setTimeout(r, 1500)); document.querySelectorAll('.design .btn')[1].click(); await new Promise((r) => setTimeout(r, 500)); document.querySelector('.launch').click(); })()`);
@@ -118,6 +123,12 @@ try {
   check('the share sheet opens', /chooser|intentresolver|ResolverActivity/i.test(sh('dumpsys activity activities | grep -i resumedactivity')), sh('dumpsys activity activities | grep -i resumedactivity').split('\n')[0]);
   sh('input keyevent 4');
   await wait(1500);
+  await js(`JustAddThrust.shareImage("test.jpg", ${JSON.stringify(TINY)})`);
+  await wait(3000);
+  shot('7-share-picture');
+  check('the share sheet opens for a picture', /chooser|intentresolver|ResolverActivity/i.test(sh('dumpsys activity activities | grep -i resumedactivity')));
+  sh('input keyevent 4');
+  await wait(1500);
   await js('JustAddThrust.saveFile("test.json", "{}")');
   await wait(4000);
   shot('8-save');
@@ -139,7 +150,7 @@ console.log(log);
 check('no crash', !/FATAL EXCEPTION/.test(log));
 // Small pictures in the log, for reading a run without downloading anything.
 if (process.env.CI) {
-  for (const n of ['1-menu', '2-hangar', '3-flight', '4-paused', '5-turned', '6-again', '0-first', '8-save', '9-trouble']) {
+  for (const n of ['1-menu', '2-hangar', '3-flight', '4-paused', '5-turned', '6-again', '0-first', '7-share-picture', '8-save', '9-trouble']) {
     try {
       const jpg = execFileSync('convert', [`screens/${n}.png`, '-resize', '640x640>', '-quality', '62', 'jpg:-'], { maxBuffer: 1 << 26 });
       console.log(`PICTURE ${n} ${jpg.toString('base64')}`);

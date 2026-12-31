@@ -55,6 +55,7 @@ export const BADGES: Badge[] = [
   { id: 'empty', name: 'Nobody at the wheel', how: 'Reach orbit with no Bolts aboard.', now: (s) => circling(s) && own(s) && !crewList(s.ship.parts).length },
   { id: 'crowd', name: 'Bring your friends', how: 'Fly six Bolts in space in one ship.', now: (s) => s.altitude > 60_000 && crewList(s.ship.parts).length >= 6 },
   { id: 'push', name: 'Flat as a pancake', how: 'Live through a push of 9 g.', now: (s) => s.log.maxG >= 9 && !s.over && !isBolt(s.ship) && crewList(s.ship.parts).length > 0 },
+  { id: 'photo', name: 'Wish you were here', how: 'Take a picture on or above a moon.', now: (s) => total(s, 'photo') > 0 },
   { id: 'far', name: 'Postcard distance', how: 'Get 12,000 km away from Tessel.', now: (s) => s.log.maxAlt >= 12e6 },
   { id: 'night', name: 'Mind the step', how: 'Land on a moon at night.', now: (s) => s.body.id !== 'tessel' && !!s.ship.rest && !isBolt(s.ship) && !isFlag(s.ship) && !!s.log.landed[s.body.id] && up(s) < -0.15 },
   { id: 'step', name: 'Doorstep delivery', how: 'Come home from orbit to within 3 km of the launch pad.', now: (s) => s.log.home && s.body.id === 'tessel' && !!s.ship.rest && !isBolt(s.ship) && dot(norm(toFixed(BODIES.tessel, s.ship.pos, s.time)), SITE_DIR) > Math.cos(3000 / BODIES.tessel.radius) },

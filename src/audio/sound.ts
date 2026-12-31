@@ -1,7 +1,7 @@
 /** Every sound in the game, synthesised on the fly. Nothing plays until the first click or key press. */
 import { Music } from './music';
 
-export type UiSound = 'click' | 'pick' | 'place' | 'remove' | 'deny' | 'mission' | 'soi' | 'warp' | 'save' | 'alarm';
+export type UiSound = 'click' | 'pick' | 'place' | 'remove' | 'deny' | 'mission' | 'soi' | 'warp' | 'save' | 'alarm' | 'shutter';
 export type WorldSound = 'ignite' | 'flameout' | 'decouple' | 'chute' | 'chuteOpen' | 'explode' | 'touchdown' | 'splash' | 'legs' | 'broke' | 'dock' | 'undock' | 'bump' | 'puff' | 'flag';
 
 /** What the flight sounds like right now. */
@@ -244,6 +244,7 @@ export class Sound {
     const note = (f: number, at: number, len = 0.4, v = 0.22, type: OscillatorType = 'triangle'): void => this.tone(type, f, f * 0.999, v, 0.008, len, u, at);
     switch (s) {
       case 'click': this.tone('triangle', 640, 480, 0.2, 0.003, 0.05, u); break;
+      case 'shutter': this.burst(this.noise, 'bandpass', 3200, 1800, 0.4, 0.001, 0.03, u); this.burst(this.noise, 'bandpass', 1700, 900, 0.35, 0.001, 0.05, u, 0.09); break;
       case 'pick': this.tone('triangle', 420, 620, 0.22, 0.004, 0.07, u); break;
       case 'place': this.tone('square', 240, 120, 0.13, 0.002, 0.05, u); this.burst(this.noise, 'bandpass', 2200, 1200, 0.3, 0.002, 0.05, u); this.tone('triangle', 330, 320, 0.2, 0.004, 0.12, u, 0.03); break;
       case 'remove': this.tone('triangle', 420, 190, 0.24, 0.004, 0.14, u); break;

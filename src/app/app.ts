@@ -112,7 +112,7 @@ export class App {
     this.ui.classList.toggle('wide', L.touch && !L.tall);
     this.screen?.reshape?.();
   }
-  private setSize(): void {
+  setSize(): void {
     const most = QUALITY[this.settings.quality].pixelRatio * (layout.now.touch ? 1.4 : 1);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, most) * this.sharp);
     this.renderer.setSize(this.width, this.height, false);
