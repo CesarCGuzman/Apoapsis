@@ -889,7 +889,10 @@ export class Sim {
   private warpStep(dt: number): void {
     const v = this.ship;
     v.w = v3();
+    const from = v.body;
+    const falling = dot(v.pos, v.vel) < 0;
     this.coast(v, dt);
+    if (v.body === from) this.closest(falling, dt);
     v.age += dt;
     this.debris = this.debris.filter((d) => {
       const b = BODIES[d.body];
@@ -1828,14 +1831,33 @@ export class Sim {
     this.events.push({ kind: water ? 'splash' : 'touchdown', pos: this.ship.pos, size: 1 }, { kind: 'landed', body: b.id, water });
   }
 
-  private side = 0;
+  /** A step at high warp can jump right over the lowest point, so take that from the path. Runs before the clock moves on. */
+  private closest(falling: boolean, dt: number): void {
+    const v = this.ship;
+    if (v.body === 'tessel' || !falling || dot(v.pos, v.vel) < 0) return;
+    const b = BODIES[v.body];
+    const low = new Orbit(b.mu, v.pos, v.vel, this.time + dt).el.rp - b.radius;
+    this.log.passed[v.body] = Math.min(low, this.log.passed[v.body] ?? Infinity);
+  }
+
+  private side: { sign: number; t: number } | null = null;
   /** Count a pass through Marl's rings. */
   private hoop(): void {
-    const p = this.ship.pos;
-    const side = Math.sign(dot(p, RING_N));
-    const r = len(p) / BODIES.marl.radius;
-    if (this.side && side && side !== this.side && r > RINGS.inner && r < RINGS.outer) this.count('ring.marl');
-    this.side = side;
+    const above = (p: V3): number => Math.sign(dot(p, RING_N));
+    const was = this.side;
+    this.side = { sign: above(this.ship.pos), t: this.time };
+    if (!was || was.sign === this.side.sign || this.log.did['ring.marl']) return;
+    // Find where between the two looks it crossed. At high warp they are far apart.
+    const o = this.orbit();
+    let a = was.t;
+    let b = this.time;
+    for (let i = 0; i < 24 && b - a > 0.02; i++) {
+      const m = (a + b) / 2;
+      if (above(o.stateAt(m).r) === was.sign) a = m;
+      else b = m;
+    }
+    const r = len(o.stateAt(b).r) / BODIES.marl.radius;
+    if (r > RINGS.inner && r < RINGS.outer) this.count('ring.marl');
   }
 
   /** Update the flight record. */
@@ -1847,6 +1869,7 @@ export class Sim {
       else return;
     }
     const L = this.log;
+    if (this.ship.body !== 'marl') this.side = null;
     if (this.ship.body === 'tessel') {
       L.maxAlt = Math.max(L.maxAlt, alt);
       if (alt > BODIES.tessel.atmo!.top) {

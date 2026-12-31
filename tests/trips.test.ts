@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BODIES, BodyId } from '../src/core/bodies';
 import { offers } from '../src/core/planner';
 import { Sim, WARPS } from '../src/core/sim';
+import { placeInOrbit, shipFrom, simFor, tugDesign } from '../src/core/scenario';
+import { scale } from '../src/core/vec';
 import { starship } from './fly';
 
 /** Press the button with this id on the map, as a player would. */
@@ -47,4 +49,38 @@ describe('whole trips with the map buttons', () => {
     expect(low).toBeGreaterThan(18_000);
     expect(low).toBeLessThan(45_000);
   }, 60_000);
+});
+
+describe('nothing is missed at the fastest warp', () => {
+  const wide = (body: BodyId, alt: number, ap: number, angle = 0): Sim => {
+    // Round the far end of a long, thin orbit, on the way down.
+    const b = BODIES[body];
+    const s = simFor(placeInOrbit(shipFrom(tugDesign(), ['halo']), body, alt, angle));
+    const r = b.radius + alt;
+    s.ship.vel = scale(s.ship.vel, Math.sqrt((2 * (b.radius + ap)) / (r + b.radius + ap)));
+    const o = s.orbit();
+    const start = o.stateAt(o.nextAp(s.time) + 60);
+    s.ship.pos = start.r;
+    s.ship.vel = start.v;
+    s.log.passed = {};
+    return simFor(s.ship);
+  };
+  const lap = (s: Sim): void => {
+    const end = s.time + s.orbit().el.period;
+    while (s.time < end) { s.setWarp(WARPS.length - 1); s.tick(0.05); }
+  };
+  it('the closest point of a pass', () => {
+    const s = wide('cinder', 40_000, 1_500_000);
+    lap(s);
+    expect(s.log.passed.cinder).toBeLessThan(40_100);
+    expect(s.log.passed.cinder).toBeGreaterThan(39_900);
+  });
+  it('the rings of Marl', () => {
+    const hit = wide('marl', 250_000, 20_000_000, 1.22); // crosses their plane about 2 radii out
+    lap(hit);
+    expect(hit.log.did['ring.marl']).toBe(1);
+    const miss = wide('marl', 250_000, 20_000_000); // crosses at 2.9 and 4.7 radii, outside them
+    lap(miss);
+    expect(miss.log.did['ring.marl']).toBeUndefined();
+  });
 });
