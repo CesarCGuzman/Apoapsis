@@ -3,6 +3,7 @@ import { Career, MISSIONS, Mission, REFUND, addNotes, beginFlight, cashedIn, fil
 import { canSteer, freeSeats } from '../core/crew';
 import { Contract, dropJob, jobHome, jobMet, jobTitle, openJob } from '../core/contracts';
 import { isFlag } from '../core/crew';
+import { CHALLENGES, goldCount, judge, medal, parseChallenges } from '../core/challenge';
 import { Design, cloneDesign, designCost } from '../core/design';
 import { Badge, look, parseTally } from '../core/feats';
 import { flightAdvice, lessonRocket } from '../core/lesson';
@@ -12,6 +13,7 @@ import { Sim, World, newWorld } from '../core/sim';
 import { Note, cleanBook, logNotes, noteBonus, openNotes } from '../core/science';
 import { reviveVessel } from '../core/vessel';
 import { parseWorld } from '../core/world';
+import { MEDALS, showChallenges, showScore } from '../ui/challengecard';
 import { Coach } from '../ui/coach';
 import { topDialog } from '../ui/dialog';
 import { h, money } from '../ui/dom';
@@ -60,11 +62,40 @@ export class Game {
     fresh.forEach((b: Badge) => this.app.toasts.say(`New badge: ${b.name}`, 'good', 6000));
     this.app.sound('save');
   }
-  saveTally(): void { store.set('tally', this.tally); }
+  saveTally(): void { store.set('tally', this.tally); store.set('challenges', this.bests); }
   /** Something happened that is worth counting. */
   tick(what: 'launches' | 'home' | 'lost' | 'docked'): void {
     if (what === 'launches' && this.career.before && this.mode === 'missions') { this.career.before.flown = true; this.saveCareer(); }
     this.tally[what]++; this.saveTally(); this.feats(null); }
+  /** Building challenges. Practice and the tutorial do not count. */
+  readonly bests = parseChallenges(store.get('challenges'));
+  private told: { sim: Sim | null; ids: Set<string> } = { sim: null, ids: new Set() };
+  private challenge(sim: Sim): string {
+    if (this.mode !== 'missions' && this.mode !== 'sandbox') return '';
+    const was = new Map(CHALLENGES.map((c) => [c.id, medal(c, this.bests[c.id]?.score)]));
+    const fresh = judge(this.bests, sim);
+    if (!fresh.length) return '';
+    if (this.told.sim !== sim) this.told = { sim, ids: new Set() };
+    const news: string[] = [];
+    let won = false;
+    for (const c of fresh) {
+      const now = medal(c, this.bests[c.id].score);
+      const up = now > was.get(c.id)!;
+      // A result can creep up for a while, so mention it once a flight, and again when it wins a medal.
+      if (!up && this.told.ids.has(c.id)) continue;
+      this.told.ids.add(c.id);
+      won ||= up;
+      news.push(up ? `${c.name} (${MEDALS[now]})` : c.name);
+    }
+    this.tally.golds = goldCount(this.bests);
+    if (!news.length) return '';
+    store.set('challenges', this.bests);
+    if (won) this.app.sound('save');
+    // The first trip to orbit sets several at once, so they share one message.
+    const one = fresh.length === 1 ? `, ${showScore(fresh[0], this.bests[fresh[0].id].score)}` : '';
+    return `New best in ${news.length > 1 ? `${news.length} challenges` : 'a challenge'}: ${news.join(', ')}${one}.`;
+  }
+  challenges(): void { showChallenges(this.app, this.bests); }
   records(): void { this.feats(null); showFeats(this.app, this.tally); }
 
   // ---- screens
@@ -285,7 +316,9 @@ export class Game {
       // A flight picked up again later was counted when it began.
       if (sim.time - sim.launched < 2 && this.mode !== 'practice') this.tick('launches');
     }
+    const news = this.challenge(sim);
     this.feats(sim);
+    if (news) this.app.toasts.say(news, 'good', 8000);
     if (this.mode !== 'missions') return;
     for (const j of this.career.jobs.filter((x) => jobMet(x, sim))) this.paid(j);
     const fresh = settle(this.career, sim.log);
@@ -299,7 +332,9 @@ export class Game {
   }
   /** Pay out for the parts that came home. Null outside mission mode. */
   recover(sim: Sim): number | null {
+    const news = this.challenge(sim);
     this.feats(sim);
+    if (news) this.app.toasts.say(news, 'good', 8000);
     if (this.mode !== 'practice') this.tick('home');
     this.commit(sim, false);
     if (this.mode !== 'missions') return null;

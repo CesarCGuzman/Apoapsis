@@ -127,9 +127,10 @@ The **Go to…** button on the map works all of this out for you.
 - **Docking and stations.** Ships you leave behind stay where they are. Fly back to them, dock, pass fuel across, swap crew and build bigger.
 - **Autopilot, if you want it:** planning a trip, flying a burn, matching speed, closing in and docking.
 - **Going outside:** walk, jump, use the jetpack, plant flags, and drive rovers you built yourself.
+- **Challenges:** ten building contests with bronze, silver and gold medals, such as the cheapest, lightest or fastest rocket to orbit. Medal limits are fixed and compare you with nobody but yourself. A test flies a gold-winning rocket for each of them.
 - **Paint:** eight schemes, for the whole rocket or part by part. Shared codes carry them.
 - **Photo mode:** pause and choose **Take a picture**. Three lenses, an optional postcard frame, then save it or send it.
-- **Field notes** to collect with instruments all over the five worlds, and **24 badges**.
+- **Field notes** to collect with instruments all over the five worlds, and **26 badges**.
 - Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound and music.
 
 ## Building and testing

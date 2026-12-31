@@ -53,6 +53,7 @@ export class MenuScreen implements Screen {
         item('Sandbox', 'Every part, no budget', () => game.hangar('sandbox'))),
       h('div', { class: 'menu-row' },
         h('button', { onclick: () => game.missions() }, 'Mission board'),
+        h('button', { onclick: () => game.challenges() }, 'Challenges'),
         h('button', { onclick: () => game.logbook() }, 'Logbook'),
         h('button', { onclick: () => game.records() }, 'Badges'),
         h('button', { onclick: () => game.settings() }, 'Settings'),

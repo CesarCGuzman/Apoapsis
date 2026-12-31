@@ -25,7 +25,8 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 - **Fen**, a moon with thick orange air, and **Crumb**, a tiny lump of a moon where a jetpack is enough to reach orbit.
 - **Going outside:** walking, a jetpack, flags, wheels and rovers, instruments and field notes.
 - **42 missions in seven chapters** (there were eight missions) and endless odd jobs. **48 parts** (there were 31) and six ready-made ships.
-- **Practice**, with twelve short drills. **24 badges** and records.
+- **Practice**, with twelve short drills. **26 badges** and records.
+- **Challenges:** ten building contests with medals (cheapest, lightest, fastest and so on), so there is a reason to keep building after the missions. My test pilot wins gold in all ten, so none is impossible.
 - **Paint** in eight schemes, and a **photo mode** with postcards to save or send.
 - **Choose the crew** on the launch pad, and send a drifting Bolt across to a ship with one button.
 - **Rocket codes** to share, and **backup** of all progress to a file.
