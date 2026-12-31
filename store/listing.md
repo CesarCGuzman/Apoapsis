@@ -42,7 +42,8 @@ Ready to paste. Lengths are within Google's limits.
 > • Practice drills for docking, landing and coming home
 > • A sandbox with everything unlocked
 > • 13 oddities to find, and nobody will believe you
-> • 30 badges to earn
+> • 30 crew members with ranks and records of their own
+> • 32 badges to earn
 >
 > FAIR AND SIMPLE
 > • Pay once. No ads, no in-app purchases, no account

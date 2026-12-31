@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { COATS } from '../core/coats';
 import { PART, PartDef } from '../core/parts';
+import { SUITS, suitOf } from '../core/roster';
 import { C, Model, Profile, at, boltModel, vec, washed } from './build';
 
 const SEG = 20;
@@ -370,12 +371,9 @@ function kept(key: string, coat: number, make: () => Model): THREE.BufferGeometr
 }
 export const partGeometry = (id: string, coat = 0): THREE.BufferGeometry => kept(id, coat, () => build(id));
 
-const SUITS: [number, number][] = [[C.orange, C.teal], [C.teal, C.mustard], [C.mustard, C.red], [C.cream, C.orange], [C.red, C.cream], [C.steel, C.mustard]];
 /** A Bolt in its own colours, always the same for the same name. */
 export function boltGeometry(name: string): THREE.BufferGeometry {
-  let n = 7;
-  for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) % 9973;
-  const k = n % SUITS.length;
+  const k = suitOf(name);
   let g = cache.get(`bolt:${k}`);
   if (!g) {
     const m = new Model().add(boltModel(...SUITS[k]), at(0, -0.32, 0));

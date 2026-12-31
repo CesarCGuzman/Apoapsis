@@ -1,12 +1,14 @@
 /** The card for everything attached to the ship, and for hopping to another one. */
 import type { Sim } from '../core/sim';
-import { boarding, crewOf, fillSeats, isBolt, isFlag, moveCrew, seats, sendHome, stepOutBlock } from '../core/crew';
+import { boarding, crewOf, fillSeats, isBolt, isFlag, moveCrew, seat, seats, sendHome, stepOutBlock, taken } from '../core/crew';
 import { PART } from '../core/parts';
 import { shipNote } from '../core/world';
 import { dockLinks, dockSides, fuelOf, pump } from '../core/vessel';
 import type { App } from '../app/app';
 import { Dialog } from './dialog';
 import { h } from './dom';
+import { RANKS, Roster, rankOf, serviceOf } from '../core/roster';
+import { pickBolt, portrait } from './bolts';
 import { shipFacts } from './ships';
 
 export interface ShipCardActions {
@@ -15,6 +17,8 @@ export interface ShipCardActions {
   target(id: number): void;
   /** send a Bolt outside */
   out?(name: string): void;
+  /** what the Bolts have done, for choosing between them */
+  roster: Roster;
   done(): void;
 }
 
@@ -42,7 +46,7 @@ export function showShipCard(app: App, sim: Sim, act: ShipCardActions): void {
   const stay = stepOutBlock(sim);
   const crew = cabins.flatMap((p) => crewOf(p).map((n) => {
     const free = cabins.find((q) => q !== p && crewOf(q).length < seats(q));
-    return h('li', { class: 'ship-row' }, h('div', null, h('b', null, n), h('span', null, `in the ${PART[p.type].name}`)),
+    return h('li', { class: 'ship-row' }, portrait(n), h('div', null, h('b', null, n), h('span', null, `${RANKS[rankOf(serviceOf(act.roster, n))].name}, in the ${PART[p.type].name}`)),
       ...(free ? [small('Change seats', () => {
         // Go round the cabins in order, so every seat can be reached.
         const at = cabins.indexOf(p);
@@ -51,6 +55,7 @@ export function showShipCard(app: App, sim: Sim, act: ShipCardActions): void {
         app.sound('save');
         again();
       })] : []),
+      ...(pad ? [small('Swap', () => pickBolt(app, act.roster, taken(sim), `Who flies instead of ${n}?`, (who) => { if (who && seat(sim, p.id, who, n)) app.sound('save'); again(); }))] : []),
       ...(pad ? [small('Stay home', () => { sendHome(sim, n); app.sound('remove'); again(); })] : []),
       ...(act.out ? [small('Step outside', () => { act.out!(n); act.done(); }, !!stay)] : []));
   }));
@@ -60,7 +65,7 @@ export function showShipCard(app: App, sim: Sim, act: ShipCardActions): void {
   card = app.dialog({
     title: v.name, wide: true, onClose: act.done,
     body: [...(crew.length ? [h('h3', null, 'Crew'), h('ul', { class: 'ship-list' }, ...crew), ...(stay && act.out ? [h('p', { class: 'note' }, `Nobody can step outside: ${stay[0].toLowerCase()}${stay.slice(1)}.`)] : [])] : cabins.length ? ['Nobody is aboard.'] : []),
-      ...(free && cabins.length ? [h('p', { class: 'note' }, `${free} empty ${free === 1 ? 'seat' : 'seats'}.`), ...(pad ? [h('div', { class: 'row' }, small('Fill every seat', () => { fillSeats(sim); app.sound('save'); again(); }))] : [])] : []),
+      ...(free && cabins.length ? [h('p', { class: 'note' }, `${free} empty ${free === 1 ? 'seat' : 'seats'}.`), ...(pad ? [h('div', { class: 'row' }, small('Choose somebody', () => pickBolt(app, act.roster, taken(sim), 'Who comes along?', (who) => { const p = cabins.find((x) => crewOf(x).length < seats(x)); if (who && p && seat(sim, p.id, who)) app.sound('save'); again(); })), small('Fill every seat', () => { fillSeats(sim); app.sound('save'); again(); }))] : [])] : []),
       ...(links.length ? [h('h3', null, 'Docked'), ...links] : isBolt(v) ? [] : pad ? [] : [h('p', { class: 'note' }, 'Nothing is docked to this ship.')]), ...(others.length ? [h('h3', null, 'Other ships'), h('ul', { class: 'ship-list' }, ...others)] : [])],
     choices: [{ label: 'Close', primary: true, run: act.done }],
   });

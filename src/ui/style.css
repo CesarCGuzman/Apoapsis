@@ -862,3 +862,12 @@ textarea.code { width: 100%; box-sizing: border-box; resize: none; font: 0.86rem
 .goals { list-style: none; margin: 0 0 0.7rem; padding: 0; display: grid; gap: 0.25rem; }
 .goals li { display: flex; gap: 0.55rem; align-items: baseline; }
 .goals li span { flex: 1; }
+.bolt-row { display: grid; grid-template-columns: 3.4rem 1fr auto; gap: 0.75rem; align-items: center; background: var(--paper2); border-radius: 0.7rem; padding: 0.4rem 0.7rem 0.45rem 0.6rem; }
+.bolt-row p { margin: 0; font-size: 0.94rem; line-height: 1.25; }
+.bolt-row .did { font-size: 0.86rem; color: #6a4a37; }
+.bolt-row b small { font-weight: 500; font-size: 0.82rem; margin-left: 0.5rem; padding: 0.05rem 0.45rem; border-radius: 0.6rem; background: #f6e7c8; }
+.portrait { flex: none; width: 3.2rem; height: 3.2rem; }
+.portrait svg { display: block; width: 100%; height: 100%; }
+.portrait.new { opacity: 0.6; }
+.ship-row .portrait { width: 2.4rem; height: 2.4rem; }
+.feats .card-body > .row { margin-bottom: 0.6rem; }

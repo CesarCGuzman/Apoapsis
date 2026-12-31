@@ -10,6 +10,8 @@ import { Badge, look, parseTally } from '../core/feats';
 import { flightAdvice, lessonRocket } from '../core/lesson';
 import { Odd, oddIn, oddNear, pages } from '../core/odd';
 import { PART } from '../core/parts';
+import { Roster, bumped, cameHome, flown, parseRoster, steppedOut, stoodOn, topRank, wentUp } from '../core/roster';
+import { showBolts } from '../ui/bolts';
 import { DailyBook, dayOf, isDaily, noteDaily, parseDaily } from '../core/daily';
 import { goalList, showDaily } from '../ui/dailycard';
 import { Drill, DrillBook, better, parseBook } from '../core/practice';
@@ -73,6 +75,19 @@ export class Game {
     fresh.forEach((b: Badge) => this.app.toasts.say(`New badge: ${b.name}`, 'good', 6000));
     this.app.sound('save');
   }
+  /** what every Bolt has done, in missions and sandbox together */
+  readonly roster: Roster = parseRoster(store.get('roster'));
+  private noted(change: boolean): void {
+    if (!change) return;
+    store.set('roster', this.roster);
+    this.tally.hands = flown(this.roster);
+    this.tally.rank = topRank(this.roster);
+  }
+  private get counts(): boolean { return this.mode === 'missions' || this.mode === 'sandbox'; }
+  outside(name: string): void { if (this.counts) this.noted(steppedOut(this.roster, name)); }
+  /** the ship came apart with these aboard */
+  crashed(names: string[]): void { if (this.counts) this.noted(bumped(this.roster, names)); }
+  bolts(done?: () => void): void { showBolts(this.app, this.roster, done); }
   saveTally(): void { store.set('tally', this.tally); store.set('challenges', this.bests); }
   /** Something happened that is worth counting. */
   tick(what: 'launches' | 'home' | 'lost' | 'docked'): void {
@@ -108,7 +123,7 @@ export class Game {
     return `New best in ${news.length > 1 ? `${news.length} challenges` : 'a challenge'}: ${news.join(', ')}${one}.`;
   }
   challenges(): void { showChallenges(this.app, this.bests); }
-  records(): void { this.feats(null); showFeats(this.app, this.tally); }
+  records(): void { this.feats(null); showFeats(this.app, this.tally, () => this.bolts()); }
 
   // ---- screens
 
@@ -342,8 +357,9 @@ export class Game {
     if (sim.launched !== null && sim !== this.counted) {
       this.counted = sim;
       // A flight picked up again later was counted when it began.
-      if (sim.time - sim.launched < 2 && this.mode !== 'practice') this.tick('launches');
+      if (sim.time - sim.launched < 2 && this.mode !== 'practice') { if (this.counts) this.noted(wentUp(this.roster, sim)); this.tick('launches'); }
     }
+    if (this.counts) this.noted(stoodOn(this.roster, sim));
     const news = this.challenge(sim);
     this.feats(sim);
     if (news) this.app.toasts.say(news, 'good', 8000);
@@ -363,6 +379,7 @@ export class Game {
     const news = this.challenge(sim);
     this.feats(sim);
     if (news) this.app.toasts.say(news, 'good', 8000);
+    if (this.counts && sim.launched !== null) this.noted(cameHome(this.roster, sim));
     if (this.mode !== 'practice') this.tick('home');
     this.commit(sim, false);
     if (this.mode !== 'missions') return null;
@@ -449,6 +466,7 @@ export class Game {
         ...(this.savedFlight() ? [{ label: 'Quickload', hint: `Back to ${this.savedFlight()!.name} in flight`, run: () => this.quickload() }] : []),
         ...(this.world().ships.some((v) => !isFlag(v)) ? [{ label: 'Ships', hint: 'Fly one you left in space', run: () => this.ships() }] : []),
         { label: 'Logbook', hint: `${pages(this.notes()).length} field notes`, run: () => this.logbook() },
+        { label: 'The Bolts', hint: 'Who flies, and what they have done', run: () => this.bolts() },
         { label: 'Controls', hint: 'H', run: () => this.help() },
         { label: 'Settings', run: () => this.settings() },
         { label: 'Main menu', hint: 'Your rocket stays on the bench', run: () => this.menu() },

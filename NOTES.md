@@ -31,12 +31,12 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 - **Going outside:** walking, a jetpack, flags, wheels and rovers, instruments and field notes.
 - **Marl**, a big red world far beyond Fen, with thin air, a canyon that goes down in steps, a volcano and rings that arch across its sky. It has its own six missions, a practice drill and field notes, and a ready-made rocket that my test pilot flies there and back.
 - **48 missions in eight chapters** (there were eight missions) and endless odd jobs. **54 parts** (there were 31) and eight ready-made ships.
-- **Practice**, with thirteen short drills. **30 badges** and records.
+- **Practice**, with thirteen short drills. **32 badges** and records.
 - **Challenges:** ten building contests with medals (cheapest, lightest, fastest and so on), so there is a reason to keep building after the missions. My test pilot wins gold in all ten, so none is impossible.
 - **Where can it go?** The hangar now says what a rocket is good for ("Enough for orbit", "Just enough for Marl and back") and how much is missing for each world. The figures stay within 7% of what my test flights to Fen and Marl used.
 - **Rewards all the way through.** New parts used to stop after mission 17 of 48. Six new ones now come later: Deck Chair (an open seat), Griddle, Trumpet and Cauldron engines, Boulder Wheel and Marquee Chute. The new ready-made **Sunday Roast** takes three Bolts to any world and back; my test pilot flew it to Marl and home.
 - **Paint** in eight schemes, and a **photo mode** with postcards to save or send.
-- **Choose the crew** on the launch pad, and send a drifting Bolt across to a ship with one button.
+- **The Bolts:** all thirty crew members now have a portrait, a character, a service record and a rank, from "Still in the box" to "Holds it all together". Choose exactly who flies on the launch pad. Send a drifting Bolt across to a ship with one button.
 - **Rocket codes** to share, and **backup** of all progress to a file.
 - **Game controllers** and **vibration**.
 - **An Android app** that GitHub builds by itself.
@@ -44,7 +44,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What was checked
 
-- **235 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
+- **240 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
 - **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there.
 - **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
 - **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.

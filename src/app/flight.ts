@@ -114,6 +114,7 @@ export class FlightScreen implements Screen {
     const s = this.sim;
     if (s.over || (s.launched === null && !this.crewCall())) return;
     showShipCard(this.app, s, {
+      roster: this.game.roster,
       done: this.freeze(),
       undock: (id) => { this.view.act(() => s.undock(id)); this.events(); },
       target: (id) => this.map.setTarget(id),
@@ -136,6 +137,7 @@ export class FlightScreen implements Screen {
   }
   private stepOut(name?: string): void {
     if (this.no(stepOut(this.sim, name))) return;
+    this.game.outside(this.sim.ship.name);
     this.view.jump();
     this.map.follow();
     this.app.sound('pick');
@@ -385,8 +387,11 @@ export class FlightScreen implements Screen {
       ...(L.orbited ? row('Tessel', 'Orbited') : []), ...far.flatMap((f) => row('Moon', f)));
   }
   /** The ship is gone: offer the ways to go on. */
+  /** who was on the ship when it was last in one piece */
+  private aboard: string[] = [];
   private lost(): void {
     const g = this.game;
+    g.crashed(this.aboard);
     if (g.mode !== 'practice') g.tick('lost');
     this.app.dialog({
       title: 'Flight over', cls: 'result', body: [this.sim.over ?? '', this.facts()],
@@ -583,7 +588,7 @@ export class FlightScreen implements Screen {
     const free = this.hud.covered(this.mapOpen);
     this.view.back = layout.now.touch ? standBack(W, H, free, 0.62) : 1;
     w.camera.setViewOffset(W, H, (free.right - free.left) / 2, (free.bottom - free.top) / 2, W, H);
-    if ((this.deedClock -= dt) <= 0) { this.deedClock = 0.25; this.hud.setDeeds(this.paused || this.curtain ? [] : this.deeds()); if (!s.ship.rest && s.groundHeight() > 5) this.flown = true; }
+    if ((this.deedClock -= dt) <= 0) { this.deedClock = 0.25; if (!s.over) this.aboard = isBolt(s.ship) ? [s.ship.name] : crewList(s.ship.parts); this.hud.setDeeds(this.paused || this.curtain ? [] : this.deeds()); if (!s.ship.rest && s.groundHeight() > 5) this.flown = true; }
     if (this.mapOpen) {
       this.view.interpolate(dt);
       this.map.frame(dt, this.app.width, this.app.height, this.view.time, this.view.origin, 4, this.view.wind);

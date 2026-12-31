@@ -62,9 +62,20 @@ export const boarding = (s: Sim): boolean => s.launched === null && !!s.ship.res
 export function sendHome(s: Sim, name: string): void {
   if (boarding(s)) for (const p of s.ship.parts) if (p.crew) p.crew = p.crew.filter((n) => n !== name);
 }
+/** Everybody who cannot be asked: in space already, or seated in this ship. */
+export const taken = (s: Sim): string[] => [...s.fleet.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts))), ...crewList(s.ship.parts)];
+/** Put somebody in a seat on the pad, in place of `old` or in an empty one. */
+export function seat(s: Sim, part: number, name: string, old?: string): boolean {
+  const p = s.ship.parts.find((x) => x.id === part);
+  if (!p || !boarding(s) || taken(s).includes(name)) return false;
+  const now = crewOf(p);
+  if (old === undefined ? now.length >= seats(p) : !now.includes(old)) return false;
+  p.crew = old === undefined ? [...now, name] : now.map((n) => (n === old ? name : n));
+  return true;
+}
 export function fillSeats(s: Sim): void {
   if (!boarding(s)) return;
-  const out = [...s.fleet.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts))), ...crewList(s.ship.parts)];
+  const out = taken(s);
   for (const p of s.ship.parts) while (seats(p) && crewOf(p).length < seats(p)) {
     let n = NAMES.find((x) => !out.includes(x));
     for (let k = 2; !n; k++) n = NAMES.map((x) => `${x} ${k}`).find((x) => !out.includes(x));
