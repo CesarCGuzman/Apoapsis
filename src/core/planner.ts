@@ -161,9 +161,11 @@ function refine(n: ManeuverNode, score: (n: ManeuverNode) => number, steps: Part
   return { n: best, c };
 }
 
-const missed = (s: Sim, to: BodyId, want: number) => (n: ManeuverNode): number => {
-  const path = predict(s.state(), s.ship.body, s.time, [n], 5);
-  const p = path.find((q, i) => i > 0 && q.body === to);
+/** `straight`: no other moon may get in between. */
+const missed = (s: Sim, to: BodyId, want: number, straight = false) => (n: ManeuverNode): number => {
+  const path = predict(s.state(), s.ship.body, s.time, [n], straight ? 3 : 5);
+  const first = path.find((q, i) => i > 0 && q.body === to);
+  const p = straight && path.find((q) => q.body !== s.ship.body) !== first ? undefined : first;
   // Go round the same way as the moon itself, so leaving again is cheap.
   return p ? Math.abs(p.orbit.el.rp - want) + (p.orbit.el.n.y < 0 ? 4e4 : 0) + nodeSize(n) * 0.5 : Infinity;
 };
@@ -186,7 +188,7 @@ export function planMoon(s: Sim, to: BodyId): Plan {
   if (o.el.e >= 1 || o.el.rp < floorOf(s.body)) return { why: 'Get into a stable orbit first' };
   const P = o.el.period;
   const hoh = Math.PI * Math.sqrt(((o.el.a + m.orbitRadius) / 2) ** 3 / o.mu);
-  let best = { c: Infinity, dep: 0, dv: v3() };
+  const ideas: { c: number; dep: number; dv: V3 }[] = [];
   const laps = P < 20_000 ? 1 : 0.95;
   for (let i = 0; i < 72; i++) {
     const dep = s.time + 100 + (i / 72) * P * laps;
@@ -197,13 +199,23 @@ export function planMoon(s: Sim, to: BodyId): Plan {
       const l = lambert(o.mu, A.r, M.r, tof, o.el.n);
       if (!l) continue;
       const dv = sub(l.v1, A.v);
-      const c = len(dv) + len(sub(l.v2, M.v)) * 0.4;
-      if (c < best.c) best = { c, dep, dv };
+      ideas.push({ c: len(dv) + len(sub(l.v2, M.v)) * 0.4, dep, dv });
     }
   }
-  if (!Number.isFinite(best.c)) return { why: 'No good path found from this orbit' };
-  const r = refine(burn(best.dep, o, best.dv), missed(s, to, want), { pro: 4, t: P / 200, rad: 4, nrm: 2 }, 400);
-  if (!Number.isFinite(r.c)) return { why: 'No good path found from this orbit' };
+  // The cheapest path may run into another moon first, so work down the list until one goes straight there.
+  const direct = missed(s, to, want, true);
+  let r: { n: ManeuverNode; c: number } | null = null;
+  let tries = 0;
+  let polished = 0;
+  for (const b of ideas.sort((x, y) => x.c - y.c)) {
+    const n = burn(b.dep, o, b.dv);
+    if (tries++ >= 60) break;
+    if (!Number.isFinite(direct(n))) continue;
+    const x = refine(n, direct, { pro: 4, t: P / 200, rad: 4, nrm: 2 }, 400);
+    if (!r || x.c < r.c) r = x;
+    if (r.c < 20_000 || ++polished >= 5) break;
+  }
+  if (!r) return { why: 'No good path found from this orbit' };
   return { nodes: [r.n], say: `One burn to ${m.name}. Correct it on the way, then slow down there.` };
 }
 

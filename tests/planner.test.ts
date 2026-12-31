@@ -95,4 +95,21 @@ describe('planner', () => {
       expect((back.orbit.timeAtAnomaly(0, back.t0) - s.time) / 86_400).toBeLessThan(25);
     }
   });
+
+  it('finds a straight way to the far moons whenever it is asked, even with another moon in the way', () => {
+    for (const [id, days] of [['wisp', 1], ['crumb', 2], ['fen', 3], ['marl', 9]] as const) for (let i = 0; i < 18; i++) {
+      const s = starship(95_000);
+      const m = BODIES[id];
+      s.time = 500 + (i * (2 * Math.PI / m.rate)) / 18 * 1.03;
+      s.rails = null;
+      const p = planMoon(s, id);
+      if ('why' in p) throw new Error(`${id} ${i}: ${p.why}`);
+      const path = predict(s.state(), 'tessel', s.time, p.nodes, 6);
+      const there = path.find((q) => q.body !== 'tessel')!;
+      expect(there.body).toBe(id);
+      expect((there.t0 - s.time) / 86_400).toBeLessThan(days);
+      expect(there.orbit.el.rp).toBeGreaterThan(m.radius + m.maxTerrain);
+      expect(there.orbit.el.rp).toBeLessThan(m.radius + m.maxTerrain + 60_000);
+    }
+  });
 });

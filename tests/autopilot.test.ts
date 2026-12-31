@@ -149,3 +149,25 @@ test('Second Helping lands, fills its tanks and goes on, again and again', () =>
     expect(fly(s, 'orbit')).toMatch(/^In orbit/);
   }
 }, 60_000);
+
+test('parachutes that open late, or over the wall of a canyon, still end in a safe landing', () => {
+  const cases: [() => ReturnType<typeof supper>, number, number, number, number][] = [
+    // A canyon rim that rises to meet a ship whose parachutes have only just filled.
+    [supper, 3, 115200.76401541798, 2.717675052582135, 0.08076843194699307],
+    // Walls of 40 to 60 degrees, where it used to slide with the engine on until the tanks were dry.
+    [farewell, 2, 114737.18199902252, 5.019608827968877, 0.15863055226329273],
+    [farewell, 2, 122311.53611911096, 1.7934984454854852, 0.945619805504391],
+    [farewell, 2, 150294.6921182798, 1.7053837861052639, 0.002697987809170963],
+  ];
+  for (const [make, drop, alt, angle, tilt] of cases) {
+    const s = simFor(placeInOrbit(shipFrom(make()), 'marl', alt, angle, tilt));
+    s.time = 0;
+    for (let i = 0; i < drop; i++) { s.stage(); for (let k = 0; k < 50; k++) s.tick(DT); }
+    s.events.length = 0;
+    const lost: string[] = [];
+    const tick = s.tick.bind(s);
+    s.tick = (dt) => { tick(dt); for (const e of s.events) if (e.kind === 'explode' && e.own !== false) lost.push(e.part); };
+    expect(fly(s, 'land'), `${alt}`).toMatch(/^Down on Marl/);
+    expect(lost, `${alt}`).toEqual([]);
+  }
+}, 60_000);

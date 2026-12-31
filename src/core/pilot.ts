@@ -362,17 +362,19 @@ function beside(s: Sim, at: V3, far: number): V3 | undefined {
   return odd && angleBetween(norm(toFixed(s.body, at, s.time)), odd.dir) * s.body.radius < far ? yard(s.body, odd) : undefined;
 }
 /** The flattest dry spot within `far` metres of a point above the ground, as a direction fixed to the body. */
-function pickNear(s: Sim, at: V3, far: number): V3 {
+function pickNear(s: Sim, at: V3, far: number, down = false): V3 {
   const b = s.body;
   const c = norm(toFixed(b, at, s.time));
   const { east, north } = localFrame(c);
   let best = c;
   let bc = rough(b, c);
+  const here = rawHeight(b, c);
   for (let r = 1; r <= 5 && bc > 0.05; r++) for (let i = 0; i < 12; i++) {
     const a = ((i + r * 0.4) / 12) * Math.PI * 2;
     const d = (far * r) / 5 / b.radius;
     const u = norm(addS(addS(c, east, Math.cos(a) * d), north, Math.sin(a) * d));
-    const k = rough(b, u) + 0.004 * r;
+    // From low over a slope, only a way that does not lead up the slope.
+    const k = rough(b, u) + 0.004 * r + (down ? Math.max(0, rawHeight(b, u) - here) / 50 : 0);
     if (k < bc) { bc = k; best = u; }
   }
   return best;
@@ -502,12 +504,36 @@ function ride(s: Sim, a: AutoState): void {
   const a0 = Math.max(0.2, brakes(s) * 0.7 - b.g);
   // Armed parachutes open below 330 m/s and 3.5 km. The engine only has to help if the air is too slow about it.
   const late = armed ? h < 5000 && speed > 330 && (speed ** 2 - 300 ** 2) / (2 * a0) > (h - 2000) * 0.8 : !open && speed ** 2 / (2 * a0) > room * 0.75 && h < 12_000;
-  if (h < 250 || (late && down > 0)) {
+  // Over high ground the parachutes may still be filling when there is no room left to wait for them.
+  const short = open && !armed && speed > 40 && h < 6000 && speed ** 2 / (2 * a0) > ahead(s, vs) * 0.8;
+  if (h < 250 || ((late || short) && down > 0)) {
     a.step = 'touch';
     // Nobody can choose where the wind sets a ship down, but there may be better ground next door.
     a.aim = open ? undefined : beside(s, s.ship.pos, SIDE(b));
     if (!a.aim && h < 400 && speed < 40) a.aim = pickNear(s, s.ship.pos, 160);
   }
+}
+
+/** Steeper than this and a ship slides or topples, rad. */
+const STEEP = 0.4;
+const steep = (s: Sim): boolean => {
+  const f = toFixed(s.body, s.ship.pos, s.time);
+  const g = groundAt(s.body, f);
+  return !g.water && angleBetween(g.normal, norm(f)) > STEEP;
+};
+/** How far it is to the ground along the way the ship is going, m. A cliff may be much closer than the ground below. */
+function ahead(s: Sim, vs: V3): number {
+  const b = s.body;
+  const speed = len(vs);
+  const under = s.groundHeight();
+  const off = Math.max(0, len(s.ship.pos) - b.radius - rawHeight(b, norm(toFixed(b, s.ship.pos, s.time))) - under);
+  const most = Math.min(8000, (under * 1.5 + 200) * speed / Math.max(1, -dot(vs, norm(s.ship.pos))));
+  for (let i = 1; i <= 24; i++) {
+    const d = (most * i) / 24;
+    const p = toFixed(b, addS(s.ship.pos, vs, d / speed), s.time);
+    if (len(p) - off - b.radius < rawHeight(b, norm(p))) return (most * (i - 0.5)) / 24;
+  }
+  return most;
 }
 
 const brakes = (s: Sim): number => engineForce(s) / s.ship.mass;
@@ -525,6 +551,9 @@ function touch(s: Sim, a: AutoState): void {
   const h = s.groundHeight();
   const reach = Math.min(reachable(a), brakes(s) * 0.6);
   if (!a.aim && b.atmo && s.odd && vh < 60 && h > 60) a.aim = beside(s, v.pos, SIDE(b));
+  // The wind may have brought it over the wall of a canyon, where nothing can stand: fly on to flatter ground.
+  const wall = h < 350 && vh < 40 && brakes(s) > gravity(s) * 1.4 && steep(s);
+  if (wall && !a.aim) a.aim = pickNear(s, v.pos, SIDE(b), true);
   let on = a.aim ? toSite(s, a.aim) : null;
   // Gone past it: a place near where the ship will stop beats flying back.
   if (on && h > 200 && vh > 15 && dot(side, on.to) < 0) {
@@ -540,6 +569,17 @@ function touch(s: Sim, a: AutoState): void {
     if (!engineAhead(s) && !a.wait) finish(s, 'Out of propellant. Autopilot off.');
     return;
   }
+  const speed = len(vs);
+  if (speed > 30 && vr < 0 && v.parts.some((p) => p.chute === 'open' || p.chute === 'reefed')) {
+    // Open parachutes hold the nose against the wind, so brake straight along the path and leave the rest for later.
+    const path = Math.max(8, ahead(s, vs) - 30);
+    const need = (speed ** 2 - 15 ** 2) / (2 * path);
+    a.say = 'Braking under the parachutes';
+    s.ctl.hold = 'custom';
+    s.holdDir = norm(scale(vs, -1));
+    s.ctl.throttle = need > (T - gravity(s)) * 0.55 && angleBetween(nose(v), s.holdDir) < 0.6 ? clamp((need + gravity(s)) / T, 0, 1) : 0;
+    return;
+  }
   const g = gravity(s) - (vh * vh) / len(v.pos);
   // Sideways: arrive over the spot with nothing left.
   let push = scale(side, -0.9);
@@ -548,16 +588,18 @@ function touch(s: Sim, a: AutoState): void {
     const slowing = want < on.d / 5 - 0.01 ? reach : want / 5;
     push = addS(scale(sub(scale(on.to, want), side), 0.7), on.to, -slowing);
   }
+  const cross = wall && !!on && on.d > 25;
   // Down: as fast as the engine can still stop, but not before the spot is near.
   const height = on && h > 60 ? Math.min(h, len(v.pos) - on.ground) : h;
   const spare = Math.max(0.08 * gravity(s), (T * 0.85 - gravity(s)) * 0.7);
-  const near = !on || h < 150 || on.d < height * 1.2;
+  const near = !on || (!cross && h < 150) || on.d < height * 1.2 && !cross;
   // Swinging the ship upright takes a few seconds, and it keeps falling meanwhile.
   const swing = Math.max(0, -vr) * (0.7 + 2.6 * clamp(1 - dot(nose(v), up), 0, 1.4));
-  const fall = Math.sqrt(2 * spare * Math.max(0, height - 14 - swing)) + 1.1;
+  const fall = Math.sqrt(2 * spare * Math.max(0, height - (cross ? 70 : 14) - swing)) + 1.1;
   const want = near ? -fall : -Math.min(fall, clamp((len(v.pos) - b.radius - b.maxTerrain - 700) / 25, 0, 40));
+  const rise = !cross ? want : h > 90 ? -fall : clamp((80 - h) / 4, -12, 8);
   // On the way there height is corrected gently: a heavy ship cannot swing between up and sideways and back.
-  const lift = near ? clamp(g + (want - vr) * 1.2, 0, T) : clamp(g + (want - vr) * 0.3, 0, Math.min(T, g + T * 0.4));
+  const lift = near || (cross && vr < -8) ? clamp(g + (rise - vr) * 1.2, 0, T) : clamp(g + (rise - vr) * (cross ? 1 : 0.3), 0, Math.min(T, g + T * 0.4));
   const most = Math.sqrt(Math.max(0.01, T * T - lift * lift));
   // Close to the ground stay nearly upright.
   const tip = h < 120 ? Math.max(lift, gravity(s) * 0.5) * 0.35 : most;
@@ -565,7 +607,7 @@ function touch(s: Sim, a: AutoState): void {
   if (m > Math.min(most, tip)) push = scale(push, Math.min(most, tip) / m);
   const cmd = addS(push, up, lift);
   const c = len(cmd);
-  a.say = !near ? `Braking, ${Math.round(vh)} m/s to go` : h > 60 ? `Going down, ${h > 1000 ? `${(h / 1000).toFixed(1)} km` : `${Math.round(h)} m`} to go` : 'Touching down';
+  a.say = cross ? 'Too steep here, moving over' : !near ? `Braking, ${Math.round(vh)} m/s to go` : h > 60 ? `Going down, ${h > 1000 ? `${(h / 1000).toFixed(1)} km` : `${Math.round(h)} m`} to go` : 'Touching down';
   s.ctl.hold = 'custom';
   if (h < 0.15 && vr > -1.6) { s.ctl.throttle = 0; s.holdDir = up; return; }
   if (c < 0.06 * T) {
