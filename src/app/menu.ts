@@ -8,13 +8,10 @@ import { V3, add, cross, norm, scale } from '../core/vec';
 import { partObject } from '../render/vesselview';
 import { h, money } from '../ui/dom';
 import { fovFor, layout } from '../ui/layout';
+import { LOGO } from '../ui/logo';
 import { showMissions } from '../ui/missions';
 import type { Screen } from './app';
 import type { Game } from './game';
-
-const LOGO = `<svg viewBox="0 0 420 132" role="img" aria-label="Just Add Thrust">
-<g transform="translate(0 22)"><ellipse cx="50" cy="48" rx="44" ry="25" transform="rotate(-28 50 48)" fill="none" stroke="#f8ead0" stroke-width="4.5"/><circle cx="33" cy="57" r="12.5" fill="#e8642c"/><circle cx="88.8" cy="27.4" r="6.4" fill="#63cfc0"/></g>
-<g font-family="Jost Variable, Futura, sans-serif" font-weight="800" fill="#f8ead0"><text x="112" y="112" font-size="108" letter-spacing="-2">Thrust</text><text x="227" y="48" font-size="38" letter-spacing="-.4" fill="#f0b344">Just Add</text></g></svg>`;
 
 export class MenuScreen implements Screen {
   private root: HTMLElement;
