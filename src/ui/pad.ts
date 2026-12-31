@@ -25,8 +25,11 @@ export class Pad {
   sz = 0;
   /** the stick slides the ship instead of turning it */
   slide = false;
+  /** feet or wheels: the stick points where to go */
+  private gait: 'fly' | 'walk' | 'drive' = 'fly';
   private slideBtn: HTMLElement;
   private rollNames: HTMLElement[] = [];
+  private arrows: [HTMLElement, HTMLElement][] = [];
   readonly nodes: HTMLElement[];
   private knob = h('i');
   private fill = h('i');
@@ -44,7 +47,7 @@ export class Pad {
       if (L > 1) { x /= L; y /= L; }
       this.knob.style.transform = `translate(${(x * r.width * 0.36).toFixed(1)}px, ${(y * r.height * 0.36).toFixed(1)}px)`;
       const c = stickCurve(x, y);
-      if (this.slide) { this.sx = c.x; this.sz = -c.y; return; }
+      if (this.slide || this.gait !== 'fly') { this.sx = c.x; this.sz = -c.y; return; }
       // Right is D, up is W.
       this.yaw = -c.x;
       this.pitch = this.flip ? -c.y : c.y;
@@ -57,8 +60,12 @@ export class Pad {
     const turn = (dir: number, name: string, ic: string): HTMLElement => {
       const word = h('small', null, 'roll');
       this.rollNames.push(word);
-      const b = h('button', { class: 'roll', 'aria-label': name }, icon(ic, 20) as unknown as Node, word);
-      this.track(b, () => { if (this.slide) this.sy = dir; else this.roll = dir; }, () => { this.roll = this.sy = 0; });
+      const a = icon(ic, 20) as unknown as HTMLElement;
+      const u = icon(dir > 0 ? 'up' : 'down', 20) as unknown as HTMLElement;
+      u.classList.add('hidden');
+      this.arrows.push([a, u]);
+      const b = h('button', { class: 'roll', 'aria-label': name }, a, u, word);
+      this.track(b, () => { if (this.slide || this.gait === 'walk') this.sy = dir; else this.roll = dir; }, () => { this.roll = this.sy = 0; });
       return b;
     };
     this.slideBtn = h('button', { class: 'roll slide hidden', 'aria-label': 'Slide with small thrusters', onclick: () => { this.slideBtn.blur(); this.setSlide(!this.slide); } }, icon('slide', 20) as unknown as Node, h('small', null, 'slide'));
@@ -70,9 +77,20 @@ export class Pad {
     this.release();
     this.slide = on;
     flag(this.slideBtn, 'on', on);
-    text(this.rollNames[0], on ? 'back' : 'roll');
-    text(this.rollNames[1], on ? 'ahead' : 'roll');
-    text(this.stickWord, on ? 'up' : 'nose down');
+    this.words();
+  }
+  private words(): void {
+    const w = this.gait === 'walk';
+    text(this.rollNames[0], w ? 'down' : this.slide ? 'back' : 'roll');
+    text(this.rollNames[1], w ? 'jump' : this.slide ? 'ahead' : 'roll');
+    text(this.stickWord, this.gait !== 'fly' ? 'go' : this.slide ? 'up' : 'nose down');
+    this.arrows.forEach((a, i) => { flag(a[0], 'hidden', w); flag(a[1], 'hidden', !w); void i; });
+  }
+  setGait(g: 'fly' | 'walk' | 'drive'): void {
+    if (g === this.gait) return;
+    this.release();
+    this.gait = g;
+    this.words();
   }
   /** Offer the slide switch only to ships with small thrusters. */
   canSlide(yes: boolean): void {

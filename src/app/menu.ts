@@ -10,7 +10,6 @@ import { partObject } from '../render/vesselview';
 import { h, money } from '../ui/dom';
 import { fovFor, layout } from '../ui/layout';
 import { LOGO } from '../ui/logo';
-import { showMissions } from '../ui/missions';
 import type { Screen } from './app';
 import type { Game } from './game';
 
@@ -53,7 +52,8 @@ export class MenuScreen implements Screen {
         item('Practice', `${Object.keys(game.book).length} of ${DRILLS.length} flown. Dock, land and come home`, () => game.practice()),
         item('Sandbox', 'Every part, no budget', () => game.hangar('sandbox'))),
       h('div', { class: 'menu-row' },
-        h('button', { onclick: () => showMissions(app, c) }, 'Mission board'),
+        h('button', { onclick: () => game.missions() }, 'Mission board'),
+        h('button', { onclick: () => game.logbook() }, 'Logbook'),
         h('button', { onclick: () => game.settings() }, 'Settings'),
         h('button', { onclick: () => game.help() }, 'Controls'),
         !fresh ? h('button', { onclick: () => this.reset() }, 'Start over') : null));

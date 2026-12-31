@@ -1,5 +1,5 @@
 /** Rocket designs: a tree of parts plus an ordered stage list, with the editing operations the hangar uses. */
-import { LATCH_OUT, PART, PartDef, StackNode, radiusAt, sideOffset } from './parts';
+import { LATCH_OUT, PART, PARTS, PartDef, StackNode, radiusAt, sideOffset } from './parts';
 import { V3, add, clone, rotY, sub, v3 } from './vec';
 
 export type Joint =
@@ -379,7 +379,7 @@ export function parseDesign(raw: unknown): Design | null {
     if (!e || typeof e !== 'object') return null;
     const q = e as Record<string, unknown>;
     const pos = q.pos as Record<string, unknown> | undefined;
-    if (!num(q.id) || ids.has(q.id) || typeof q.type !== 'string' || !Object.hasOwn(PART, q.type) || !num(q.yaw)) return null;
+    if (!num(q.id) || ids.has(q.id) || typeof q.type !== 'string' || !PARTS.some((k) => k.id === q.type) || !num(q.yaw)) return null;
     if (!pos || !num(pos.x) || !num(pos.y) || !num(pos.z)) return null;
     const j = q.joint as Record<string, unknown> | undefined;
     const isNode = (n: unknown): n is StackNode => n === 'top' || n === 'bottom';

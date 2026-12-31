@@ -241,6 +241,70 @@ function build(id: string): Model {
       // The moving strut is separate; this is only the hip.
       m.box(0.14, 0.5, 0.26, C.dark, -0.05, 0.4, 0).cyl(0.09, 0.09, 0.32, C.mustard, 0.0, 0.45, 0, 10, 0, 0, Math.PI / 2);
       break;
+    case 'legL':
+      m.box(0.18, 0.7, 0.34, C.dark, -0.07, 0.42, 0).cyl(0.12, 0.12, 0.42, C.teal, 0.0, 0.45, 0, 10, 0, 0, Math.PI / 2);
+      break;
+    case 'tankT': tank(m, d, C.cream, C.mustard); break;
+    case 'tankL': tank(m, d, C.cream, C.teal); break;
+    case 'spark': {
+      m.lathe([[0, 0.12, C.dark], [0.28, 0.12, C.dark], [0.34, 0.2, C.mustard], [0.34, h, C.dark], [0, h, C.dark]], SEG);
+      m.geo(new THREE.TorusGeometry(0.17, 0.03, 6, 16), C.steel, at(0, 0.02, 0, 0, 0, Math.PI / 2));
+      m.cyl(0.07, 0.07, 0.26, C.mustard, 0.2, 0.05, 0.06, 8);
+      bell(m, 0.14, 0.14 + h, 0.09, d.engine!.exit, C.rust);
+      break;
+    }
+    case 'kettle': {
+      // A round boiler with rivets, and a long nozzle under it.
+      m.lathe([[0, 0.05, C.dark], [0.36, 0.05, C.dark], [0.5, 0.25, C.rust], [0.54, 0.5, C.orange], [0.5, 0.78, C.rust], [0.5, h - 0.12, C.dark], [0.5, h, C.dark], [0, h, C.dark]], SEG, undefined, (i, k) => (k === 3 && i % 4 === 0 ? C.mustard : null));
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; m.ball(0.04, C.steel, Math.cos(a) * 0.545, 0.5, Math.sin(a) * 0.545, 0); }
+      m.bar(vec(0.42, 0.75, 0.2), vec(0.62, 0.35, 0.3), 0.05, C.steel).bar(vec(0.62, 0.35, 0.3), vec(0.3, -0.1, 0.14), 0.05, C.steel);
+      m.geo(new THREE.TorusGeometry(0.2, 0.04, 6, 18), C.steel, at(0, -0.08, 0, 0, 0, Math.PI / 2));
+      bell(m, 0.08, 0.08 + h, 0.1, d.engine!.exit, C.steel);
+      break;
+    }
+    case 'lab': {
+      const w = (i: number): boolean => i % 6 === 1 || i % 6 === 2;
+      m.lathe([[0, -h, C.dark], [d.r * 0.95, -h, C.dark], [d.r, -h + 0.1, C.teal], [d.r, -h + 0.34, C.cream], [d.r, -0.15, C.dark], [d.r, 0.4, C.dark], [d.r, h - 0.34, C.cream], [d.r, h - 0.1, C.teal], [d.r * 0.95, h, C.dark], [0, h, C.dark]], 24, undefined, (i, k) => (k === 4 ? (w(i) ? C.glass : C.cream) : k === 3 || k === 5 ? C.cream : null));
+      for (let i = 0; i < 4; i++) { const a = ((i * 6 + 5) / 24) * Math.PI * 2 + 0.13; m.box(0.08, 0.9, 0.3, C.orange, Math.cos(a) * (d.r + 0.01), 0.1, -Math.sin(a) * (d.r + 0.01), a); }
+      break;
+    }
+    case 'hub': {
+      m.lathe([[0, -h, C.dark], [d.r * 0.9, -h, C.dark], [d.r, -h + 0.12, C.orange], [d.r, -h + 0.28, C.cream], [d.r, h - 0.28, C.cream], [d.r, h - 0.12, C.orange], [d.r * 0.9, h, C.dark], [0, h, C.dark]], 24);
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; m.cyl(0.58, 0.58, 0.05, C.dark, Math.cos(a) * d.r, 0, -Math.sin(a) * d.r, 18, a, Math.PI / 2).cyl(0.5, 0.5, 0.07, C.steel, Math.cos(a) * d.r, 0, -Math.sin(a) * d.r, 18, a, Math.PI / 2); }
+      break;
+    }
+    case 'adapt':
+      m.lathe([[0, -h, C.dark], [d.r * 0.96, -h, C.dark], [d.r, -h + 0.06, C.orange], [d.r * 0.95, -h + 0.14, C.cream], [d.rTop + 0.05, h - 0.12, C.orange], [d.rTop, h - 0.04, C.dark], [d.rTop * 0.94, h, C.dark], [0, h, C.dark]], SEG, undefined, (i, k) => (k === 3 && i % 5 === 0 ? C.mustard : null));
+      break;
+    case 'drogue':
+      m.lathe([[0, -h, C.dark], [0.13, -h, C.dark], [0.15, -h + 0.05, C.teal], [0.15, h - 0.14, C.cream], [0.08, h - 0.02, C.teal], [0, h, C.teal]], 12);
+      m.box(0.08, 0.3, 0.18, C.dark, -0.13, 0, 0);
+      break;
+    case 'roller':
+      // The swivel and tyre move, so they are drawn apart. This is the arm.
+      m.box(0.12, 0.34, 0.3, C.dark, -0.1, 0.02, 0).bar(vec(-0.06, 0.1, 0.09), vec(d.wheel!.out, -0.18, 0.05), 0.045, C.cream).bar(vec(-0.06, 0.1, -0.09), vec(d.wheel!.out, -0.18, -0.05), 0.045, C.cream);
+      m.bar(vec(-0.06, -0.14, 0), vec(d.wheel!.out, -0.24, 0), 0.03, C.steel).cyl(0.09, 0.09, 0.2, C.orange, d.wheel!.out, -0.2, 0, 10);
+      break;
+    case 'thermo':
+      m.box(0.05, 0.42, 0.14, C.cream, -0.05, 0, 0).cyl(0.028, 0.028, 0.34, C.glass, 0.0, 0.05, 0, 8).cyl(0.014, 0.014, 0.24, C.red, 0.026, 0.0, 0, 6).ball(0.05, C.red, 0.0, -0.16, 0, 1);
+      break;
+    case 'sniff':
+      m.box(0.16, 0.26, 0.2, C.teal, -0.05, 0, 0).cyl(0.05, 0.09, 0.14, C.mustard, 0.08, 0.02, 0, 10, 0, -Math.PI / 2).cyl(0.035, 0.035, 0.02, C.soot, 0.155, 0.02, 0, 8, 0, -Math.PI / 2).box(0.1, 0.03, 0.24, C.cream, -0.03, 0.15, 0);
+      break;
+    case 'ear':
+      m.box(0.08, 0.3, 0.22, C.dark, -0.12, 0.05, 0).cyl(0.11, 0.15, 0.2, C.orange, 0.02, 0.02, 0, 12).cyl(0.16, 0.16, 0.04, C.steel, 0.02, -0.1, 0, 12).cyl(0.02, 0.05, 0.14, C.steel, 0.02, -0.19, 0, 8).ball(0.06, C.mustard, 0.02, 0.14, 0, 1);
+      break;
+    case 'eye':
+      m.box(0.08, 0.3, 0.2, C.dark, -0.13, 0, 0).cyl(0.13, 0.11, 0.42, C.cream, 0.02, 0.03, 0, 12).cyl(0.145, 0.145, 0.05, C.orange, 0.02, 0.22, 0, 12).cyl(0.115, 0.115, 0.02, C.glass, 0.02, 0.25, 0, 12);
+      break;
+    case 'bolt': m.add(boltModel(), at(0, -0.32, 0)); break;
+    case 'flag': {
+      m.cyl(0.014, 0.018, d.h, C.steel, 0, 0, 0, 6).ball(0.03, C.mustard, 0, h, 0, 0);
+      // Held out by a wire along the top, since most moons have no wind.
+      for (const [y, c] of [[h - 0.1, C.orange], [h - 0.23, C.cream], [h - 0.36, C.teal]] as [number, number][]) m.box(0.62, 0.13, 0.012, c, 0.32, y, 0);
+      m.cyl(0.1, 0.1, 0.014, C.mustard, 0.3, h - 0.23, 0, 6, 0, 0, Math.PI / 2);
+      break;
+    }
     default:
       m.cyl(d.rTop, d.r, d.h, C.cream);
   }
@@ -252,6 +316,35 @@ export function partGeometry(id: string): THREE.BufferGeometry {
   if (!g) {
     g = build(id).build();
     cache.set(id, g);
+  }
+  return g;
+}
+
+const COATS: [number, number][] = [[C.orange, C.teal], [C.teal, C.mustard], [C.mustard, C.red], [C.cream, C.orange], [C.red, C.cream], [C.steel, C.mustard]];
+/** A Bolt in its own colours, always the same for the same name. */
+export function boltGeometry(name: string): THREE.BufferGeometry {
+  let n = 7;
+  for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) % 9973;
+  const k = n % COATS.length;
+  let g = cache.get(`bolt:${k}`);
+  if (!g) {
+    const m = new Model().add(boltModel(...COATS[k]), at(0, -0.32, 0));
+    // The jetpack.
+    m.box(0.12, 0.24, 0.24, C.dark, -0.2, 0.03, 0).cyl(0.05, 0.05, 0.24, C.cream, -0.25, 0.04, 0.07, 8).cyl(0.05, 0.05, 0.24, C.cream, -0.25, 0.04, -0.07, 8);
+    g = m.build();
+    cache.set(`bolt:${k}`, g);
+  }
+  return g;
+}
+/** The rolling part of a rover wheel. Turns about its own Z axis. */
+export function tyreGeometry(r: number): THREE.BufferGeometry {
+  let g = cache.get('tyre');
+  if (!g) {
+    const m = new Model();
+    m.geo(new THREE.TorusGeometry(r - 0.09, 0.09, 8, 18), C.dark).cyl(r - 0.12, r - 0.12, 0.09, C.cream, 0, 0, 0, 12, 0, 0, Math.PI / 2).cyl(0.07, 0.07, 0.16, C.orange, 0, 0, 0, 8, 0, 0, Math.PI / 2);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; m.box(0.03, 0.05, 0.17, C.brown, Math.cos(a) * r, Math.sin(a) * r, 0, 0, a + Math.PI / 2); }
+    g = m.build();
+    cache.set('tyre', g);
   }
   return g;
 }

@@ -7,7 +7,8 @@ import { StageStat, stageStats } from '../core/staging';
 import { nodeSize } from '../core/trajectory';
 import { addS, dot, len, norm, qrot, scale, sub, v3 } from '../core/vec';
 import { localFrame } from '../core/bodies';
-import { VPart, dockFaces, dockLinks } from '../core/vessel';
+import { VPart, dockFaces } from '../core/vessel';
+import { PUFF, isBolt, isFlag } from '../core/crew';
 import { clock, dist, flag, h, signed, span, speed, text } from './dom';
 import { TINT, icon } from './icons';
 import { Edges, layout, plus } from './layout';
@@ -27,11 +28,12 @@ export interface HudActions {
   frame(): void;
   dropNode(): void;
   warpNext(): void;
-  recover(): void;
   missions(): void;
   auto(mode: AutoMode | null): void;
   ship(): void;
 }
+
+export interface Deed { id: string; label: string; tip?: string; key?: string; /** why it cannot be done just now */ off?: string; main?: boolean; run(): void }
 
 const HOLDS: { id: Hold; name: string; tip: string }[] = [
   { id: 'stability', name: 'Steady', tip: 'Steady (T): stop turning and hold this attitude' },
@@ -125,7 +127,9 @@ export class Hud {
   private nodeDv = h('b');
   private nodeT = h('span');
   private nodeBar = h('i');
-  private home: HTMLButtonElement;
+  private deeds = h('div', { class: 'deeds hidden' });
+  private deedKey = '';
+  private fuelWord: HTMLElement;
   private goal = h('button', { class: 'goal panel hidden', title: 'Mission board' });
   private stageBtn: HTMLElement;
   /** a warning is showing */
@@ -143,6 +147,7 @@ export class Hud {
   private meetDist = h('b');
   private meetTxt = h('span');
   private meetSay = h('span', { class: 'say' });
+  private meetRow: HTMLElement;
   private meetBtns: [AutoMode | null, HTMLButtonElement][] = [];
 
   constructor(act: HudActions, private pad: Pad) {
@@ -175,7 +180,7 @@ export class Hud {
       h('section', { class: 'panel left' },
         h('div', { class: 'grid' }, this.alt.root, this.spd.root, this.ground.root, this.climb.root), holdRow),
       h('div', { class: 'ball' }, this.hole, svg as unknown as Node, this.head,
-        h('div', { class: 'tag thr' }, this.thrTxt, h('small', null, 'throttle')), h('div', { class: 'tag fuel' }, this.fuelTxt, h('small', null, 'stage fuel'))),
+        h('div', { class: 'tag thr' }, this.thrTxt, h('small', null, 'throttle')), h('div', { class: 'tag fuel' }, this.fuelTxt, this.fuelWord = h('small', null, 'stage fuel'))),
       h('section', { class: 'panel right' },
         h('div', { class: 'grid' }, this.ap.root, this.pe.root, this.dv.root, this.twr.root),
         h('div', { class: 'bars' }, this.heat.root, this.g.root, this.legsBtn)));
@@ -191,7 +196,7 @@ export class Hud {
         h('button', { class: 'nudge', 'aria-label': 'Speed time up', onclick: () => act.warp(1) }, icon('plus', 18) as unknown as Node)));
     this.mapBtn = btn('map', 'Map (M)', () => act.map?.());
     flag(this.mapBtn, 'hidden', !act.map);
-    const menu = h('div', { class: 'corner' }, this.mapBtn, btn('save', 'Quicksave (F6)', act.save, 'extra'), btn('load', 'Quickload (F8)', act.load, 'extra'), btn('help', 'Controls (H)', act.help, 'extra'), this.shipBtn = btn('ports', 'Docked ships, propellant and other ships (V)', act.ship, 'hidden'), btn('pause', 'Pause (Esc)', act.pause));
+    const menu = h('div', { class: 'corner' }, this.mapBtn, btn('save', 'Quicksave (F6)', act.save, 'extra'), btn('load', 'Quickload (F8)', act.load, 'extra'), btn('help', 'Controls (H)', act.help, 'extra'), this.shipBtn = btn('ports', 'Crew, docked ships and other ships (V)', act.ship, 'hidden'), btn('pause', 'Pause (Esc)', act.pause));
 
     this.node.append(
       h('div', { class: 'node-head' }, icon('maneuver', 16, TINT.maneuver) as unknown as Node, h('span', null, 'Maneuver'), this.nodeDv),
@@ -202,7 +207,6 @@ export class Hud {
         h('button', { class: 'small', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.dropNode(); } }, 'Remove')));
     const rail = h('div', { class: 'rail' }, this.node, this.ladder,
       this.stageBtn = h('button', { class: 'stage-btn', title: 'Fire the next stage', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.stage(); } }, h('span', null, 'Stage'), h('kbd', null, 'Space')));
-    this.home = h('button', { class: 'recover hidden', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.recover(); } }, 'Recover the ship');
     this.goal.addEventListener('click', () => { this.goal.blur(); act.missions(); });
     const pilot = (mode: AutoMode | null, label: string, tip: string): HTMLButtonElement => {
       const b = h('button', { class: 'small', 'data-auto': mode ?? 'stop', title: tip, onclick: () => { b.blur(); act.auto(mode); } }, label);
@@ -210,9 +214,18 @@ export class Hud {
       return b;
     };
     this.meet.append(h('div', { class: 'node-head' }, icon('target', 16, TINT.target) as unknown as Node, this.meetName, this.meetDist), this.meetTxt, this.meetSay,
-      h('div', { class: 'row' }, pilot('approach', 'Close in', 'Fly to about 100 m from the target and stop there'), pilot('match', 'Match', 'Stop moving relative to the target'), pilot('dock', 'Dock', 'Line up the ports and join the ships'), pilot(null, 'Take over', 'Switch the autopilot off')));
+      this.meetRow = h('div', { class: 'row' }, pilot('approach', 'Close in', 'Fly to about 100 m from the target and stop there'), pilot('match', 'Match', 'Stop moving relative to the target'), pilot('dock', 'Dock', 'Line up the ports and join the ships'), pilot(null, 'Take over', 'Switch the autopilot off')));
     this.side.append(this.meet, this.goal);
-    this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, this.home, dash, ...pad.nodes);
+    this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, this.deeds, dash, ...pad.nodes);
+  }
+
+  /** Things that can be done here and now, as buttons over the picture. */
+  setDeeds(list: Deed[]): void {
+    const key = list.map((d) => d.label + (d.off ?? '')).join('|');
+    if (key === this.deedKey) return;
+    this.deedKey = key;
+    flag(this.deeds, 'hidden', !list.length);
+    this.deeds.replaceChildren(...list.map((d) => h('button', { class: `deed${d.main ? ' recover' : ''}${d.off ? ' off' : ''}`, 'data-deed': d.id, title: d.off ?? d.tip ?? '', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); d.run(); } }, d.label, d.key ? h('kbd', null, d.key) : null)));
   }
 
   /** The mission being worked on, or nothing. */
@@ -247,7 +260,12 @@ export class Hud {
     if (this.slow < 0.1) return;
     this.slow = 0;
 
-    flag(this.home, 'hidden', !(v.rest && v.body === 'tessel' && sim.launched !== null && !sim.over));
+    const afoot = isBolt(v);
+    const drives = !afoot && sim.canDrive();
+    flag(this.root, 'afoot', afoot);
+    flag(this.root, 'roving', drives);
+    text(this.fuelWord, afoot ? 'jetpack' : 'stage fuel');
+    this.pad.setGait(afoot ? 'walk' : drives ? 'drive' : 'fly');
     const up = norm(v.pos);
     const alt = sim.altitude;
     const gh = Math.max(0, sim.groundHeight());
@@ -283,7 +301,7 @@ export class Hud {
 
     const key = v.stages.length + ':' + v.parts.length;
     if (key !== this.stageKey) { this.stageKey = key; this.stageCap = 0; }
-    const left = this.stageFuel(sim);
+    const left = afoot ? { fuel: v.parts[0].fuel, cap: PUFF } : this.stageFuel(sim);
     this.stageCap = Math.max(this.stageCap, left.cap);
     const k = this.stageCap > 0 ? left.fuel / this.stageCap : 0;
     gauge(this.fuel, k);
@@ -310,7 +328,7 @@ export class Hud {
     this.drawLadder(sim);
     this.drawNode(sim);
     this.drawMeet(sim);
-    flag(this.shipBtn, 'hidden', !!sim.over || (!sim.fleet.length && !dockLinks(v).length));
+    flag(this.shipBtn, 'hidden', !!sim.over || sim.launched === null || (afoot && !sim.fleet.some((x) => !isFlag(x))));
     this.pad.canSlide(v.parts.some((p) => PART[p.type].rcs));
     const warn = sim.over ? '' : sim.airLoad > 0.7 ? 'Too much side load: point into the wind' : sim.heat > 0.8 ? 'Overheating' : '';
     text(this.alarm, warn);
@@ -323,6 +341,8 @@ export class Hud {
     const v = sim.ship;
     if (sim.over) return 'signal lost';
     if (sim.launched === null) return 'on the pad';
+    if (isBolt(v) && sim.walkGround) return `on foot on ${b}`;
+    if (sim.wheeling && len(sim.drive) > 0.1) return `driving on ${b}`;
     if (v.rest) return v.rest.water ? `afloat on ${b}` : `landed on ${b}`;
     const el = sim.orbit().el;
     const floor = sim.body.radius + (sim.body.atmo?.top ?? 0);
@@ -402,6 +422,7 @@ export class Hud {
     text(this.meetTxt, `${close >= 0 ? 'Closing' : 'Leaving'} ${speed(Math.abs(close))}, drift ${speed(drift)}`);
     const a = sim.auto && sim.auto.mode !== 'node' ? sim.auto : null;
     text(this.meetSay, a?.say ?? '');
+    flag(this.meetRow, 'hidden', isBolt(sim.ship));
     for (const [m, b] of this.meetBtns) {
       flag(b, 'hidden', m === null ? !a : !!a || (m === 'dock' && (!dockFaces(sim.ship).length || !dockFaces(t).length)));
       // A greyed button would hide the reason, so it stays pressable and explains itself.

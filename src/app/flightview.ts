@@ -1,8 +1,9 @@
 /** Everything needed to draw a running simulation from outside: interpolation, camera, vessels and effects. */
 import { BodyId, airPressure, localFrame } from '../core/bodies';
 import { DT, Sim } from '../core/sim';
-import { Quat, V3, add, addS, clamp, len, lerp3, qnorm, qrot, qrotInv, qslerp, scale, sub, v3 } from '../core/vec';
-import type { Vessel } from '../core/vessel';
+import { Quat, V3, add, addS, clamp, dot, len, lerp3, qnorm, qrot, qrotInv, qslerp, scale, sub, v3 } from '../core/vec';
+import { isBolt } from '../core/crew';
+import { Vessel } from '../core/vessel';
 import { VesselView } from '../render/vesselview';
 import { WorldView } from '../render/world';
 import { FlightFx } from './fx';
@@ -60,8 +61,36 @@ export class FlightView {
     this.fx.clear();
     this.origin = this.sim.ship.pos;
     this.q = this.sim.ship.q;
-    this.dist = clamp(this.dist, this.sim.ship.size * 1.2, Math.max(40, this.sim.ship.size * 5));
+    if (isBolt(this.sim.ship)) { this.wide = this.dist; this.dist = 6.5; } else {
+      if (this.wide) this.dist = this.wide;
+      this.wide = 0;
+      this.dist = clamp(this.dist, this.sim.ship.size * 1.2, Math.max(40, this.sim.ship.size * 5));
+    }
   }
+  /** camera distance to go back to when the Bolt is home */
+  private wide = 0;
+  /** Which way is ahead and right in the picture, along the ground or freely in space. */
+  heading(free: boolean): { ahead: V3; right: V3 } {
+    const f = localFrame(this.origin);
+    const ce = free ? Math.cos(this.el) : 1;
+    const ahead = add(add(scale(f.east, -Math.cos(this.az) * ce), scale(f.north, -Math.sin(this.az) * ce)), scale(f.up, free ? -Math.sin(this.el) : 0));
+    return { ahead, right: add(scale(f.east, -Math.sin(this.az)), scale(f.north, Math.cos(this.az))) };
+  }
+  /** Swing round behind the way it is going, unless the player is looking about. */
+  chase(dt: number): void {
+    const s = this.sim;
+    const f = localFrame(this.origin);
+    const go = s.surfaceVelocity();
+    const e = dot(go, f.east);
+    const n = dot(go, f.north);
+    if (performance.now() - this.looked < 2500 || Math.hypot(e, n) < 1) return;
+    let off = Math.atan2(-n, -e) - this.az;
+    off -= Math.round(off / (Math.PI * 2)) * Math.PI * 2;
+    // Leave it be when driving toward the camera, so reversing does not spin the picture.
+    if (Math.abs(off) > 2.4) return;
+    this.az += off * Math.min(1, dt * 0.7);
+  }
+  private looked = -1e9;
 
   private mark(): void {
     const s = this.sim;
@@ -98,8 +127,9 @@ export class FlightView {
     if (n === 10) this.acc = Math.min(this.acc, DT);
   }
 
-  zoom(f: number): void { this.dist = clamp(this.dist * f, Math.max(3.5, this.sim.ship.size * 0.8), 4000); }
+  zoom(f: number): void { this.dist = clamp(this.dist * f, Math.max(isBolt(this.sim.ship) ? 2.4 : 3.5, this.sim.ship.size * 0.8), 4000); }
   orbit(dx: number, dy: number): void {
+    this.looked = performance.now();
     this.az -= dx * 0.006;
     this.el = clamp(this.el + dy * 0.005, -1.45, 1.5);
   }
@@ -166,7 +196,7 @@ export class FlightView {
       view.group.quaternion.set(p.q.x, p.q.y, p.q.z, p.q.w);
       const mine = v === s.ship;
       const wind = v.rest ? null : qrotInv(p.q, s.surfaceVelocity(v));
-      view.update(v, { throttle: mine ? s.ctl.throttle : 0, pressure: press, steer: mine ? s.steer : v3(), time: this.clock, wind }, (q) => s.hasFuel(v, q));
+      view.update(v, { throttle: mine ? s.ctl.throttle : 0, pressure: press, steer: mine ? s.steer : v3(), time: this.clock, wind, walk: mine && s.walkGround && wind ? Math.min(1, len(wind) / 2) : 0 }, (q) => s.hasFuel(v, q));
       ships.push({ v, at, q: p.q });
     }
 
@@ -197,7 +227,8 @@ export class FlightView {
     const wp = add(this.origin, c);
     const floor = WorldView.floor(s.body, wp, this.time);
     const h = Math.sqrt(wp.x * wp.x + wp.y * wp.y + wp.z * wp.z) - floor;
-    if (h < 1.6) c = addS(c, f.up, 1.6 - h);
+    const least = isBolt(s.ship) ? 0.7 : 1.6;
+    if (h < least) c = addS(c, f.up, least - h);
     cam.position.set(c.x, c.y, c.z);
     cam.up.set(f.up.x, f.up.y, f.up.z);
     cam.lookAt(target.x, target.y, target.z);

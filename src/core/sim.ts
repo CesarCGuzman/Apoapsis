@@ -7,6 +7,7 @@ import {
   localFrame, spinQuat, surfaceVel, toFixed, toInertial,
 } from './bodies';
 import { AutoMode, AutoState, autoBlock, runAuto } from './auto';
+import { canSteer, crewList, isBolt, isFlag, seatCrew, seats, walk } from './crew';
 import { Design, severs } from './design';
 import { Orbit, StateVec } from './orbit';
 import { PART } from './parts';
@@ -16,12 +17,14 @@ import { ManeuverNode, PathEvent, nextSoiChange, nodeSize, nodeVector, orbitAxes
 import {
   Quat, V3, add, addS, clamp, cross, dot, len, neg, norm, qaxis, qbasis, qconj, qmul, qnorm, qrot, qrotInv, reject, scale, sub, symMul, v3,
 } from './vec';
-import { DockFace, ShipMeta, VPart, Vessel, dockFaces, joinVessels, legFoot, partMass, partRot, pdef, reviveVessel, splitVessel, totalFuel, updateMass, updateShape, vesselFromDesign } from './vessel';
+import { DockFace, ShipMeta, VPart, Vessel, dockFaces, dockLinks, joinVessels, legFoot, partMass, partRot, pdef, reviveVessel, splitVessel, totalFuel, updateMass, updateShape, vesselFromDesign } from './vessel';
 
 /** Physics step, seconds. */
 export const DT = 0.02;
 /** metres of leg shock absorber travel */
 export const LEG_TRAVEL = 0.4;
+/** top speed of a rover, m/s */
+const ROVE = 11;
 export const WARPS = [1, 2, 5, 10, 50, 100, 500, 1000, 5000, 10000];
 
 export type Hold =
@@ -53,6 +56,7 @@ export type SimEvent =
   | { kind: 'note'; text: string }
   | { kind: 'dock'; pos: V3; a: string; b: string }
   | { kind: 'undock'; pos: V3; name: string }
+  | { kind: 'flag'; pos: V3 }
   | { kind: 'bump'; pos: V3; size: number };
 
 export interface FlightLog {
@@ -93,6 +97,10 @@ export interface Control {
   hold: Hold;
   /** small-thruster push along the ship's own axes, -1..1 */
   slide: V3;
+  /** where a Bolt walks or a rover rolls, inertial axes, length up to 1 */
+  walk?: V3;
+  /** a Bolt hopping or puffing up (1) or down (-1) */
+  lift?: number;
 }
 
 export type SavedVessel = Parameters<typeof reviveVessel>[0];
@@ -106,7 +114,7 @@ export interface SimSave {
 
 interface Forces { f: V3; tau: V3 }
 
-const strip = (v: Vessel): SavedVessel => ({
+export const strip = (v: Vessel): SavedVessel => ({
   id: v.id, name: v.name, parts: v.parts, stages: v.stages, body: v.body, pos: v.pos, vel: v.vel, q: v.q, w: v.w,
   legsDown: v.legsDown, rest: v.rest, debris: v.debris, age: v.age, ctl: v.ctl, meta: v.meta, at: v.at,
 });
@@ -120,7 +128,7 @@ function balls(v: Vessel): { p: V3; r: number; part: VPart }[] {
   const out: { p: V3; r: number; part: VPart }[] = [];
   for (const p of v.parts) {
     const d = pdef(p);
-    if (d.fin || d.strut && !d.nodes.length || d.dock) continue;
+    if (d.fin || d.strut && !d.nodes.length || d.dock || d.wheel || d.gauge) continue;
     const r = Math.max(0.12, Math.min(d.r, Math.max(d.r * 0.5, d.h / 2)));
     const n = Math.max(1, Math.ceil(d.h / (r * 1.4)));
     const wide = d.r > r * 1.3;
@@ -181,6 +189,14 @@ export class Sim {
   private restClock = 0;
   /** touching the ground with the engine off: the assist only damps, so it never pries the ship off its feet */
   private grounded = false;
+  /** a Bolt has solid ground underfoot, or stands on a hull */
+  walkGround = false;
+  standing = false;
+  /** jetpack push, 0..1 */
+  puff = 0;
+  /** how fast the wheels are turning the ground past, relative to it */
+  drive: V3 = v3();
+  wheeling = false;
 
   constructor(ship: Vessel) {
     this.ship = ship;
@@ -195,6 +211,7 @@ export class Sim {
     s.ids = Math.max(world.ids, 1000, ...d.parts.map((p) => p.id));
     v.id = s.nextId();
     s.fleet = world.ships.map(reviveVessel).filter((x) => !onPad(x));
+    seatCrew(v.parts, s.fleet.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts))), world.ids % 30);
     s.moveFleet(s.time);
     s.design = JSON.parse(JSON.stringify(d)) as Design;
     const b = BODIES.tessel;
@@ -214,7 +231,7 @@ export class Sim {
   static board(world: World, id: number): Sim | null {
     const list = world.ships.map(reviveVessel);
     const v = list.find((x) => x.id === id);
-    if (!v || !v.parts.some((p) => PART[p.type].command)) return null;
+    if (!v || !v.parts.some(canSteer)) return null;
     const s = new Sim(v);
     s.time = world.time;
     s.ids = world.ids;
@@ -275,7 +292,7 @@ export class Sim {
   switchTo(id: number): string | null {
     const v = this.fleet.find((x) => x.id === id);
     if (!v) return 'That ship is gone';
-    if (!v.parts.some((p) => PART[p.type].command)) return `${v.name} has no pod or probe core to fly it from`;
+    if (!v.parts.some(canSteer)) return `Nobody is aboard ${v.name} to fly it`;
     const old = this.ship;
     if (old.parts.length && !this.over) {
       const why = this.unsafe();
@@ -291,6 +308,73 @@ export class Sim {
     this.adopt(v);
     if (v.rest) this.applyRest(v);
     return null;
+  }
+
+  /** Leave the ship parked and carry on as the Bolt that stepped out of it. */
+  leaveFor(bolt: Vessel): void {
+    const old = this.ship;
+    old.meta = this.meta();
+    old.at = this.time;
+    old.w = v3();
+    this.fleet.push(old);
+    bolt.meta = JSON.parse(JSON.stringify({ ...old.meta, nodes: [] })) as ShipMeta;
+    this.adopt(bolt);
+    this.debris = this.debris.filter((d) => !d.rest);
+    this.target = old.id;
+  }
+  /** The Bolt is back aboard; what it did outside goes in the ship's log. */
+  enter(ship: Vessel): void {
+    const did = this.log;
+    this.fleet = this.fleet.filter((x) => x !== ship);
+    this.adopt(ship);
+    this.log = mergeLogs(this.log, did);
+  }
+  /** Pin something to the ground where it stands. */
+  fix(v: Vessel): void { this.lock(v, BODIES[v.body], false); }
+  settleBolt(water: boolean): void {
+    const v = this.ship;
+    this.lock(v, this.body, water);
+    if (!this.log.landed[v.body]) this.onLanded(this.body, water);
+    else if (v.body === 'tessel' && this.log.orbited && !this.log.home) this.onLanded(this.body, water);
+  }
+  fail(why: string): void {
+    this.events.push({ kind: 'explode', pos: this.ship.pos, vel: this.ship.vel, size: 0.4, part: this.ship.name, cause: 'a very hard landing', own: false });
+    this.ship.parts = [];
+    this.lose(why);
+  }
+  free(v: Vessel, dt: number): boolean { return this.canCoast(v, dt); }
+  /** Which way the front of the ship (or the Bolt) looks. */
+  facing(): V3 { return qrot(this.ship.q, v3(1, 0, 0)); }
+  /** Closest bit of a ship's hull to a point: the gap, and the way out. */
+  nearestHull(v: Vessel, p: V3): { gap: number; n: V3 } {
+    let gap = Infinity;
+    let n = v3(0, 1, 0);
+    for (const b of balls(v)) {
+      const d = sub(p, b.p);
+      const l = len(d);
+      if (l - b.r < gap) { gap = l - b.r; n = l > 1e-6 ? scale(d, 1 / l) : n; }
+    }
+    return { gap, n };
+  }
+  gapTo(v: Vessel, p: V3): number { return this.nearestHull(v, p).gap; }
+
+  /** Can the wheels be driven now? They need the ground, and the ship the right way up. */
+  canDrive(): boolean {
+    const v = this.ship;
+    return this.controllable() && v.parts.some((p) => PART[p.type].wheel) && !v.rest?.water && this.ctl.throttle === 0 && !this.auto
+      && dot(qrot(v.q, v3(0, 1, 0)), norm(v.pos)) > 0.4 && (!!v.rest || this.groundHeight() < 1.2) && this.onWheels(v);
+  }
+  /** Are the wheels what it stands on, rather than cargo further up? */
+  private onWheels(v: Vessel): boolean {
+    const up = norm(v.pos);
+    let low = Infinity;
+    const wheels: number[] = [];
+    for (const t of this.touchPoints(v)) {
+      const h = dot(t.arm, up);
+      low = Math.min(low, h);
+      if (PART[t.part.type].wheel) wheels.push(h);
+    }
+    return wheels.filter((h) => h < low + 0.7).length >= 2;
   }
 
   /** Move every parked ship to where it is at time `t`. */
@@ -437,6 +521,7 @@ export class Sim {
     }
     this.count('dock');
     this.count(`dock.${v.body}`);
+    if (!v.rest && dockLinks(v).length >= 2 && v.parts.reduce((n, p) => n + seats(p), 0) >= 5) { this.count('station'); this.count(`station.${v.body}`); }
     if (this.target === t.id) this.target = null;
     this.auto = null;
     this.ctl.slide = v3();
@@ -502,7 +587,7 @@ export class Sim {
   private bumps(dt: number): void {
     const v = this.ship;
     for (const t of this.fleet) {
-      if (t.body !== v.body || len(sub(t.pos, v.pos)) > v.size + t.size + 2) continue;
+      if (t.body !== v.body || isBolt(t) || isFlag(t) || len(sub(t.pos, v.pos)) > v.size + t.size + 2) continue;
       let deep = 0;
       let best = -Infinity;
       const drift = sub(v.vel, t.vel);
@@ -658,7 +743,7 @@ export class Sim {
     for (const v of list) {
       // Anything that can still be flown becomes a ship of its own.
       const b = BODIES[v.body];
-      if (v.parts.some((p) => PART[p.type].command) && this.launched !== null && (!b.atmo || len(v.pos) - b.radius > b.atmo.top)) {
+      if (v.parts.some(canSteer) && this.launched !== null && (!b.atmo || len(v.pos) - b.radius > b.atmo.top)) {
         const o = new Orbit(b.mu, v.pos, v.vel, this.time);
         if (v.rest || o.el.rp > b.radius + (b.atmo ? b.atmo.top : b.maxTerrain)) {
           v.name = this.freeName(this.ship.name);
@@ -706,7 +791,7 @@ export class Sim {
     if (this.over) return 'Flight has ended';
     if (v.rest) return 'Warp works only while coasting in space';
     if (this.body.atmo && this.altitude < this.body.atmo.top) return 'No time warp inside the atmosphere';
-    if (this.thrusting() || this.puffing()) return 'No time warp under thrust';
+    if (this.thrusting() || this.puffing() || (isBolt(v) && (len(this.ctl.walk ?? v3()) > 0 || this.ctl.lift))) return 'No time warp under thrust';
     if (this.auto && this.auto.mode !== 'node') return 'No time warp while the autopilot is working';
     if (!this.canCoast(v, DT * 2)) return 'Too close to the ground for time warp';
     return null;
@@ -863,9 +948,16 @@ export class Sim {
   step(dt = DT): void {
     if (this.auto) runAuto(this, dt);
     const v = this.ship;
-    if (v.rest && (this.thrusting() || (this.puffing() && this.launched !== null) || (!this.over && (this.ctl.pitch || this.ctl.yaw || this.ctl.roll) && this.launched !== null && v.rest.water === false && this.controllable()))) this.wake();
+    if (v.rest && (this.thrusting() || (this.puffing() && this.launched !== null) || (!this.over && !this.wheeling && (this.ctl.pitch || this.ctl.yaw || this.ctl.roll) && this.launched !== null && v.rest.water === false && this.controllable()))) this.wake();
     this.advanceMechanisms(v, dt);
-    if (v.rest) {
+    this.steerWheels(v, dt);
+    if (isBolt(v)) {
+      this.gForce = this.thrustNow = this.airLoad = this.q = this.mach = 0;
+      if (walk(this, dt)) this.rails = null;
+      else { this.puff = 0; this.coast(v, dt); }
+      if (v.rest) { this.applyRest(v, dt); this.puff = 0; }
+      this.checkSoi(v);
+    } else if (v.rest) {
       this.applyRest(v, dt);
       this.gForce = 1 * (this.body.g / G0);
       this.thrustNow = 0;
@@ -898,7 +990,7 @@ export class Sim {
     this.time += dt;
     if (this.fleet.length) {
       this.moveFleet(this.time);
-      if (!this.over && this.ship.parts.length) {
+      if (!this.over && this.ship.parts.length && !isBolt(this.ship)) {
         this.tryDock();
         this.bumps(dt);
       }
@@ -941,7 +1033,34 @@ export class Sim {
   }
 
   controllable(): boolean {
-    return !this.over && this.ship.parts.some((p) => PART[p.type].command);
+    return !this.over && !isBolt(this.ship) && this.ship.parts.some(canSteer);
+  }
+
+  /** Work out how fast the wheels should be going. They speed up and slow down gently, so the rover stays on its feet. */
+  private steerWheels(v: Vessel, dt: number): void {
+    const want = this.ctl.walk;
+    this.wheeling = !!want && this.canDrive();
+    if (!this.wheeling || !want) { this.drive = v3(); return; }
+    if (len(want) > 0.05 && v.rest) {
+      this.wake();
+      if (this.launched === null) this.launched = this.time;
+    }
+    const up = norm(v.pos);
+    if (!len(this.drive)) this.drive = reject(this.surfaceVelocity(v), up);
+    const goal = scale(reject(want, up), ROVE);
+    const d = sub(goal, reject(this.drive, up));
+    const most = clamp(this.body.g * 0.42, 0.35, 2.6) * dt * (len(want) > 0.05 ? 1 : 1.4);
+    this.drive = add(reject(this.drive, up), scale(d, Math.min(1, most / Math.max(1e-6, len(d)))));
+    if (len(this.drive) < 0.03 && len(want) < 0.05) this.drive = v3();
+    if (!v.rest && len(this.drive)) this.count(`drive.${v.body}`, len(this.surfaceVelocity(v)) * dt);
+    // Gyros in the wheels keep the rover the right way up, whatever its shape and however weak the pull.
+    if (!v.rest) {
+      const g = groundAt(this.body, toFixed(this.body, v.pos, this.time));
+      const flat = g.water ? up : norm(add(up, toInertial(this.body, g.normal, this.time)));
+      const lean = cross(qrot(v.q, v3(0, 1, 0)), flat);
+      const spin = reject(qrot(v.q, v.w), up);
+      v.w = addS(v.w, qrotInv(v.q, sub(scale(lean, 14), scale(spin, 5))), dt);
+    }
   }
 
   private spin(v: Vessel, dt: number, tauLocal: V3): void {
@@ -1027,7 +1146,7 @@ export class Sim {
     for (const p of v.parts) wheel += PART[p.type].torque ?? 0;
     const auth = v3(wheel + gimbalPitch + finAuth.x, wheel + gimbalRoll + finAuth.y, wheel + gimbalPitch + finAuth.z);
     const I = v.inertia;
-    const manual = v3(this.ctl.pitch, this.ctl.roll, this.ctl.yaw);
+    const manual = this.wheeling ? v3(0, this.ctl.roll, 0) : v3(this.ctl.pitch, this.ctl.roll, this.ctl.yaw);
     let u = v3();
     if (this.ctl.hold === 'off') u = manual;
     else {
@@ -1336,14 +1455,14 @@ export class Sim {
     for (const p of v.parts) {
       const c = PART[p.type].chute;
       if (!c) continue;
-      if (p.chute === 'armed' && rho > 0.12 && speed < 330 && speed > 8 && this.groundHeight(v) < 3500) {
+      if (p.chute === 'armed' && rho > (c.early ? 0.03 : 0.12) && speed < (c.early ? 640 : 330) && speed > 8 && this.groundHeight(v) < (c.early ? 14_000 : 3500)) {
         p.chute = 'reefed';
         p.open = 0;
         this.events.push({ kind: 'chute', pos: this.partPos(v, p), size: 1 });
       } else if (p.chute === 'reefed') {
         p.open = Math.min(1, p.open + dt / 1.2);
-        if (speed > 520) this.loseChute(v, p);
-        else if (p.open >= 1 && this.groundHeight(v) < 420) {
+        if (speed > (c.early ? 900 : 520)) this.loseChute(v, p);
+        else if (p.open >= 1 && (c.early || this.groundHeight(v) < 420)) {
           p.chute = 'open';
           p.open = 0;
           this.events.push({ kind: 'chuteOpen', pos: this.partPos(v, p), size: 1 });
@@ -1459,7 +1578,7 @@ export class Sim {
       const d = pdef(p);
       this.events.push({ kind: 'explode', pos: this.partPos(v, p), vel: v.vel, size: Math.cbrt((partMass(p) + p.fuel * 2) / 120), part: d.name, cause, own: v === this.ship });
     }
-    const hadControl = v.parts.some((p) => PART[p.type].command);
+    const hadControl = v.parts.some(canSteer);
     const rest = v.parts.filter((p) => !ids.has(p.id));
     const active = v === this.ship;
     if (!rest.length) {
@@ -1474,7 +1593,7 @@ export class Sim {
     const { main, pieces } = splitVessel(v, new Set(), this.nextId);
     if (active) {
       this.ship = main;
-      if (hadControl && !main.parts.some((p) => PART[p.type].command)) this.lose(`The last pod or probe core ${cause}, so nobody is left to fly.`);
+      if (hadControl && !main.parts.some(canSteer)) this.lose(`The last pod or probe core ${cause}, so nobody is left to fly.`);
     } else Object.assign(v, main);
     this.addDebris(pieces);
   }
@@ -1496,7 +1615,7 @@ export class Sim {
       if (a.def.leg && a.part.leg > 0.05) {
         out.push({ arm: qrot(v.q, sub(add(a.part.pos, partRot(a.part, legFoot(a.def, a.part.leg))), v.com)), part: a.part, foot: a.part.leg > 0.9 });
       }
-      for (const p of a.points) out.push({ arm: qrot(v.q, sub(p, v.com)), part: a.part, foot: false });
+      for (const p of a.points) out.push({ arm: qrot(v.q, sub(p, v.com)), part: a.part, foot: !!a.def.wheel });
     }
     return out;
   }
@@ -1519,7 +1638,7 @@ export class Sim {
     const keff = (arm: V3, n: V3): number => 1 / (1 / v.mass + dot(cross(Iw(cross(arm, n)), arm), n));
     const crushed = new Map<number, VPart>();
     const burnsOff = active && !this.thrusting();
-    const nLegs = Math.max(1, v.parts.filter((p) => PART[p.type].leg && p.leg > 0.5).length);
+    const nLegs = Math.max(1, v.parts.filter((p) => (PART[p.type].leg && p.leg > 0.5) || PART[p.type].wheel).length);
     for (const p of v.parts) p.squash = 0;
     for (const tp of this.touchPoints(v)) {
       nPts++;
@@ -1582,7 +1701,18 @@ export class Sim {
       const mu = 0.95;
       let vel = v.vel;
       let w = wW;
-      const surf = cs.map((c) => surfaceVel(b, add(v.pos, c.arm)));
+      const roll = this.wheeling && v === this.ship;
+      let turn = v3();
+      if (roll && len(this.drive) > 0.4) {
+        // Bring the front round to the way it is going.
+        const f = norm(reject(this.facing(), up));
+        const g = norm(this.drive);
+        turn = scale(up, clamp(Math.atan2(dot(cross(f, g), up), dot(f, g)) * 1.6, -0.9, 0.9));
+      }
+      const surf = cs.map((c) => {
+        const s = surfaceVel(b, add(v.pos, c.arm));
+        return roll && pdef(c.part).wheel ? add(s, reject(add(this.drive, cross(turn, c.arm)), c.n)) : s;
+      });
       const push = (c: C, dir: V3, j: number): void => {
         vel = addS(vel, dir, j / v.mass);
         w = add(w, Iw(scale(cross(c.arm, dir), j)));
@@ -1631,7 +1761,7 @@ export class Sim {
   private settle(v: Vessel, b: Body, dt: number, touching: number, water: boolean, active: boolean): void {
     const rel = this.surfaceVelocity(v);
     const wr = sub(v.w, qrotInv(v.q, v3(0, b.spin, 0)));
-    const calm = touching >= (water ? 1 : 3) && len(rel) < (water ? 0.35 : 0.06) && len(wr) < (water ? 0.12 : 0.02);
+    const calm = !(active && this.wheeling && len(this.drive) > 0) && touching >= (water ? 1 : 3) && len(rel) < (water ? 0.35 : 0.06) && len(wr) < (water ? 0.12 : 0.02);
     if (!active) {
       if (calm && v.age > 1) this.lock(v, b, water);
       return;
@@ -1657,7 +1787,13 @@ export class Sim {
     if (b.id === 'tessel') {
       if (this.log.orbited) this.log.home = true;
       if (this.log.landed.cinder) this.log.homeFromCinder = true;
+      const been = MOONS.filter((m) => this.log.landed[m.id]);
+      for (const m of been) this.count(`home.${m.id}`);
+      if (been.length === MOONS.length) this.count('home.far');
+      if (this.log.orbited && dot(norm(toFixed(b, this.ship.pos, this.time)), SITE_DIR) > Math.cos(15_000 / b.radius)) this.count('bullseye');
     }
+    if (water) this.count(`sea.${b.id}`);
+    if (!isBolt(this.ship) && this.fleet.some((t) => t.body === b.id && t.rest && !isBolt(t) && !isFlag(t) && len(sub(t.pos, this.ship.pos)) < 1000)) this.count(`near.${b.id}`);
     this.events.push({ kind: water ? 'splash' : 'touchdown', pos: this.ship.pos, size: 1 }, { kind: 'landed', body: b.id, water });
   }
 

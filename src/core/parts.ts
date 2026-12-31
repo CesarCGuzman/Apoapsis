@@ -46,7 +46,7 @@ export interface PartDef {
   decoupler?: 'stack' | 'radial';
   /** decoupler push, N s */
   eject?: number;
-  chute?: { area: number; reefed: number };
+  chute?: { area: number; reefed: number; /** opens high and fast, to slow the ship for the others */ early?: boolean };
   fin?: { area: number; steer: boolean; span: number };
   leg?: { reach: number; drop: number };
   /** kg of ablator */
@@ -56,6 +56,10 @@ export interface PartDef {
   dock?: 'stack' | 'side';
   /** newtons of sideways push from small thrusters */
   rcs?: number;
+  /** a driven wheel: how far out and how far down it meets the ground */
+  wheel?: { out: number; drop: number; r: number };
+  /** a science instrument */
+  gauge?: 'thermo' | 'ear' | 'sniff' | 'eye';
 }
 
 const S = 0.6;
@@ -80,14 +84,30 @@ export const PARTS: PartDef[] = [
     id: 'probe', name: 'Pip Core', cat: 'command', mass: 90, cost: 500, r: S, h: 0.36, command: true, torque: 700, side: true, tol: 9,
     desc: 'Uncrewed control core. Small, light, and hums while it works.',
   }),
+  part({
+    id: 'lab', name: 'Study Cabin', cat: 'command', mass: 3100, cost: 4800, r: M, h: 2.2, crew: 2, torque: 4000, side: true, tol: 12, maxTemp: 1300,
+    desc: 'A workroom for two Bolts. Every field note made with one aboard pays half as much again.',
+  }),
   // ---- tanks
+  part({ id: 'tankT', name: 'Thimble Tank', cat: 'tanks', mass: 45, cost: 110, r: S, h: 0.35, fuel: 300, side: true, desc: 'A sip of propellant, 0.3 t, for small landers and rovers.' }),
   part({ id: 'tankS1', name: 'Cup Tank', cat: 'tanks', mass: 100, cost: 180, r: S, h: 0.7, fuel: 700, side: true, desc: 'Small propellant tank, 0.7 t.' }),
   part({ id: 'tankS2', name: 'Flask Tank', cat: 'tanks', mass: 230, cost: 340, r: S, h: 1.6, fuel: 1700, side: true, desc: 'Medium propellant tank, 1.7 t.' }),
   part({ id: 'tankS3', name: 'Column Tank', cat: 'tanks', mass: 460, cost: 620, r: S, h: 3.2, fuel: 3500, side: true, desc: 'Tall propellant tank, 3.5 t.' }),
   part({ id: 'tankMS', name: 'Shoulder Tank', cat: 'tanks', mass: 480, cost: 760, r: M, rTop: S, h: 1.4, fuel: 3300, desc: 'Tapered tank that joins wide stacks to narrow ones, 3.3 t.' }),
   part({ id: 'tankM1', name: 'Drum Tank', cat: 'tanks', mass: 900, cost: 1300, r: M, h: 1.7, fuel: 7000, side: true, desc: 'Wide propellant tank, 7 t.' }),
   part({ id: 'tankM2', name: 'Vat Tank', cat: 'tanks', mass: 1800, cost: 2400, r: M, h: 3.4, fuel: 14500, side: true, desc: 'Very large propellant tank, 14.5 t.' }),
+  part({ id: 'tankL', name: 'Silo Tank', cat: 'tanks', mass: 2700, cost: 3500, r: M, h: 5.1, fuel: 22000, side: true, desc: 'The largest tank in the shed, 22 t.' }),
   // ---- engines
+  part({
+    id: 'spark', name: 'Spark Engine', cat: 'engines', mass: 210, cost: 700, r: S, rTop: 0.34, h: 0.7, hull: false, tol: 8, maxTemp: 1700,
+    engine: { thrust: 62_000, ispVac: 305, ispSea: 262, gimbal: 5, exit: 0.3 },
+    desc: 'A small engine that is happy at any height. Good for light rockets and long middles.',
+  }),
+  part({
+    id: 'kettle', name: 'Kettle Engine', cat: 'engines', mass: 1900, cost: 7800, r: S, rTop: 0.5, h: 2.3, hull: false, tol: 7, maxTemp: 1700,
+    engine: { thrust: 58_000, ispVac: 640, ispSea: 170, gimbal: 2, exit: 0.5 },
+    desc: 'Boils its propellant over a warm rock. Heavy and slow to push, but it goes twice as far on the same tank.',
+  }),
   part({
     id: 'ember', name: 'Ember Engine', cat: 'engines', mass: 750, cost: 1100, r: S, rTop: 0.45, h: 1.1, hull: false, tol: 8, maxTemp: 1700,
     engine: { thrust: 175_000, ispVac: 285, ispSea: 255, gimbal: 4, exit: 0.42 },
@@ -127,6 +147,8 @@ export const PARTS: PartDef[] = [
   part({ id: 'decS', name: 'Split Ring S', cat: 'structure', mass: 45, cost: 160, r: S, h: 0.2, hull: false, decoupler: 'stack', eject: 1800, desc: 'Narrow stack decoupler. Splits at its upper face when staged.' }),
   part({ id: 'decM', name: 'Split Ring M', cat: 'structure', mass: 160, cost: 380, r: M, h: 0.26, hull: false, decoupler: 'stack', eject: 6000, desc: 'Wide stack decoupler. Splits at its upper face when staged.' }),
   part({ id: 'decR', name: 'Side Latch', cat: 'structure', mass: 45, cost: 220, r: 0.12, h: 0.9, nodes: [], side: true, hull: false, decoupler: 'radial', eject: 2600, desc: 'Holds a booster to the side of a stack and flings it clear when staged.' }),
+  part({ id: 'adapt', name: 'Step Collar', cat: 'structure', mass: 130, cost: 240, r: M, rTop: S, h: 0.6, desc: 'Joins a wide stack to a narrow one without any tank inside.' }),
+  part({ id: 'hub', name: 'Crossroads Hub', cat: 'structure', mass: 900, cost: 1700, r: M, h: 1.4, side: true, tol: 12, desc: 'Strong, empty middle for a station. Room for four Side Ports around it.' }),
   part({ id: 'nose', name: 'Nose Cone', cat: 'structure', mass: 40, cost: 90, r: S, rTop: 0.05, h: 1.1, nodes: ['bottom'], maxTemp: 2200, desc: 'Cuts drag on any narrow stack or booster.' }),
   part({ id: 'noseM', name: 'Wide Nose Cone', cat: 'structure', mass: 170, cost: 260, r: M, rTop: 0.08, h: 2.0, nodes: ['bottom'], maxTemp: 2200, desc: 'Streamlined cap for wide stacks.' }),
   part({ id: 'fin', name: 'Paddle Fin', cat: 'structure', mass: 40, cost: 110, r: 0.45, h: 1.0, nodes: [], side: true, hull: false, fin: { area: 1.0, steer: false, span: 0.9 }, tol: 7, desc: 'Fixed fin. Mount low on the rocket to keep it pointing forward.' }),
@@ -138,14 +160,26 @@ export const PARTS: PartDef[] = [
   // ---- utility
   part({ id: 'chute', name: 'Puffball Chute', cat: 'utility', mass: 90, cost: 420, r: 0.38, rTop: 0.16, h: 0.42, nodes: ['bottom'], tol: 12, maxTemp: 2300, chute: { area: 520, reefed: 7 }, desc: 'Nose parachute. Reefs high up, opens fully near the ground.' }),
   part({ id: 'chuteR', name: 'Pocket Chute', cat: 'utility', mass: 80, cost: 460, r: 0.2, h: 0.6, nodes: [], side: true, hull: false, tol: 12, maxTemp: 2300, chute: { area: 420, reefed: 6 }, desc: 'Side-mounted parachute for heavier landings.' }),
+  part({ id: 'drogue', name: 'Ribbon Chute', cat: 'utility', mass: 60, cost: 380, r: 0.16, h: 0.5, nodes: [], side: true, hull: false, tol: 12, maxTemp: 2400, chute: { area: 34, reefed: 12, early: true }, desc: 'Small parachute that opens high up at twice the speed of sound, so the big ones have an easier time.' }),
   part({ id: 'shieldS', name: 'Toast Shield S', cat: 'utility', mass: 60, cost: 300, r: S, h: 0.16, ablator: 120, maxTemp: 2800, tol: 10, desc: 'Ablative heat shield for narrow craft. Point it into the wind.' }),
   part({ id: 'shieldM', name: 'Toast Shield M', cat: 'utility', mass: 240, cost: 700, r: M, h: 0.2, ablator: 460, maxTemp: 2800, tol: 10, desc: 'Ablative heat shield for wide craft. Point it into the wind.' }),
   part({ id: 'wheel', name: 'Spin Drum', cat: 'utility', mass: 110, cost: 480, r: S, h: 0.4, torque: 9000, desc: 'Reaction wheel. Turns the ship without using propellant.' }),
   part({ id: 'rcs', name: 'Puff Block', cat: 'utility', mass: 40, cost: 260, r: 0.14, h: 0.4, nodes: [], side: true, hull: false, rcs: 1200, desc: 'Small thrusters for sliding sideways, forwards and back while docking. Sips from the ship’s tanks.' }),
   part({ id: 'leg', name: 'Stork Leg', cat: 'utility', mass: 45, cost: 240, r: 0.14, h: 1.3, nodes: [], side: true, hull: false, tol: 13, leg: { reach: 1.0, drop: 1.2 }, desc: 'Folding landing leg. Press G to extend or retract.' }),
+  part({ id: 'legL', name: 'Heron Leg', cat: 'utility', mass: 130, cost: 520, r: 0.18, h: 1.9, nodes: [], side: true, hull: false, tol: 16, leg: { reach: 1.9, drop: 2.0 }, desc: 'Long leg with a wide stance, for tall or heavy landers.' }),
+  part({ id: 'roller', name: 'Skate Wheel', cat: 'utility', mass: 55, cost: 420, r: 0.18, h: 0.7, nodes: [], side: true, hull: false, tol: 14, wheel: { out: 0.42, drop: 1.12, r: 0.34 }, desc: 'Driven wheel that swivels to roll wherever you steer. Put on four and drive.' }),
+  part({ id: 'thermo', name: 'Toasty Thermometer', cat: 'utility', mass: 12, cost: 180, r: 0.1, h: 0.5, nodes: [], side: true, hull: false, tol: 14, gauge: 'thermo', desc: 'Says how warm it is. Works on the ground, in the air and in space.' }),
+  part({ id: 'sniff', name: 'Air Sniffer', cat: 'utility', mass: 25, cost: 320, r: 0.13, h: 0.34, nodes: [], side: true, hull: false, tol: 14, gauge: 'sniff', desc: 'Tastes the air, wherever there is some.' }),
+  part({ id: 'ear', name: 'Ground Ear', cat: 'utility', mass: 40, cost: 520, r: 0.16, h: 0.4, nodes: [], side: true, hull: false, tol: 14, gauge: 'ear', desc: 'Listens to a world’s insides. Needs to stand on the ground.' }),
+  part({ id: 'eye', name: 'Goggle Scope', cat: 'utility', mass: 60, cost: 640, r: 0.17, h: 0.5, nodes: [], side: true, hull: false, tol: 14, gauge: 'eye', desc: 'A telescope with a good memory. Works from space and from the ground.' }),
 ];
 
-export const PART: Record<string, PartDef> = Object.fromEntries(PARTS.map((p) => [p.id, p]));
+/** Things that are drawn and saved like parts but never sit on a shelf. */
+const LOOSE: PartDef[] = [
+  part({ id: 'bolt', name: 'Bolt', cat: 'command', mass: 40, cost: 0, r: 0.24, h: 0.64, nodes: [], command: true, crew: 1, fuel: 10, tol: 24, desc: 'One of the crew.' }),
+  part({ id: 'flag', name: 'Flag', cat: 'structure', mass: 4, cost: 0, r: 0.05, h: 1.5, nodes: [], desc: 'Somebody was here.' }),
+];
+export const PART: Record<string, PartDef> = Object.fromEntries([...PARTS, ...LOOSE].map((p) => [p.id, p]));
 export const CATEGORIES: { id: Category; name: string }[] = [
   { id: 'command', name: 'Command' },
   { id: 'tanks', name: 'Tanks' },

@@ -5,8 +5,8 @@ import { neighbourAt } from '../core/design';
 import { PART } from '../core/parts';
 import { V3, v3 } from '../core/vec';
 import { VPart, Vessel, legFoot, partRot } from '../core/vessel';
-import { paint } from './build';
-import { canopyGeometry, footGeometry, legGeometry, partGeometry, shroudGeometry } from './partmesh';
+import { C, Model, paint, vec } from './build';
+import { boltGeometry, canopyGeometry, footGeometry, legGeometry, partGeometry, shroudGeometry, tyreGeometry } from './partmesh';
 import { Plume } from './effects';
 
 export const HULL = paint();
@@ -52,6 +52,19 @@ export function partObject(p: AnyPart, parts: AnyPart[]): THREE.Group {
     g.add(strut, foot);
     poseLeg(g, p.type, 0, 0);
   }
+  const wh = PART[p.type].wheel;
+  if (wh) {
+    const tyre = new THREE.Mesh(tyreGeometry(wh.r), HULL);
+    tyre.name = 'tyre';
+    tyre.rotation.order = 'YXZ';
+    tyre.position.set(wh.out, wh.r - wh.drop, 0);
+    tyre.castShadow = tyre.receiveShadow = true;
+    const fork = new THREE.Mesh(new Model().bar(vec(0, -0.24, 0.13), vec(0, wh.r - wh.drop, 0.13), 0.03, C.steel).bar(vec(0, -0.24, -0.13), vec(0, wh.r - wh.drop, -0.13), 0.03, C.steel).box(0.09, 0.05, 0.32, C.dark, 0, -0.26, 0).build(), HULL);
+    fork.name = 'fork';
+    fork.position.x = wh.out;
+    fork.castShadow = true;
+    g.add(tyre, fork);
+  }
   g.position.set(p.pos.x, p.pos.y, p.pos.z);
   g.quaternion.copy(turnOf(p));
   g.userData.part = p.id;
@@ -88,6 +101,8 @@ export interface FlightLook {
   time: number;
   /** air velocity direction in the vessel frame, for parachutes */
   wind: V3 | null;
+  /** how briskly a Bolt is walking, 0..1 */
+  walk?: number;
 }
 
 export class VesselView {
@@ -111,6 +126,7 @@ export class VesselView {
       this.clear();
       for (const p of v.parts) {
         const g = partObject(p, v.parts);
+        if (p.type === 'bolt') (g.children[0] as THREE.Mesh).geometry = boltGeometry(v.name);
         this.hull.add(g);
         this.parts.set(p.id, g);
         const e = PART[p.type].engine;
@@ -126,13 +142,39 @@ export class VesselView {
     this.hull.position.set(-v.com.x, -v.com.y, -v.com.z);
   }
 
+  private clock = 0;
+  private stride = 0;
   update(v: Vessel, look: FlightLook, hasFuel: (p: VPart) => boolean): void {
+    const dt = Math.min(0.1, Math.max(0, look.time - this.clock));
+    this.clock = look.time;
+    if (v.parts.length === 1 && v.parts[0].type === 'bolt') {
+      const k = look.walk ?? 0;
+      this.stride += dt * (5 + 6 * k);
+      const s = Math.sin(this.stride);
+      this.hull.rotation.set(s * 0.17 * k, Math.cos(this.stride) * 0.12 * k, -0.1 * k, 'YXZ');
+      this.hull.position.y += Math.abs(s) * 0.05 * k;
+    }
     for (const p of v.parts) {
       const g = this.parts.get(p.id);
       if (!g) continue;
       const d = PART[p.type];
       const hullMesh = g.children[0] as THREE.Mesh;
       if (d.leg) poseLeg(g, p.type, p.leg, p.squash);
+      if (d.wheel) {
+        const tyre = g.getObjectByName('tyre')!;
+        const fork = g.getObjectByName('fork')!;
+        tyre.position.y = d.wheel.r - d.wheel.drop + p.squash;
+        const go = look.wind ? new THREE.Vector3(look.wind.x, 0, look.wind.z).applyQuaternion(turnOf(p).invert()) : null;
+        const sp = go ? go.length() : 0;
+        if (go && sp > 0.15 && sp < 60) {
+          // Swing round to the way it rolls, by the shorter side.
+          let off = Math.atan2(-go.z, go.x) - tyre.rotation.y;
+          off -= Math.round(off / (Math.PI * 2)) * Math.PI * 2;
+          tyre.rotation.y += off * Math.min(1, dt * 9);
+          tyre.rotation.z -= (sp * dt) / d.wheel.r;
+        }
+        fork.rotation.y = tyre.rotation.y;
+      }
       if (d.fin?.steer) {
         const s = look.steer;
         const n = partRot(p, v3(0, 0, 1));

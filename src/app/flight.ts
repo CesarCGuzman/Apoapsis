@@ -4,14 +4,14 @@ import type { AutoMode } from '../core/auto';
 import { BODIES, MOONS, airDensity } from '../core/bodies';
 import { Hold, Sim, SimEvent, WARPS } from '../core/sim';
 import { Vector3 } from 'three';
-import { clamp, len, sub, v3 } from '../core/vec';
-import { dockLinks } from '../core/vessel';
+import { add, clamp, len, scale, sub, v3 } from '../core/vec';
 import { Ball } from '../ui/ball';
-import { Hud } from '../ui/hud';
+import { Deed, Hud } from '../ui/hud';
+import { boardable, climbIn, crewList, isBolt, isFlag, plantFlag, stepOut, stepOutBlock } from '../core/crew';
 import { nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
 import { dist, flag, h, money, span, speed, text } from '../ui/dom';
-import { showMissions } from '../ui/missions';
+import { fieldNote } from '../ui/logbook';
 import type { App, Screen } from './app';
 import type { Game } from './game';
 import { Curtain } from '../ui/curtain';
@@ -55,7 +55,7 @@ export class FlightScreen implements Screen {
       hold: (h) => this.hold(h), warp: (d) => this.warp(this.sim.warp + d), warpTo: (i) => this.warp(i),
       stage: () => this.stage(), legs: () => this.sim.toggleLegs(), map: () => this.toggleMap(), save: () => this.quicksave(), load: () => this.quickload(), pause: () => this.pause(), help: () => this.help(),
       frame: () => this.frameSwitch(), dropNode: () => { this.sim.nodes.shift(); }, warpNext: () => this.warp(WARPS.length - 1),
-      recover: () => this.recover(), missions: () => this.board(),
+      missions: () => this.board(),
       auto: (m) => this.auto(m), ship: () => this.shipCard(),
     }, this.pad);
     this.map = new MapView(app.world, sim, (m) => app.toasts.say(m));
@@ -95,11 +95,12 @@ export class FlightScreen implements Screen {
   }
   private shipCard(): void {
     const s = this.sim;
-    if (s.over || (!s.fleet.length && !dockLinks(s.ship).length)) return;
+    if (s.over || s.launched === null) return;
     showShipCard(this.app, s, {
       done: this.freeze(),
       undock: (id) => { this.view.act(() => s.undock(id)); this.events(); },
       target: (id) => this.map.setTarget(id),
+      out: this.game.mode === 'tutorial' ? undefined : (name) => this.stepOut(name),
       fly: (id) => {
         const why = s.switchTo(id);
         if (why) { this.app.toasts.say(why, 'bad'); this.app.sound('deny'); return; }
@@ -108,6 +109,67 @@ export class FlightScreen implements Screen {
         this.app.toasts.say(`Flying ${s.ship.name}`);
       },
     });
+  }
+
+  private no(why: string | null): boolean {
+    if (!why) return false;
+    this.app.toasts.say(why, 'bad');
+    this.app.sound('deny');
+    return true;
+  }
+  private stepOut(name?: string): void {
+    if (this.no(stepOut(this.sim, name))) return;
+    this.view.jump();
+    this.map.follow();
+    this.app.sound('pick');
+    this.app.toasts.say(`${this.sim.ship.name} steps outside. [[WASD walks, Space jumps|The stick walks]]`);
+    this.deedClock = 0;
+  }
+  private climbIn(id: number): void {
+    const who = this.sim.ship.name;
+    if (this.no(climbIn(this.sim, id))) return;
+    this.view.jump();
+    this.map.follow();
+    this.app.sound('place');
+    this.app.toasts.say(`${who} is back aboard ${this.sim.ship.name}`, 'good');
+    this.deedClock = 0;
+  }
+  private read(): void {
+    const list = this.game.open(this.sim);
+    if (!list.length) return;
+    const pay = this.game.take(this.sim, list);
+    this.app.sound('save');
+    this.app.dialog({
+      title: list.length === 1 ? 'A new field note' : `${list.length} new field notes`, onClose: this.freeze(), cls: 'field',
+      body: [...list.map((n) => fieldNote(n)), ...(pay ? [h('p', { class: 'refund' }, `Worth ${money(pay)} cogs to the hangar.`)] : [])],
+      choices: [{ label: 'Good to know', primary: true, run: () => { this.paused = false; } }],
+    });
+  }
+  private deedClock = 0;
+  /** What the player can do right here, besides flying. */
+  private deeds(): Deed[] {
+    const s = this.sim;
+    const out: Deed[] = [];
+    if (s.over || s.launched === null || s.warp || this.mapOpen) return out;
+    const foot = isBolt(s.ship);
+    const lesson = this.game.mode === 'tutorial';
+    if (s.ship.rest && s.ship.body === 'tessel' && this.game.mode !== 'practice') out.push({ id: 'recover', label: foot ? `Pick up ${s.ship.name}` : 'Recover the ship', main: true, run: () => this.recover() });
+    if (foot) {
+      const at = boardable(s);
+      if (at) out.push({ id: 'board', label: `Climb into ${at.ship.name}`, key: 'B', off: at.why ?? undefined, main: !at.why && s.ship.body !== 'tessel', run: () => this.climbIn(at.ship.id) });
+    }
+    const n = lesson ? 0 : this.game.open(s).length;
+    if (n) out.push({ id: 'read', label: foot ? 'Scoop up some soil' : n === 1 ? 'Take a reading' : `Take ${n} readings`, key: 'N', run: () => this.read() });
+    if (foot && s.walkGround && !s.fleet.some((f) => isFlag(f) && f.body === s.ship.body && len(sub(f.pos, s.ship.pos)) < 12)) {
+      out.push({ id: 'flag', label: 'Plant a flag', key: 'P', run: () => { if (!this.no(plantFlag(s))) this.events(); } });
+    }
+    if (!foot && !lesson && s.ship.rest && !stepOutBlock(s)) out.push({ id: 'out', label: 'Step outside', key: 'B', run: () => this.stepOut() });
+    return out;
+  }
+  private deed(...ids: string[]): boolean {
+    const d = this.deeds().find((x) => ids.includes(x.id));
+    d?.run();
+    return !!d;
   }
 
   private stage(): void {
@@ -232,6 +294,7 @@ export class FlightScreen implements Screen {
         { label: 'Quicksave', hint: 'F6', disabled: !!this.sim.over, run: () => { go(); this.quicksave(); } },
         { label: 'Quickload', hint: 'F8', disabled: g.mode === 'practice' || !g.savedFlight(), run: () => { go(); this.quickload(); } },
         ...this.ways(),
+        { label: 'Logbook', hint: 'Field notes', run: () => g.logbook(go) },
         { label: 'Controls', hint: 'H', run: () => g.help(go) },
         { label: 'Settings', run: () => g.settings(() => { this.view.shakeScale = this.app.settings.shake ? 1 : 0; go(); }) },
         { label: 'Main menu', hint: this.busy() ? 'Leaves this flight' : '', run: () => this.quit() },
@@ -255,7 +318,7 @@ export class FlightScreen implements Screen {
   private plays(): boolean { return this.game.mode === 'missions' || this.game.mode === 'sandbox'; }
   private settle(): void { if (this.plays()) this.game.commit(this.sim); }
   private help(): void { this.game.help(this.freeze()); }
-  private board(): void { showMissions(this.app, this.game.career, this.freeze()); }
+  private board(): void { this.game.missions(this.freeze()); }
 
   private facts(): HTMLElement {
     const s = this.sim;
@@ -281,10 +344,11 @@ export class FlightScreen implements Screen {
     const g = this.game;
     const go = this.freeze();
     const s = this.sim;
-    const crew = s.ship.parts.reduce((n, p) => n + (PART[p.type].crew ?? 0), 0);
+    const foot = isBolt(s.ship);
+    const crew = foot ? 1 : crewList(s.ship.parts).length;
     const d = s.design;
     const back = g.recover(s);
-    const words = crew ? `${crew === 1 ? 'The Bolt climbs' : `All ${crew} Bolts climb`} out, a little singed and very pleased.` : 'The ground crew wheels it back to the hangar.';
+    const words = foot ? `${s.ship.name} hitches a lift back to the hangar. Anything left out here waits under Ships.` : crew ? `${crew === 1 ? 'The Bolt climbs' : `All ${crew} Bolts climb`} out, a little singed and very pleased.` : 'The ground crew wheels it back to the hangar.';
     this.app.dialog({
       title: s.log.home ? 'Welcome home' : 'Back on the ground', cls: 'result', closable: back === null, onClose: go,
       body: [words, this.facts(), ...(back ? [h('p', { class: 'refund' }, `The parts that came back are worth ${money(back)} cogs.`)] : [])],
@@ -319,7 +383,11 @@ export class FlightScreen implements Screen {
   key(code: string): boolean {
     const s = this.sim;
     if (this.curtain) return true;
+    if (code === 'Space' && isBolt(s.ship)) return true;
     switch (code) {
+      case 'KeyB': return this.deed('board', 'out');
+      case 'KeyN': return this.deed('read');
+      case 'KeyP': return this.deed('flag');
       case 'Space': this.stage(); return true;
       case 'KeyZ': if (!s.over) s.ctl.throttle = 1; return true;
       case 'KeyX': s.ctl.throttle = 0; return true;
@@ -358,13 +426,26 @@ export class FlightScreen implements Screen {
       const c = s.ctl;
       const p = this.pad;
       p.flip = this.app.settings.flip;
-      c.pitch = clamp(k.axis('KeyS', 'KeyW') + p.pitch, -1, 1);
-      c.yaw = clamp(k.axis('KeyA', 'KeyD') + p.yaw, -1, 1);
+      const foot = isBolt(s.ship);
+      const drives = !foot && s.canDrive();
+      if (foot || drives) {
+        // The stick points across the picture, whichever way the Bolt or the rover happens to face.
+        const x = clamp(k.axis('KeyD', 'KeyA') + p.sx, -1, 1);
+        const y = clamp(k.axis('KeyW', 'KeyS') + p.sz, -1, 1);
+        const way = this.view.heading(foot && !s.walkGround && !s.ship.rest && s.groundHeight() > 30);
+        const go = add(scale(way.right, x), scale(way.ahead, y));
+        c.walk = len(go) > 1 ? scale(go, 1 / len(go)) : go;
+        c.lift = foot ? clamp((k.held('Space') ? 1 : 0) - (k.held('KeyC', 'ControlLeft', 'ControlRight') ? 1 : 0) + p.sy, -1, 1) : 0;
+        if (drives && len(go) > 0.1) this.view.chase(dt);
+      } else { c.walk = undefined; c.lift = 0; }
+      const hands = !foot && !drives;
+      c.pitch = hands ? clamp(k.axis('KeyS', 'KeyW') + p.pitch, -1, 1) : 0;
+      c.yaw = hands ? clamp(k.axis('KeyA', 'KeyD') + p.yaw, -1, 1) : 0;
       c.roll = clamp(k.axis('KeyE', 'KeyQ') + p.roll, -1, 1);
-      const slide = v3(clamp(k.axis('KeyL', 'KeyJ') + p.sx, -1, 1), clamp(k.axis('KeyI', 'KeyK') + p.sy, -1, 1), clamp(k.axis('KeyU', 'KeyO') + p.sz, -1, 1));
+      const slide = v3(clamp(k.axis('KeyL', 'KeyJ') + (hands ? p.sx : 0), -1, 1), clamp(k.axis('KeyI', 'KeyK') + (hands ? p.sy : 0), -1, 1), clamp(k.axis('KeyU', 'KeyO') + (hands ? p.sz : 0), -1, 1));
       if (s.auto && (c.pitch || c.yaw || c.roll || len(slide) || k.held('KeyR', 'KeyF', 'ShiftLeft', 'ControlLeft'))) { s.stopAuto(); this.app.toasts.say('You have control'); }
       if (!s.auto) c.slide = slide;
-      if (s.puffing() && !s.warp && performance.now() - this.hiss > 210) { this.hiss = performance.now(); this.app.audio.world('puff', 1, 0.7 * Math.min(1, len(c.slide) + 0.2)); }
+      if ((s.puffing() || s.puff > 0.1) && !s.warp && performance.now() - this.hiss > 210) { this.hiss = performance.now(); this.app.audio.world('puff', 1, 0.7 * Math.min(1, len(c.slide) + s.puff + 0.2)); }
       if (!s.over) {
         const up = k.held('ShiftLeft', 'ShiftRight', 'KeyR') ? 1 : 0;
         const dn = k.held('ControlLeft', 'ControlRight', 'KeyF') ? 1 : 0;
@@ -390,6 +471,7 @@ export class FlightScreen implements Screen {
     const free = this.hud.covered(this.mapOpen);
     this.view.back = layout.now.touch ? standBack(W, H, free, 0.62) : 1;
     w.camera.setViewOffset(W, H, (free.right - free.left) / 2, (free.bottom - free.top) / 2, W, H);
+    if ((this.deedClock -= dt) <= 0) { this.deedClock = 0.25; this.hud.setDeeds(this.paused || this.curtain ? [] : this.deeds()); }
     if (this.mapOpen) {
       this.view.interpolate(dt);
       this.map.frame(dt, this.app.width, this.app.height, this.view.time, this.view.origin, 4, this.view.wind);

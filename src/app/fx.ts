@@ -4,7 +4,7 @@ import { airDensity, airPressure, localFrame } from '../core/bodies';
 import { PART } from '../core/parts';
 import { Sim, SimEvent } from '../core/sim';
 import { V3, add, dot, len, qrot, scale, sub, v3 } from '../core/vec';
-import { Vessel, partUp } from '../core/vessel';
+import { Vessel, partRot, partUp } from '../core/vessel';
 import { Flashes, Puffs, ReentryGlow } from '../render/effects';
 
 const DUST: Record<string, [number, number]> = { tessel: [0xd9cdb8, 0xb9ab92], cinder: [0xa07a64, 0x6d5145], wisp: [0xeef4f4, 0xc3d6dc], fen: [0xc98c48, 0x8a5a2e] };
@@ -57,6 +57,10 @@ export class FlightFx {
       }
     } else if (e.kind === 'dock' || e.kind === 'undock') {
       this.flashes.add(T(sub(e.pos, origin)), 1.6, 0.25);
+    } else if (e.kind === 'flag') {
+      const c = DUST[sim.ship.body];
+      const p = T(sub(e.pos, origin)).addScaledVector(up, -0.7);
+      for (let i = 0; i < 9; i++) this.smoke.spawn({ p: p.clone().add(jit(0.2)), v: jit(1.4).addScaledVector(up, 0.8), life: 0.9, r0: 0.05, r1: 0.22, c0: c[0], c1: c[1], drag: 0.6, fall: sim.body.g * 0.4 });
     } else if (e.kind === 'decouple') {
       const p = T(sub(e.pos, origin));
       const air = T(sim.surfaceVelocity());
@@ -83,6 +87,7 @@ export class FlightFx {
     const shift = T(sub(scale(air, dt), moved));
     const press = airPressure(b, alt);
     if (!warping && dt > 0) for (const s of ships) this.exhaust(sim, s, press, height, dt);
+    if (!warping && dt > 0) { this.pack(sim, ships[0], dt, up); this.tracks(sim, ships[0], dt, up); }
     if (!warping && dt > 0 && sim.puffing()) this.puffs(sim, ships[0], dt);
     this.smoke.update(dt, shift, T(up), -height);
     this.fire.update(dt, shift, T(up), -height);
@@ -117,6 +122,32 @@ export class FlightFx {
     let low = 0;
     for (const a of v.aero) for (const p of a.points) low = Math.max(low, -dot(qrot(v.q, sub(p, v.com)), up));
     return low;
+  }
+
+  /** The Bolt's jetpack. */
+  private pack(sim: Sim, s: { v: Vessel; at: V3 }, dt: number, up: V3): void {
+    if (!s || sim.puff < 0.05) return;
+    const a = add(sim.ctl.walk ?? v3(), scale(up, sim.ctl.lift ?? 0));
+    const L = len(a);
+    if (L < 0.05) return;
+    const back = T(scale(a, -1 / L));
+    const from = T(s.at).addScaledVector(T(sim.facing()), -0.22);
+    const drift = T(sim.surfaceVelocity());
+    let n = (this.debt.get(-1) ?? 0) + 40 * sim.puff * dt;
+    for (; n >= 1; n--) this.smoke.spawn({ p: from.clone().add(jit(0.08)), v: drift.clone().addScaledVector(back, 4 + 2 * Math.random()).add(jit(0.8)), life: 0.25 + Math.random() * 0.2, r0: 0.03, r1: 0.13, c0: 0xffffff, c1: 0xdfeceb, drag: 0 });
+    this.debt.set(-1, n);
+  }
+  /** Dust behind the wheels of a rover. */
+  private tracks(sim: Sim, s: { v: Vessel; at: V3; q: { x: number; y: number; z: number; w: number } }, dt: number, up: V3): void {
+    const sp = len(sim.drive);
+    if (!s || !sim.wheeling || sp < 1.5) return;
+    const c = DUST[sim.ship.body];
+    for (const p of s.v.parts) {
+      const w = PART[p.type].wheel;
+      if (!w || Math.random() > dt * sp * 1.6) continue;
+      const at = add(s.at, qrot(s.q, sub(add(p.pos, partRot(p, v3(w.out, -w.drop, 0))), s.v.com)));
+      this.smoke.spawn({ p: T(at).add(jit(0.15)), v: T(scale(sim.drive, 0.35)).addScaledVector(T(up), 0.5 + Math.random()).add(jit(0.8)), life: 0.7 + Math.random() * 0.8, r0: 0.08, r1: 0.35 + Math.random() * 0.3, c0: c[0], c1: c[1], drag: 0.8, fall: sim.body.g * 0.3 });
+    }
   }
 
   /** Little jets from the small thrusters, opposite to the way the ship is pushed. */

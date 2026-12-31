@@ -24,6 +24,8 @@ export interface VPart {
   open: number;
   /** leg extension 0..1 */
   leg: number;
+  /** names of the Bolts sitting in it; full when missing */
+  crew?: string[];
   /** metres a leg's shock absorber is pushed in */
   squash: number;
   /** how the part is turned when it joined by docking; it then points some other way than the ship's nose */
@@ -197,6 +199,14 @@ export function updateShape(v: Vessel): void {
         ad.front = ad.back = 0.03;
         ad.across = 0.2;
         ad.points.push(add(p.pos, partRot(p, v3(0, -d.h / 2, 0))), add(p.pos, partRot(p, v3(0, d.h / 2, 0))));
+      } else if (d.wheel) {
+        ad.front = ad.back = 0.08;
+        ad.across = 0.25;
+        ad.points.push(add(p.pos, partRot(p, v3(d.wheel.out, -d.wheel.drop, 0))));
+      } else if (d.gauge) {
+        ad.front = ad.back = 0.02;
+        ad.across = 0.06;
+        ad.points.push(add(p.pos, partRot(p, v3(d.r, 0, 0))));
       } else if (d.strut && d.side) {
         ad.front = ad.back = 0.01;
         ad.across = 0.12;

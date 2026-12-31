@@ -1,14 +1,18 @@
 /** Ties the screens together: modes, career, tutorial, saving and starting over. */
-import { Career, MISSIONS, Mission, beginFlight, cashedIn, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
+import { Career, MISSIONS, Mission, addNotes, beginFlight, cashedIn, fillJobs, finishJob, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
+import { Contract, dropJob, jobHome, jobMet, jobTitle, openJob } from '../core/contracts';
+import { isFlag } from '../core/crew';
 import { Design, cloneDesign, designCost } from '../core/design';
 import { flightAdvice, lessonRocket } from '../core/lesson';
 import { PART } from '../core/parts';
 import { Drill, DrillBook, better, parseBook } from '../core/practice';
 import { Sim, World, newWorld } from '../core/sim';
+import { Note, cleanBook, logNotes, noteBonus, openNotes } from '../core/science';
 import { parseWorld } from '../core/world';
 import { Coach } from '../ui/coach';
 import { h, money } from '../ui/dom';
 import { helpBody } from '../ui/help';
+import { showLogbook } from '../ui/logbook';
 import { showMissions } from '../ui/missions';
 import { showPractice, tipList } from '../ui/practicecard';
 import { showShips } from '../ui/ships';
@@ -47,10 +51,11 @@ export class Game {
   hangar(mode: Mode, design: Design | null = null): void {
     this.mode = mode;
     const gift = mode === 'missions' ? topUp(this.career) : 0;
-    if (gift) this.saveCareer();
+    const jobs = mode === 'missions' && fillJobs(this.career);
+    if (gift || jobs) this.saveCareer();
     const sandbox = mode !== 'missions';
-    const board = h('button', { class: 'tool word funds', title: 'Mission board', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); showMissions(this.app, this.career); } }, 'Missions', h('b', null, `${this.career.done.length}/${MISSIONS.length}`));
-    const ships = mode === 'tutorial' ? 0 : this.world().ships.length;
+    const board = h('button', { class: 'tool word funds', title: 'Mission board', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.missions(); } }, 'Missions', h('b', null, `${this.career.done.length}/${MISSIONS.length}`));
+    const ships = mode === 'tutorial' ? 0 : this.world().ships.filter((v) => !isFlag(v)).length;
     const fleet = h('button', { class: 'tool word funds', title: 'Ships in space', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.ships(); } }, 'Ships', h('b', null, String(ships)));
     const ed = new Editor(this.app, {
       bench: `bench.${mode}`,
@@ -138,6 +143,56 @@ export class Game {
     return best;
   }
 
+  // ---- field notes and odd jobs
+
+  private sandNotes = cleanBook(store.get('notes.sandbox'));
+  notes(mode = this.mode): string[] { return mode === 'missions' ? this.career.notes : this.sandNotes; }
+  /** New things that could be written down here and now. */
+  open(sim: Sim): Note[] { return this.mode === 'missions' || this.mode === 'sandbox' ? openNotes(sim, new Set(this.notes())) : []; }
+  /** Write them down. Returns the cogs earned. */
+  take(sim: Sim, list: Note[]): number {
+    logNotes(sim, list);
+    if (this.mode === 'missions') {
+      const pay = addNotes(this.career, list, noteBonus(sim));
+      this.saveCareer();
+      return pay;
+    }
+    this.sandNotes.push(...list.map((n) => n.key));
+    store.set('notes.sandbox', this.sandNotes);
+    return 0;
+  }
+  logbook(done?: () => void): void { showLogbook(this.app, { missions: this.career.notes, sandbox: this.sandNotes }, this.mode === 'sandbox' ? 'sandbox' : 'missions', done); }
+  /** The mission board. Jobs can only be taken or dropped in the hangar, when no flight holds a copy of the world. */
+  missions(done?: () => void): void {
+    const home = !(this.app.screen instanceof FlightScreen);
+    if (home && fillJobs(this.career)) this.saveCareer();
+    showMissions(this.app, this.career, {
+      done,
+      pin: (id) => { this.career.pin = this.career.pin === id ? null : id; this.saveCareer(); },
+      job: home ? (j) => this.job(j) : undefined,
+    });
+  }
+  private job(j: Contract): void {
+    const w = parseWorld(store.get('world.missions'));
+    if (j.taken) {
+      store.set('world.missions', dropJob(w, j));
+      this.career.jobs = this.career.jobs.filter((x) => x !== j);
+    } else {
+      j.taken = true;
+      store.set('world.missions', openJob(w, j));
+    }
+    // A launch from before this cannot bring the old board back.
+    if (this.career.before) this.career.before.jobs = structuredClone(this.career.jobs);
+    fillJobs(this.career);
+    this.saveCareer();
+  }
+  private paid(j: Contract): void {
+    finishJob(this.career, j.id);
+    this.saveCareer();
+    this.app.toasts.banner(jobTitle(j), `Job done. ${money(j.pay)} cogs earned.`);
+    this.app.sound('mission');
+  }
+
   // ---- the end of a flight
 
   /** Back to the pad as if this launch never happened. */
@@ -160,6 +215,7 @@ export class Game {
   /** Check missions against the flight log. */
   progress(sim: Sim): void {
     if (this.mode !== 'missions') return;
+    for (const j of this.career.jobs.filter((x) => jobMet(x, sim))) this.paid(j);
     const fresh = settle(this.career, sim.log);
     if (!fresh.length) return;
     this.saveCareer();
@@ -173,6 +229,7 @@ export class Game {
   recover(sim: Sim): number | null {
     this.commit(sim, false);
     if (this.mode !== 'missions') return null;
+    for (const j of this.career.jobs.filter((x) => jobHome(x, sim))) this.paid(j);
     const n = recover(this.career, homeKey(sim.flight, sim.ship.id), sim.ship.parts.map((p) => p.type));
     this.saveCareer();
     return n;
@@ -230,9 +287,10 @@ export class Game {
       title: 'Hangar',
       choices: [
         { label: 'Back to work', hint: 'Esc', primary: true },
-        ...(this.mode === 'missions' ? [{ label: 'Mission board', run: () => showMissions(this.app, this.career) }] : []),
+        ...(this.mode === 'missions' ? [{ label: 'Mission board', run: () => this.missions() }] : []),
         ...(this.savedFlight() ? [{ label: 'Quickload', hint: `Back to ${this.savedFlight()!.name} in flight`, run: () => this.quickload() }] : []),
-        ...(this.world().ships.length ? [{ label: 'Ships', hint: 'Fly one you left in space', run: () => this.ships() }] : []),
+        ...(this.world().ships.some((v) => !isFlag(v)) ? [{ label: 'Ships', hint: 'Fly one you left in space', run: () => this.ships() }] : []),
+        { label: 'Logbook', hint: `${this.notes().length} field notes`, run: () => this.logbook() },
         { label: 'Controls', hint: 'H', run: () => this.help() },
         { label: 'Settings', run: () => this.settings() },
         { label: 'Main menu', hint: 'Your rocket stays on the bench', run: () => this.menu() },

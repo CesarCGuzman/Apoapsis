@@ -4,6 +4,7 @@ import { MISSIONS, beginFlight, floorFunds, isUnlocked, newCareer, orphanParts, 
 import { attach, checkDesign, designCost, singlePart } from '../src/core/design';
 import { climbPitch, flightAdvice, hangarAdvice, lessonRocket } from '../src/core/lesson';
 import { PART } from '../src/core/parts';
+import { NOTES } from '../src/core/science';
 import { DT, FlightLog, Sim } from '../src/core/sim';
 import { Builder, cinderLander, orbital, suborbital } from '../src/core/stock';
 import { add, scale } from '../src/core/vec';
@@ -21,8 +22,10 @@ describe('missions and money', () => {
     expect(c.funds).toBe(before + 8000);
     expect(settle(c, log({ maxAlt: 70_000, space: true }))).toHaveLength(0);
     expect(isUnlocked(c, 'halo')).toBe(true);
-    const all = log({ maxAlt: 9e6, space: true, orbited: true, home: true, homeFromCinder: true, passed: { cinder: 2e5 }, landed: { cinder: true, wisp: true, tessel: true } });
-    settle(c, all);
+    const did: Record<string, number> = { spacewalk: 1, board: 1, dock: 1, station: 1, bullseye: 1, 'note.scoop.tessel': 1, 'home.far': 1, 'sea.fen': 1 };
+    for (const m of ['tessel', 'cinder', 'wisp', 'fen']) for (const k of ['dock', 'station', 'flag', 'near', 'home', 'drive']) did[`${k}.${m}`] = 5000;
+    c.notes = NOTES.map((n) => n.key);
+    settle(c, log({ maxAlt: 9e6, space: true, orbited: true, home: true, homeFromCinder: true, landed: { cinder: true, wisp: true, fen: true, tessel: true }, did }));
     expect(c.done).toHaveLength(MISSIONS.length);
     expect(orphanParts()).toEqual([]);
   });
@@ -34,7 +37,7 @@ describe('missions and money', () => {
     const t = b.under(b.under(b.root, 'decS'), 'tankS2');
     b.under(t, 'ember');
     b.around(t, 'fin', 4, b.low(t, 'fin'));
-    const plan: [number, ReturnType<typeof orbital>][] = [[0, b.d], [1, suborbital()], [2, orbital()], [3, orbital()], [5, cinderLander()], [6, cinderLander()]];
+    const plan: [number, ReturnType<typeof orbital>][] = [[0, b.d], [1, suborbital()], [3, orbital()], [6, orbital()], [8, orbital()], [13, cinderLander()], [15, cinderLander()]];
     for (const [n, d] of plan) {
       const c = newCareer();
       c.done = MISSIONS.slice(0, n).map((m) => m.id);

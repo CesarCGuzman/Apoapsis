@@ -1,6 +1,7 @@
 /** The orbital map: the same worlds seen from far away, with paths, markers and burn handles drawn over them. */
 import * as THREE from 'three';
 import { BODIES, BODY_LIST, BodyId, MOONS, bodyState } from '../core/bodies';
+import { isFlag } from '../core/crew';
 import { Orbit } from '../core/orbit';
 import { Offer, offers } from '../core/planner';
 import { Sim, Target } from '../core/sim';
@@ -185,13 +186,14 @@ export class MapView {
   /** Chips for every world and every parked ship. */
   private drawChips(): void {
     const s = this.sim;
-    const key = s.fleet.map((v) => `${v.id}${v.name}`).join();
+    const ships = s.fleet.filter((v) => !isFlag(v));
+    const key = ships.map((v) => `${v.id}${v.name}`).join();
     if (key === this.shipsKey) return;
     this.shipsKey = key;
     this.focusBtns.clear();
     this.targetBtns.clear();
-    this.focusRow.replaceChildren(this.foc('ship', 'Ship'), ...BODY_LIST.map((b) => this.foc(b.id, b.name)), ...s.fleet.map((v) => this.foc(v.id, v.name)));
-    this.targetRow.replaceChildren(this.tgt('none', 'None'), ...MOONS.map((b) => this.tgt(b.id, b.name)), ...s.fleet.map((v) => this.tgt(v.id, v.name)));
+    this.focusRow.replaceChildren(this.foc('ship', 'Ship'), ...BODY_LIST.map((b) => this.foc(b.id, b.name)), ...ships.map((v) => this.foc(v.id, v.name)));
+    this.targetRow.replaceChildren(this.tgt('none', 'None'), ...MOONS.map((b) => this.tgt(b.id, b.name)), ...ships.map((v) => this.tgt(v.id, v.name)));
   }
   /** One-tap plans that fit the moment. */
   private drawOffers(): void {
@@ -576,7 +578,7 @@ export class MapView {
       const px = (b.radius / Math.max(1, gap(sub(c, this.origin), v3(cam.x, cam.y, cam.z)))) * this.size.h * 0.96;
       if (px < this.size.h * 0.3) this.mark(b.id, add(c, v3(0, b.radius * 1.02, 0)), b.name, `body${s.target === b.id ? ' target' : ''}`, undefined, f(b.id), true);
     }
-    for (const v of s.fleet) this.mark(`mate${v.id}`, this.abs(v.body, v.pos, time), v.name, `mate${s.target === v.id ? ' target' : ''}`, undefined, () => this.setTarget(s.target === v.id ? null : v.id));
+    for (const v of s.fleet) if (!isFlag(v)) this.mark(`mate${v.id}`, this.abs(v.body, v.pos, time), v.name, `mate${s.target === v.id ? ' target' : ''}`, undefined, () => this.setTarget(s.target === v.id ? null : v.id));
     if (!s.over) this.mark('ship', ship, '', 'ship', 'ship', f('ship'), true);
     this.legs.forEach((l, i) => {
       const p = l.patch;
@@ -712,7 +714,7 @@ export class MapView {
       const bt = s.nodeBurnTime(n);
       text(this.nodeInfo, `${speed(n.rem ? len(n.rem) : nodeSize(n))} · ${Number.isNaN(bt) ? 'more than the ship has' : `burn lasts ${span(bt)}`} · in ${span(n.t - s.time)}`);
     }
-    if (!s.target) text(this.targetInfo, s.fleet.length ? 'Pick a moon or a ship to see how close you will pass.' : 'Pick a moon to see how close you will pass.');
+    if (!s.target) text(this.targetInfo, s.fleet.some((v) => !isFlag(v)) ? 'Pick a moon or a ship to see how close you will pass.' : 'Pick a moon to see how close you will pass.');
     else if (typeof s.target === 'number') {
       const t = s.targetShip();
       if (!t) this.setTarget(null);
