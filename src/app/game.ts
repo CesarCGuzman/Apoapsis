@@ -238,7 +238,7 @@ export class Game {
       let last = flightAdvice(sim, false);
       this.startCoach(() => {
         if (this.app.screen !== f || f.loading) return null;
-        if (slow++ % 6 === 0) last = flightAdvice(sim, f.mapOpen);
+        if (slow++ % 6 === 0) last = flightAdvice(sim, f.mapOpen, f.map.editing);
         return last;
       }, true);
     } else this.dropCoach();

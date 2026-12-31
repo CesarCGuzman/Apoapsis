@@ -79,7 +79,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'shake', ch: 'round', name: 'Shaking hands', brief: 'Dock two ships in orbit around Tessel.', reward: 14_000, unlocks: ['portR', 'hub'],
-    tip: 'Put a ship with a Button Port into orbit and leave it there. Then send another one, set the first as its target, and let the map suggest a burn to meet it.', met: (l) => did(l, 'dock.tessel') > 0,
+    tip: 'Put a ship with a Button Port into orbit and leave it there. Then send another one, choose the first as its destination on the map, and let the map suggest a burn to meet it.', met: (l) => did(l, 'dock.tessel') > 0,
   },
   {
     id: 'station', ch: 'round', name: 'Room for five', brief: 'Build a station in orbit: three or more docked pieces with room for five Bolts.', reward: 20_000, unlocks: ['lab', 'tankL'],
@@ -91,7 +91,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'flyby', ch: 'cinder', name: 'A wave at Cinder', brief: 'Pass within 500 km of Cinder.', reward: 14_000, unlocks: ['wick', 'leg'],
-    tip: 'In low orbit, set Cinder as your target on the map and pull a prograde burn of about 750 m/s around the orbit until the paths meet.', met: (l) => near(l, 'cinder', 500_000),
+    tip: 'In low orbit, choose Cinder as your destination on the map and pull a prograde burn of about 750 m/s around the orbit until the paths meet.', met: (l) => near(l, 'cinder', 500_000),
   },
   {
     id: 'cinder', ch: 'cinder', name: 'Ash on your boots', brief: 'Land softly on Cinder.', reward: 25_000, unlocks: ['cabin', 'ear'],
@@ -120,7 +120,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'nextC', ch: 'cinder', name: 'Good neighbours', brief: 'Land within 1 km of another ship that already stands on Cinder.', reward: 22_000, unlocks: [],
-    tip: 'Set the parked ship as your target. Come down steeply over it, and keep an eye on the pink marker in the picture.', met: (l) => did(l, 'near.cinder') > 0,
+    tip: 'Choose the parked ship as your destination on the map. Come down steeply over it, and keep an eye on the pink marker in the picture.', met: (l) => did(l, 'near.cinder') > 0,
   },
   {
     id: 'dockC', ch: 'cinder', name: 'Lunch over the lava', brief: 'Dock two ships in orbit around Cinder.', reward: 24_000, unlocks: ['seat'],

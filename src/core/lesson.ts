@@ -85,15 +85,19 @@ const eastLean = (s: Sim): number => dot(qrot(s.ship.q, v3(0, 1, 0)), localFrame
 const GOAL = 80_000;
 const SAFE = 62_000;
 
-export function flightAdvice(s: Sim, inMap: boolean): Advice {
+export function flightAdvice(s: Sim, inMap: boolean, cardOpen = true): Advice {
+  // On a phone the map puts most flight controls away.
+  const back = inMap ? '[[|Press the map button to go back to the ship. ]]' : '';
+  const orMap = inMap ? ', .touch [data-act=map]' : '';
+  const go: Partial<Advice> = inMap ? { mark: '.lever, .touch [data-act=map]' } : {};
   const T = BODIES.tessel;
   const a = (id: string, at: number, title: string, text: string, more: Partial<Advice> = {}): Advice => ({ id, at, title, text, ...more });
   if (s.over) return a('lost', 1, 'That happens', 'Every Bolt gets rebuilt. Choose Revert to launch and try again.');
   if (s.log.orbited && s.ctl.throttle === 0) return a('done', 1, 'You are in orbit', 'Your whole path now stays above the air. You could coast like this forever.');
   if (s.launched === null) {
-    if (s.ctl.throttle < 0.9) return a('throttle', 0, 'Open the throttle', '[[Press Z for full throttle. The left arc around the ball shows it.|Slide the throttle lever all the way up.]]');
+    if (s.ctl.throttle < 0.9) return a('throttle', 0, 'Open the throttle', back + '[[Press Z for full throttle. The left arc around the ball shows it.|Slide the throttle lever all the way up.]]', go);
     if (s.thrusting()) return a('climb', 0.1, 'Straight up', 'Let it climb for a few seconds before you turn.', { pitch: 90 });
-    return a('light', 0.05, 'Light the engine', 'Press [[Space|Stage]] to fire the first stage.', { mark: '.stage-btn' });
+    return a('light', 0.05, 'Light the engine', back + 'Press [[Space|Stage]] to fire the first stage.', { mark: `.stage-btn${orMap}` });
   }
   const km = (m: number): string => `${(m / 1000).toFixed(0).replace('-', '−')} km`;
   const el = s.orbit().el;
@@ -107,13 +111,13 @@ export function flightAdvice(s: Sim, inMap: boolean): Advice {
   const vUp = dot(s.ship.vel, norm(s.ship.pos));
   // Climbing: until the far side of the path is high enough.
   if (ap < GOAL - (s.ctl.throttle > 0 ? 0 : 6000) && vUp > -60 && pe < SAFE && !node) {
-    if (s.ctl.throttle < 0.2) return a('push', 0.4, 'Keep pushing', `Your apoapsis, the top of your path, is ${km(ap)}. [[Press Z|Open the throttle]] and keep going until it reaches 80 km.`);
+    if (s.ctl.throttle < 0.2) return a('push', 0.4, 'Keep pushing', `${back}Your apoapsis, the top of your path, is ${km(ap)}. [[Press Z|Open the throttle]] and keep going until it reaches 80 km.`, go);
     if (alt < 600) return a('climb', 0.1, 'Straight up', 'Let it climb for a few seconds before you turn.', { pitch: 90 });
     const want = Math.max(4, climbPitch(alt));
     const now = pitchOf(s);
     const off = eastLean(s) >= 0 ? now - want : 180 - now - want;
     const move = off > 4 ? '[[Hold D|Push the stick right]] to tip further east.' : off < -5 ? '[[Tap A|Nudge the stick left]] to bring the nose up.' : 'That is right, hold it there.';
-    return a('turn', 0.15 + 0.4 * clamp(ap / GOAL, 0, 1), 'Lean into it', `Nose at ${Math.round(now)}°, best is ${Math.round(want)}°. ${move} Apoapsis ${km(ap)} of 80 km.`, { pitch: want });
+    return a('turn', 0.15 + 0.4 * clamp(ap / GOAL, 0, 1), 'Lean into it', `${back}Nose at ${Math.round(now)}°, best is ${Math.round(want)}°. ${move} Apoapsis ${km(ap)} of 80 km.`, { pitch: want, ...(inMap ? { mark: '.touch [data-act=map]' } : {}) });
   }
   if (!node) {
     if (s.log.orbited) return a('burning', 0.95, 'You have it', 'Your periapsis is above the air. [[Press X|Pull the throttle down]] to cut the engine.');
@@ -122,8 +126,8 @@ export function flightAdvice(s: Sim, inMap: boolean): Advice {
     const toAp = s.orbit().nextAp(s.time) - s.time;
     // Too late to plan: just burn along the path.
     if (vUp < 0 || toAp < 12 || s.ctl.throttle > 0) {
-      if (s.ctl.hold !== 'prograde') return a('direct', 0.8, 'Now or never', 'You are at the top. Click the prograde hold so the nose follows your path.', { mark: '.hold[data-hold=prograde]' });
-      return a('direct', 0.85, 'Burn for orbit', `[[Press Z|Open the throttle]] and burn until your periapsis, the lowest point, is above 62 km. It is ${pe < -T.radius * 0.2 ? 'still underground' : `at ${km(pe)}`}.`);
+      if (s.ctl.hold !== 'prograde') return a('direct', 0.8, 'Now or never', `You are at the top. ${back}Click the prograde hold so the nose follows your path.`, { mark: `.hold[data-hold=prograde]${orMap}` });
+      return a('direct', 0.85, 'Burn for orbit', `${back}[[Press Z|Open the throttle]] and burn until your periapsis, the lowest point, is above 62 km. It is ${pe < -T.radius * 0.2 ? 'still underground' : `at ${km(pe)}`}.`, go);
     }
     if (!inMap) return a('map', 0.6, 'Look at the map', 'Press [[M|the map button]]. Your path is a long ellipse that falls back to the ground on the far side. A burn at its top will round it out.');
     return a('plan', 0.65, 'Plan the burn', 'Click your orbit right next to the Ap marker to place a maneuver there. You can also use the “At apoapsis” button.', { mark: '[data-add=ap]' });
@@ -134,13 +138,14 @@ export function flightAdvice(s: Sim, inMap: boolean): Advice {
   // A little drag before leaving the air may nibble at the plan, so ask for some margin at first.
   if (!node.rem && newPe < (s.ctl.hold === 'maneuver' ? SAFE - 1000 : SAFE + 4000)) {
     const say = `Drag the yellow hexagon away from your path until the new periapsis is above 66 km. It is ${newPe < -T.radius * 0.2 ? 'still deep underground' : `at ${km(newPe)}`}.`;
-    return inMap ? a('pull', 0.7, 'Pull prograde', `${say} The + button beside Prograde works too.`, { mark: '[data-axis=pro]' })
+    if (inMap && !cardOpen) return a('pull', 0.7, 'Pull prograde', 'Click your burn to open its card again. Then make it stronger with the yellow hexagon.', { mark: '[data-burn], .mark.node' });
+    return inMap ? a('pull', 0.7, 'Pull prograde', say, { mark: '.handle[data-axis="pro+"]' })
       : a('pull', 0.7, 'Pull prograde', 'Press [[M|the map button]] to go back to the map and make the planned burn stronger.');
   }
-  if (s.ctl.hold !== 'maneuver') return a('aim', 0.78, 'Point along the burn', 'Click the star in the row of holds. The ship turns to face the planned burn by itself.', { mark: '.hold[data-hold=maneuver]' });
+  if (s.ctl.hold !== 'maneuver') return a('aim', 0.78, 'Point along the burn', `${back}Click the star in the row of holds. The ship turns to face the planned burn by itself.`, { mark: `.hold[data-hold=maneuver]${orMap}` });
   const wait = s.nodeStart(node) - s.time;
-  if (wait > 25 && s.ctl.throttle === 0) return a('wait', 0.82, 'Coast to the burn', alt < T.atmo!.top ? `Time can be sped up once you leave the air at 60 km. You are at ${km(alt)}.` : 'Click Warp to burn, or [[press the period key|use + at the top]] to speed up time.', alt < T.atmo!.top ? {} : { mark: '[data-act=warp-burn]' });
+  if (wait > 25 && s.ctl.throttle === 0) return a('wait', 0.82, 'Coast to the burn', inMap && !cardOpen && alt >= T.atmo!.top ? 'Click your burn to open its card, then click Warp. It stops shortly before the burn.' : alt < T.atmo!.top ? `Time can be sped up once you leave the air at 60 km. You are at ${km(alt)}.` : 'Click Warp on the maneuver card, or [[press the period key|use + at the top]] to speed up time.', alt < T.atmo!.top ? {} : { mark: '[data-act=warp-burn], [data-burn]' });
   if (wait > 0 && s.ctl.throttle === 0) return a('ready', 0.86, 'Get ready', `Burn starts in ${Math.ceil(wait)} s. Then [[press Z|open the throttle]].`);
   if (s.ctl.throttle === 0 && Math.hypot(left.x, left.y, left.z) > 5) return a('burn', 0.9, 'Burn!', '[[Press Z|Open the throttle]] now.');
-  return a('burning', 0.93, 'Watch the number fall', '[[Press X|Close the throttle]] when the burn left on the maneuver card is close to zero.', { mark: '.node-card' });
+  return a('burning', 0.93, 'Watch the number fall', '[[Press X|Close the throttle]] when the burn left on the maneuver card is close to zero.', { mark: '.node-card, .burn .node-head, [data-burn]' });
 }

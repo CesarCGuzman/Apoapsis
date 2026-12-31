@@ -13,6 +13,7 @@ import { clock, dist, flag, h, signed, span, speed, text } from './dom';
 import { TINT, icon } from './icons';
 import { Edges, layout, plus } from './layout';
 import type { Pad } from './pad';
+import { store } from '../app/store';
 
 export interface HudActions {
   hold(h: Hold): void;
@@ -116,6 +117,18 @@ export class Hud {
   private head = h('div', { class: 'heading' });
   private holds = new Map<Hold, HTMLButtonElement>();
   private legsBtn: HTMLButtonElement;
+  private moreHolds: HTMLButtonElement;
+  private moreDash: HTMLButtonElement;
+  private dash: HTMLElement;
+  /** small screens: every direction button is out */
+  private all = false;
+  /** small screens: every readout is out */
+  private full = store.get<boolean>('hud.full') === true;
+  /** small screens: the map shows throttle and stage only while they are needed */
+  private live = 0;
+  /** how far down the readouts reach on a tall screen, rem */
+  private under = 7.8;
+  private low = 0;
   private time = h('div', { class: 'clock' });
   private where = h('div', { class: 'where' });
   private warpTxt = h('b');
@@ -165,6 +178,8 @@ export class Hud {
       this.holds.set(o.id, b);
       holdRow.append(b);
     }
+    this.moreHolds = btn('down', 'More directions', () => { this.all = !this.all; this.slow = 1; }, 'hold more');
+    holdRow.append(this.moreHolds);
     this.legsBtn = btn('legs', 'Landing legs (G)', act.legs, 'legs');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '-112 -112 224 224');
@@ -180,14 +195,15 @@ export class Hud {
     this.spd.label.title = 'Click to switch between surface and orbital speed';
     this.spd.label.addEventListener('click', act.frame);
 
-    const dash = h('div', { class: 'dash' },
+    this.moreDash = h('button', { class: 'more-dash', title: 'All readouts', 'aria-label': 'All readouts', onclick: () => { this.moreDash.blur(); this.full = !this.full; store.set('hud.full', this.full); this.slow = 1; } }, icon('down', 18) as unknown as Node);
+    const dash = this.dash = h('div', { class: 'dash' },
       h('section', { class: 'panel left' },
         h('div', { class: 'grid' }, this.alt.root, this.spd.root, this.ground.root, this.climb.root), holdRow),
       h('div', { class: 'ball' }, this.hole, svg as unknown as Node, this.head,
         h('div', { class: 'tag thr' }, this.thrTxt, h('small', null, 'throttle')), h('div', { class: 'tag fuel' }, this.fuelTxt, this.fuelWord = h('small', null, 'stage fuel'))),
       h('section', { class: 'panel right' },
         h('div', { class: 'grid' }, this.ap.root, this.pe.root, this.dv.root, this.twr.root),
-        h('div', { class: 'bars' }, this.heat.root, this.g.root, this.legsBtn)));
+        h('div', { class: 'bars' }, this.heat.root, this.g.root, this.legsBtn), this.moreDash));
 
     for (let i = 0; i < WARPS.length; i++) {
       const p = h('button', { class: 'pip', title: `${WARPS[i].toLocaleString('en-US')}×`, 'aria-label': `Time warp ${WARPS[i]}`, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpTo(i); } });
@@ -199,6 +215,7 @@ export class Hud {
         h('button', { class: 'nudge', 'aria-label': 'Slow time down', onclick: () => act.warp(-1) }, icon('minus', 18) as unknown as Node), this.warpTxt,
         h('button', { class: 'nudge', 'aria-label': 'Speed time up', onclick: () => act.warp(1) }, icon('plus', 18) as unknown as Node)));
     this.mapBtn = btn('map', 'Map (M)', () => act.map?.());
+    this.mapBtn.dataset.act = 'map';
     flag(this.mapBtn, 'hidden', !act.map);
     const menu = h('div', { class: 'corner' }, this.mapBtn, btn('save', 'Quicksave (F6)', act.save, 'extra'), btn('load', 'Quickload (F8)', act.load, 'extra'), btn('help', 'Controls (H)', act.help, 'extra'), this.shipBtn = btn('ports', 'Crew, docked ships and other ships (V)', act.ship, 'hidden'), btn('pause', 'Pause (Esc)', act.pause));
 
@@ -238,20 +255,26 @@ export class Hud {
     if (name && this.goal.dataset.name !== name) { this.goal.dataset.name = name; this.goal.replaceChildren(h('b', null, name), h('span', null, brief)); }
   }
 
+  private edge = -1;
   /** Pixels at each edge that the controls cover, so the picture can sit in what is left. */
   covered(map: boolean): Edges {
     const L = layout.now;
     const r = L.rem;
     const card = L.touch && !map && document.querySelector('.coach:not(.hidden)') ? (L.tall ? 5.5 : 4.5) : 0;
     if (!L.touch) return { top: 0, bottom: L.h * (map ? 0.26 : 0.2), left: 0, right: 0 };
-    if (!L.tall) return plus(L.safe, map ? { top: 3 * r, bottom: 3 * r, left: 16 * r, right: 11 * r } : { top: (3 + card) * r, bottom: 8.5 * r, left: 0, right: 0 });
-    const c = plus(L.safe, { top: ((map ? 4 : 11.5) + card) * r, bottom: 20.5 * r, left: 0, right: 0 });
+    if (map) {
+      // The panel grows and shrinks, so the picture follows it softly.
+      const want = L.tall ? Math.min(L.h * 0.6, this.side.offsetHeight + (this.live ? 6 : 1) * r) : this.live ? 11 * r : r;
+      this.edge = this.edge < 0 ? want : this.edge + (want - this.edge) * 0.14;
+    }
+    if (!L.tall) return plus(L.safe, map ? { top: 3.6 * r, bottom: r, left: 16 * r, right: this.edge } : { top: (3 + card) * r, bottom: 8.5 * r, left: 0, right: 0 });
+    const c = plus(L.safe, { top: ((map ? 4 : this.under - 0.3) + card) * r, bottom: map ? this.edge : 20.5 * r, left: 0, right: 0 });
     return L.fold === null ? c : { ...c, bottom: Math.max(c.bottom, L.h - L.fold) };
   }
 
   ballRect(): DOMRect { return this.hole.getBoundingClientRect(); }
 
-  setMap(on: boolean): void { flag(this.root, 'in-map', on); flag(this.mapBtn, 'on', on); }
+  setMap(on: boolean): void { this.edge = -1; this.live = 0; this.slow = 1; flag(this.root, 'in-map', on); flag(this.mapBtn, 'on', on); }
 
   update(sim: Sim, dt: number): void {
     const v = sim.ship;
@@ -262,6 +285,7 @@ export class Hud {
     for (const [id, b] of this.holds) flag(b, 'on', sim.ctl.hold === id);
     this.slow += dt;
     if (this.slow < 0.1) return;
+    const dt0 = this.slow;
     this.slow = 0;
 
     const afoot = isBolt(v);
@@ -325,6 +349,8 @@ export class Hud {
     flag(this.legsBtn, 'hidden', !legs);
     flag(this.legsBtn, 'on', v.legsDown);
 
+    this.declutter(sim, gh, dt0);
+
     text(this.time, `T+ ${clock(sim.launched === null ? 0 : sim.time - sim.launched)}`);
     text(this.where, `${v.name} · ${this.situation(sim, gh)}`);
     this.pips.forEach((p, i) => flag(p, 'on', i <= sim.warp));
@@ -338,6 +364,41 @@ export class Hud {
     text(this.alarm, warn);
     flag(this.alarm, 'hidden', !warn);
     this.alarming = !!warn;
+  }
+
+  /** Small screens show what matters now. Everything else is one press away, and a desktop has room for all of it. */
+  private declutter(sim: Sim, gh: number, dt: number): void {
+    const v = sim.ship;
+    const rest = !!v.rest;
+    // Coming down, height and fall matter more than the orbit does. Hold on a little, so the numbers do not flicker.
+    const falling = !rest && gh < 5000 && dot(sim.surfaceVelocity(), v.pos) < 0;
+    this.low = falling ? 3 : Math.max(0, this.low - dt);
+    const low = this.low > 0 || isBolt(v);
+    const slim = layout.now.slim;
+    const tall = layout.now.tall;
+    const hide: [Readout, boolean][] = [[this.alt, low && slim], [this.spd, false], [this.ground, !low], [this.climb, !low], [this.ap, low && tall], [this.pe, low && tall], [this.dv, true], [this.twr, true]];
+    for (const [r, off] of hide) flag(r.root, 'minor', off);
+    const hot = sim.heat > 0.08 || sim.gForce > 2.5;
+    flag(this.dash, 'full', this.full);
+    flag(this.dash, 'hot', hot);
+    flag(this.moreDash, 'on', this.full);
+    this.under = this.full ? 12.2 : hot ? 9.4 : 7.8;
+    this.root.parentElement?.style.setProperty('--under', `${this.under}rem`);
+    flag(this.legsBtn, 'idle', !v.legsDown && !rest && gh > 30_000);
+
+    const mate = !!sim.nearTarget();
+    const node = sim.nodes.length > 0;
+    const near: Hold[] = ['stability', 'prograde', node ? 'maneuver' : 'retrograde', sim.ctl.hold];
+    if (mate) near.push('target');
+    for (const [id, b] of this.holds) flag(b, 'rare', !near.includes(id));
+    flag(this.root, 'all', this.all);
+    flag(this.moreHolds, 'open', this.all);
+    flag(this.root, 'rolling', this.all || mate || this.pad.slide || isBolt(v) || sim.canDrive());
+
+    const n = sim.nodes[0];
+    const busy = !sim.over && !rest && (sim.ctl.throttle > 0 || (!!n && sim.nodeStart(n) - sim.time < 30));
+    this.live = busy ? 6 : Math.max(0, this.live - dt);
+    flag(this.root, 'live', this.live > 0);
   }
 
   private situation(sim: Sim, gh: number): string {

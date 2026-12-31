@@ -33,6 +33,9 @@ import { showShipCard } from '../ui/shipcard';
 import { MapView } from './map';
 import { QUALITY } from '../render/world';
 
+/** Offers in flight that only show up once they can be taken. */
+const QUIET = ['land', 'home'];
+
 let ball: Ball | null = null;
 
 export class FlightScreen implements Screen {
@@ -70,7 +73,7 @@ export class FlightScreen implements Screen {
       auto: (m) => this.auto(m), ship: () => this.shipCard(),
     }, this.pad);
     this.hud.lesson = game.mode === 'tutorial';
-    this.map = new MapView(app.world, sim, (m) => app.toasts.say(m));
+    this.map = new MapView(app.world, sim, { say: (m) => app.toasts.say(m), auto: (m) => this.auto(m), warpNext: () => this.warp(WARPS.length - 1) });
     this.map.close();
     app.ui.append(this.map.layer, this.blip, this.hud.root);
     this.hud.side.append(this.map.panel);
@@ -497,7 +500,7 @@ export class FlightScreen implements Screen {
       case 'KeyV': this.shipCard(); return true;
       case 'KeyM': this.toggleMap(); return true;
       case 'KeyH': this.help(); return true;
-      case 'Escape': if (this.mapOpen) this.toggleMap(); else this.pause(); return true;
+      case 'Escape': if (!this.mapOpen) this.pause(); else if (!this.map.dismiss()) this.toggleMap(); return true;
       case 'F2': this.shoot(); return true;
       case 'F6': this.quicksave(); return true;
       case 'F8': this.quickload(); return true;
@@ -616,7 +619,7 @@ export class FlightScreen implements Screen {
     const free = this.hud.covered(this.mapOpen);
     this.view.back = layout.now.touch ? standBack(W, H, free, 0.62) : 1;
     w.camera.setViewOffset(W, H, (free.right - free.left) / 2, (free.bottom - free.top) / 2, W, H);
-    if ((this.deedClock -= dt) <= 0) { this.deedClock = 0.25; this.muster(); this.hud.setDeeds(this.paused || this.curtain ? [] : this.deeds()); if (!s.ship.rest && s.groundHeight() > 5) this.flown = true; }
+    if ((this.deedClock -= dt) <= 0) { this.deedClock = 0.25; this.muster(); this.hud.setDeeds(this.paused || this.curtain ? [] : this.deeds().filter((d) => !d.off || !QUIET.includes(d.id))); if (!s.ship.rest && s.groundHeight() > 5) this.flown = true; }
     if (this.mapOpen) {
       this.view.interpolate(dt);
       this.map.frame(dt, this.app.width, this.app.height, this.view.time, this.view.origin, 4, this.view.wind);

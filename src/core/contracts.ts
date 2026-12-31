@@ -91,7 +91,7 @@ export function jobBrief(j: Contract): string {
 export function jobTip(j: Contract): string {
   if (j.kind === 'rescue') return `Bring a ship with more than one seat, or with a probe core and a pod: a seat is kept free for ${j.who}. Match speed near the pod, open its card, switch to ${j.who} and let them step across, or dock.`;
   if (j.kind === 'orbit') return 'The job counts as soon as the engine is off and the path fits.';
-  if (j.kind === 'beacon') return 'Set it as your target. The map and the marker in the picture show where it stands.';
+  if (j.kind === 'beacon') return 'Choose it as your destination on the map. The map and the marker in the picture show where it stands.';
   return 'A Lookout Cabin holds three, a Study Cabin two. They count when the ship is recovered on Tessel.';
 }
 const viewFrom = (b: BodyId): number => (b === 'cinder' ? 100_000 : b === 'crumb' ? 20_000 : 60_000);

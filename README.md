@@ -61,9 +61,11 @@ back. Boosters go on **Side Latches**, which are what lets them drop away.
 
 ### Map
 
-Click your path to plan a burn, or use **At apoapsis** / **At periapsis**. Pull the coloured handles to change it, scroll
-over one for small steps, or type numbers in the panel. Drag the centre to slide the burn along the path. Choose a moon
-or a ship under **Target** to see the closest approach. **Go to…**, **Meet…** and **Head home** plan the whole trip for you. On a planned burn, **Warp** takes you to
+Click your path to plan a burn, or use **At apoapsis** / **At periapsis**. Pull the yellow handles to change it, or drag
+the centre to slide the burn along the path. **Fine tune** brings out the other handles, exact numbers and the time. The ×, Esc, or a
+click on empty space closes the card: a burn you never shaped goes away, a real one stays on the path. **Look at** turns the camera to
+the ship, the world it is at, the apoapsis, the periapsis, or the arrival if your path reaches another world. The camera cannot enter
+a world. Other worlds cannot be clicked. Pick a moon or a ship under **Choose a destination** to see the closest approach. **Go to…**, **Meet…** and **Head home** plan the whole trip for you. On a planned burn, **Warp** takes you to
 just before it and **Fly it** hands the burn to the autopilot.
 
 ### Game controllers
@@ -79,7 +81,8 @@ The game switches to touch controls by itself when you use a finger, and back wh
 | --- | --- |
 | Flying | Stick on the left steers (up lowers the nose, right leans east). Lever on the right is the throttle. **Stage** lights engines and drops stages. **−** and **+** at the top change time warp |
 | Camera | Drag to look around, pinch to zoom |
-| Map | Tap your path to plan a burn, pull the handles to shape it |
+| Map | Tap your path to plan a burn, pull the yellow handles to shape it. × or a tap on empty space closes it. On phones the flight controls step aside while the map is open; the throttle comes back when the engines are running |
+| More | The small arrows by the direction buttons and the readouts show the rest of them |
 | Docking | **Slide** makes the stick push sideways and the roll buttons push ahead and back |
 | Outside | Stick walks, drives or jetpacks. Buttons appear for climbing in, planting a flag and taking readings |
 | Hangar | Drag a part out of the list, or tap it and then drag anywhere to move it. Let go when it snaps on. Tap a part on the rocket to pick it up; **Keep** then puts a copy under **Pieces** for other rockets. Two fingers zoom and move the view |
@@ -104,15 +107,15 @@ Orbit means going sideways fast enough to keep missing the ground: about 2,050 m
    Stay within a few degrees of the yellow prograde marker while the air is thick. A long rocket flying sideways breaks.
 4. **When the first stage runs dry, press Space** to drop it and light the next one.
 5. **Watch the apoapsis read-out.** When it reaches 80 km, press **X**. Coast up out of the air, which ends at 60 km.
-6. **Press M** and click **At apoapsis**. Raise the prograde value until the periapsis is above 65 km. This is usually several hundred m/s.
-7. **Turn on the maneuver hold**, the last of the round buttons, and press **Warp to burn**.
+6. **Press M** and click **At apoapsis**. Pull the yellow hexagon outward until the periapsis is above 65 km. This is usually several hundred m/s.
+7. **Turn on the maneuver hold**, the last of the round buttons, and press **Warp** on the maneuver card.
 8. **When the countdown says so, press Z.** Press **X** when the remaining Δv reaches zero. You are in orbit.
 
 **Coming home:** hold retrograde and burn until the periapsis is about 20–30 km. Press Space until only the pod and its
 heat shield are left, and keep holding retrograde so the shield faces the wind. Once the air is thick, press Space to arm the
 parachute. It opens by itself below 3.5 km when it is slow enough to be safe.
 
-**Going to Cinder** with *Long Walk*: from an 80 km orbit, set Cinder as the target, add a burn of about 760 m/s prograde and slide it
+**Going to Cinder** with *Long Walk*: from an 80 km orbit, choose Cinder as the destination, add a burn of about 760 m/s prograde and slide it
 along the path until an encounter appears. Aim to pass 15–50 km above the surface. The coast takes about 6 hours of game time, a few
 seconds at high warp. At the closest point burn about 220 m/s retrograde to be captured. Then slow down, press **G** for the legs, and touch down under 5 m/s.
 

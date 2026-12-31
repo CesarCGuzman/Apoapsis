@@ -97,7 +97,7 @@ export const DRILLS: Drill[] = [
   },
   {
     id: 'meet', name: 'Catch the station', brief: 'Meet the station in its higher orbit and dock.',
-    tips: ['The station circles 90 km above you and a little ahead.', 'Open the map and let “Plan for me” lay out the burns, or plan them yourself.', 'Once you are close, match its speed, then close in and dock.'],
+    tips: ['The station circles 90 km above you and a little ahead.', 'Open the map and let “Meet” lay out the burns, or plan them yourself.', 'Once you are close, match its speed, then close in and dock.'],
     make: () => {
       const v = face(placeInOrbit(shipFrom(tugDesign('Tug'), ['halo']), 'tessel', 90_000, 2.0));
       const s = simFor(v);
@@ -153,7 +153,7 @@ export const DRILLS: Drill[] = [
   },
   {
     id: 'moon', name: 'Bound for Cinder', brief: 'Leave Tessel and get into orbit around Cinder.',
-    tips: ['Open the map and set Cinder as your target.', 'Burn prograde by about 750 m/s at the right spot, then slow down once you arrive.', 'Any closed orbit around Cinder counts.'],
+    tips: ['Open the map and choose Cinder as your destination.', 'Burn prograde by about 750 m/s at the right spot, then slow down once you arrive.', 'Any closed orbit around Cinder counts.'],
     make: () => {
       const b = new Builder('Wanderer', 'pod');
       b.over(b.root, 'chute');

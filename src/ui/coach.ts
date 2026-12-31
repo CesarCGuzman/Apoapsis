@@ -16,8 +16,9 @@ export class Coach {
   private ring = h('div', { class: 'coach-ring hidden' });
   private id = '';
   private timer = 0;
+  private room = 0;
 
-  constructor(private host: HTMLElement, private ask: () => Advice | null, private act: { next(): void; leave(): void; finish(): void }, side = false) {
+  constructor(private host: HTMLElement, private ask: () => Advice | null, private act: { next(): void; leave(): void; finish(): void }, private side = false) {
     this.root = h('div', { class: `coach paper hidden${side ? ' side' : ''}` }, h('div', { class: 'coach-face', html: FACE }),
       h('div', { class: 'coach-text' }, this.title, this.words, this.go, h('div', { class: 'track' }, this.bar)),
       h('button', { class: 'coach-x', title: 'Leave the tutorial', 'aria-label': 'Leave the tutorial', onclick: () => this.act.leave() }, 'Leave'));
@@ -30,7 +31,7 @@ export class Coach {
   private update(): void {
     const a = this.ask();
     flag(this.root, 'hidden', !a);
-    if (!a) { flag(this.ring, 'hidden', true); return; }
+    if (!a) { flag(this.ring, 'hidden', true); this.room = 0; this.host.style.removeProperty('--coach'); return; }
     if (a.id !== this.id) {
       this.id = a.id;
       this.root.classList.remove('pop');
@@ -43,7 +44,11 @@ export class Coach {
     this.bar.style.width = `${Math.round(a.at * 100)}%`;
     flag(this.go, 'hidden', !a.next && a.id !== 'done');
     text(this.go, a.id === 'done' ? 'Finish the tutorial' : 'Got it');
-    const el = a.mark && !document.querySelector('.veil') ? document.querySelector(a.mark) : null;
+    // On an upright phone the cards below make room for this one.
+    const tall = this.side ? this.root.offsetHeight : 0;
+    if (tall !== this.room) { this.room = tall; this.host.style.setProperty('--coach', `${tall}px`); }
+    // The same button can be on the map and in flight: ring the one that shows.
+    const el = a.mark && !document.querySelector('.veil') ? a.mark.split(', ').flatMap((m) => [...document.querySelectorAll(m)]).find((x) => x.getBoundingClientRect().width > 0) : null;
     const r = el?.getBoundingClientRect();
     flag(this.ring, 'hidden', !r || r.width < 1);
     if (r && r.width) Object.assign(this.ring.style, { left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px`, borderRadius: r.width === r.height ? '50%' : '' });
@@ -54,5 +59,6 @@ export class Coach {
     this.root.remove();
     this.ring.remove();
     this.host.classList.remove('coached');
+    this.host.style.removeProperty('--coach');
   }
 }

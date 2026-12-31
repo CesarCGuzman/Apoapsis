@@ -20,7 +20,7 @@ export function helpBody(): HTMLElement[] {
   if (layout.now.touch) return [
     ...part('Flying',
       row('Steer', 'Stick'), row('Roll', '↶ ↷ buttons'), row('Engine power', 'Throttle lever'), row('Light engines, drop stages', 'Stage'),
-      row('Look around', 'Drag'), row('Zoom', 'Pinch'), row('Point and hold a direction', 'Round buttons'), row('Speed up time', '− and + at the top'),
+      row('Look around', 'Drag'), row('Zoom', 'Pinch'), row('Point and hold a direction', 'Round buttons'), row('More directions, more readouts', 'Small arrows'), row('Speed up time', '− and + at the top'),
       row('Quicksave, pictures, settings', 'Pause')),
     note('Push the stick up to lower the nose and right to lean east. You can swap up and down in Settings. Keyboards and game controllers work too.'),
     ...part('Docking',
@@ -28,7 +28,7 @@ export function helpBody(): HTMLElement[] {
       row('Undock, change seats', 'Tap the ship’s name')),
     ...part('Outside',
       row('Step outside, climb in, plant a flag', 'Buttons that appear'), row('Walk, drive or jetpack', 'Stick'), row('Jump or rise, come down', 'Up and Down'), row('Write down a field note', 'Take a reading')),
-    ...part('Map', row('Plan a burn', 'Tap your path'), row('Shape it', 'Pull a handle'), row('Move it along the path', 'Drag the star')),
+    ...part('Map', row('Plan a burn', 'Tap your path'), row('Shape it', 'Pull a handle'), row('Move it along the path', 'Drag the star'), row('Close it again', '×, or tap empty space')),
     ...part('Hangar',
       row('Add a part', 'Drag it out, or tap it'), row('Move a held part', 'Drag anywhere'), row('Pick up a part', 'Tap it on the rocket'),
       row('Look around', 'Drag'), row('Zoom, move up and down', 'Two fingers'), row('Paint', 'Paint, then tap parts'), row('Reuse part of a rocket', 'Pick it up, then Keep'), row('Share a rocket', 'Save, then Open')),

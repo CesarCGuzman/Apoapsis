@@ -1,15 +1,16 @@
 /** The orbital map: the same worlds seen from far away, with paths, markers and burn handles drawn over them. */
 import * as THREE from 'three';
-import { BODIES, BODY_LIST, BodyId, MOONS, SITE_DIR, bodyState, toInertial } from '../core/bodies';
-import { trips } from '../core/auto';
+import { BODIES, BodyId, MOONS, SITE_DIR, bodyState, toInertial } from '../core/bodies';
+import { AutoMode, trips } from '../core/auto';
 import { isBolt, isFlag } from '../core/crew';
 import { away, fromHangar, landingSpot } from '../core/fall';
+import { keepOut, roundTrip, standClear } from '../core/lookout';
 import { Odd, charted } from '../core/odd';
 import { Orbit } from '../core/orbit';
 import { Offer, offers } from '../core/planner';
 import { Sim, Target } from '../core/sim';
 import { ManeuverNode, Patch, closestApproach, closestPass, nodeSize, orbitAxes, predict } from '../core/trajectory';
-import { V3, add, addS, clamp, dist as gap, len, scale, sub, v3 } from '../core/vec';
+import { V3, add, addS, clamp, dist as gap, len, norm, scale, sub, v3 } from '../core/vec';
 import { PathLine, Sampled, samplePath } from '../render/paths';
 import type { WorldView } from '../render/world';
 import { dist, flag, h, span, speed, text } from '../ui/dom';
@@ -17,7 +18,11 @@ import { TINT, icon } from '../ui/icons';
 import { layout, phrase } from '../ui/layout';
 
 type Axis = 'pro' | 'nrm' | 'rad';
-type Focus = 'ship' | Target;
+/** What the camera looks at. Only the world the ship is at can be chosen; `next` is where the path meets another one. */
+type Focus = 'ship' | 'world' | 'ap' | 'pe' | 'next';
+interface MapActions { say(s: string): void; auto(m: AutoMode | null): void; warpNext(): void }
+/** a burn smaller than this, m/s, is one that was never shaped */
+const BARE = 0.05;
 interface Leg { patch: Patch; line: PathLine; path: Sampled; base: V3; ghost: boolean }
 interface Handle { el: HTMLElement; axis: Axis; sign: 1 | -1 }
 
@@ -45,8 +50,11 @@ export class MapView {
   el = 0.75;
   dist = 2.4e6;
   private distNow = 2.4e6;
-  focus: Focus = 'tessel';
-  private slide: V3 = v3();
+  focus: Focus = 'world';
+  /** a glide of the view: where the camera stood, seen from the world's centre, which way and how far from there it looked, and how much is left */
+  private aim = { u: v3(0, 1, 0), d: 1 };
+  private stood = v3();
+  private trip = 0;
   private lastFocus: V3 | null = null;
   origin: V3 = v3();
 
@@ -65,7 +73,7 @@ export class MapView {
   private hoverEl: HTMLElement;
   private hoverTxt = h('span');
 
-  /** index of the node being edited */
+  /** index of the node being edited, or -1 when its card is closed */
   sel = 0;
   private gizmo = h('div', { class: 'gizmo hidden' });
   private gizmoLines: SVGSVGElement;
@@ -78,7 +86,20 @@ export class MapView {
   private nodeBox: HTMLElement;
   private emptyBox: HTMLElement;
   private nodeInfo = h('p', { class: 'dim' });
-  private nodeTitle = h('b');
+  private nodeSum = h('b');
+  private burnRow = h('div', { class: 'chips burns' });
+  private burnKey = '';
+  private planBox: HTMLElement;
+  private goRow: HTMLElement;
+  private flyBtn: HTMLButtonElement;
+  private fineBtn: HTMLButtonElement;
+  private fineBox: HTMLElement;
+  /** every handle and number is out, not only the two that matter most */
+  private fine = false;
+  private destBtn: HTMLButtonElement;
+  private goingBox: HTMLElement;
+  private choosing = false;
+  private nodeTitle = h('span', null, 'Maneuver');
   private targetInfo = h('p', { class: 'dim' });
   private targetBtns = new Map<Target | 'none', HTMLButtonElement>();
   private focusRow = h('div', { class: 'chips' });
@@ -93,7 +114,9 @@ export class MapView {
   private mouse: { x: number; y: number } | null = null;
   private size = { w: 1, h: 1 };
 
-  constructor(private world: WorldView, public sim: Sim, private say: (s: string) => void) {
+  private say: (s: string) => void;
+  constructor(private world: WorldView, public sim: Sim, private act: MapActions) {
+    this.say = act.say;
     for (const m of MOONS) {
       const line = new PathLine(MOON_LINE[m.id] ?? 0xa89a80, 1.4, false);
       const pts: V3[] = [];
@@ -145,7 +168,7 @@ export class MapView {
     };
     this.foc = foc;
     const tgt = (id: Target | 'none', name: string): HTMLButtonElement => {
-      const b = h('button', { class: 'chip', onclick: () => { b.blur(); this.setTarget(id === 'none' ? null : id); } }, name);
+      const b = h('button', { class: 'chip', onclick: () => { b.blur(); this.setTarget(id === 'none' ? null : id); this.choose(false); this.panelTick = 0; } }, name);
       this.targetBtns.set(id, b);
       return b;
     };
@@ -171,37 +194,107 @@ export class MapView {
     }
     const shift = (s: number, name: string): HTMLElement => h('button', { class: 'chip', onclick: () => this.edit((n) => { n.t = Math.max(this.sim.time + 5, n.t + s); }) }, name);
     const quick = (at: 'ap' | 'pe', label: string): HTMLElement => h('button', { class: 'small', 'data-add': at, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.addAt(at); } }, label);
-    this.emptyBox = h('div', null, this.offerRow, h('p', { class: 'dim' }, phrase('Click your path to plan a burn yourself, then pull the handles to shape the new orbit.')), h('div', { class: 'row' }, quick('ap', 'At apoapsis'), quick('pe', 'At periapsis')));
-    this.nodeBox = h('div', { class: 'hidden' },
-      line('pro', 'Prograde', 'prograde'), line('nrm', 'Normal', 'normal'), line('rad', 'Radial', 'radialOut'), steps,
+    const small = (name: string, act: string, tip: string, fn: () => void): HTMLButtonElement => {
+      const b = h('button', { class: 'small', 'data-act': act, title: tip, onclick: () => { b.blur(); fn(); } }, name);
+      return b;
+    };
+    this.emptyBox = h('div', null, this.burnRow, h('h4', null, 'Plan a burn'), h('div', { class: 'chips plans' }, this.offerRow, quick('ap', 'At apoapsis'), quick('pe', 'At periapsis')),
+      h('p', { class: 'dim hint-line' }, phrase('Or click your path where you want it.')));
+    this.fineBox = h('div', { class: 'fine hidden' }, line('pro', 'Prograde', 'prograde'), line('nrm', 'Normal', 'normal'), line('rad', 'Radial', 'radialOut'), steps,
       h('div', { class: 'steps' }, h('span', null, 'When'), shift(-60, '−1m'), shift(-5, '−5s'), shift(5, '+5s'), shift(60, '+1m'),
-        h('button', { class: 'chip', title: 'One lap later', onclick: () => this.edit((n) => { const P = this.patchBefore()?.orbit.el.period ?? 0; if (Number.isFinite(P)) n.t += P; }) }, '+lap')),
+        h('button', { class: 'chip', title: 'One lap later', onclick: () => this.edit((n) => { const P = this.patchBefore()?.orbit.el.period ?? 0; if (Number.isFinite(P)) n.t += P; }) }, '+lap')));
+    const shut = h('button', { class: 'shut', 'data-act': 'close-burn', title: 'Close (Esc)', 'aria-label': 'Close the maneuver', onclick: () => { shut.blur(); this.shut(); } }, icon('close', 18) as unknown as Node);
+    this.nodeBox = h('div', { class: 'burn hidden' },
+      h('div', { class: 'node-head' }, icon('maneuver', 16, TINT.maneuver) as unknown as Node, this.nodeTitle, this.nodeSum, shut),
       this.nodeInfo,
-      h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => this.edit((n) => { n.pro = n.nrm = n.rad = 0; }) }, 'Zero'), h('button', { class: 'small', onclick: () => this.removeNode() }, 'Remove'), h('button', { class: 'small', onclick: () => { this.sim.nodes = []; this.sel = 0; this.stale = true; } }, 'Clear all')));
+      this.goRow = h('div', { class: 'row' },
+        this.flyBtn = small('Fly it', 'fly-burn', 'The autopilot points the ship and does the burn', () => this.act.auto(this.flown() ? null : 'node')),
+        small('Warp', 'warp-burn', 'Warp until 20 seconds before the burn', () => this.act.warpNext()),
+        this.fineBtn = small('Fine tune', 'fine-burn', 'Every handle, exact numbers and the time of the burn', () => this.setFine(!this.fine)),
+        small('Delete', 'delete-burn', 'Throw this burn away', () => this.removeNode())),
+      this.fineBox);
+    this.destBtn = h('button', { class: 'dest', 'data-act': 'destination', 'aria-expanded': 'false', onclick: () => { this.destBtn.blur(); this.choose(!this.choosing); } });
+    this.goingBox = h('section', { class: 'panel going' }, this.destBtn, this.targetRow, this.targetInfo);
+    flag(this.targetRow, 'hidden', true);
     this.panel.append(
-      h('section', { class: 'panel' }, h('h4', null, 'View'), this.focusRow),
-      h('section', { class: 'panel' }, h('h4', null, 'Target'), this.targetRow, this.targetInfo),
-      h('section', { class: 'panel' }, h('h4', null, 'Maneuver ', this.nodeTitle), this.emptyBox, this.nodeBox));
+      h('section', { class: 'panel looks' }, h('h4', null, 'Look at'), this.focusRow),
+      this.goingBox,
+      this.planBox = h('section', { class: 'panel plan' }, this.emptyBox, this.nodeBox));
+    this.setFine(false);
   }
+
+  /** Someone other than the player is flying this burn. */
+  private flown(): boolean { return this.sim.auto?.mode === 'node' || trips(this.sim.auto?.mode); }
+  private setFine(on: boolean): void {
+    this.fine = on;
+    flag(this.fineBox, 'hidden', !on);
+    flag(this.fineBtn, 'on', on);
+    flag(this.panel, 'tuning', on);
+    for (const hd of this.handles) flag(hd.el, 'hidden', !on && hd.axis !== 'pro');
+  }
+  /** Show or put away the list of places to go. */
+  private choose(on: boolean): void {
+    this.choosing = on;
+    flag(this.targetRow, 'hidden', !on);
+    this.destBtn.setAttribute('aria-expanded', String(on));
+  }
+  /** Close the maneuver card. A burn nobody has shaped goes with it, a real one stays on the path. True if it was open. */
+  private shut(): boolean {
+    const open = !!this.node;
+    this.select(undefined);
+    return open;
+  }
+  /** One step back: first the list of places, then the card. */
+  dismiss(): boolean {
+    const list = this.choosing && !this.goingBox.classList.contains('hidden');
+    this.choose(false);
+    return list || this.shut();
+  }
+  /** Open the card of one burn, or of none. Any other burn nobody has shaped was a slip, so it goes. */
+  private select(n: ManeuverNode | undefined): void {
+    const s = this.sim;
+    const keep = s.nodes.filter((q) => q === n || q.rem || nodeSize(q) >= BARE);
+    if (keep.length < s.nodes.length) s.nodes = keep;
+    this.sel = n ? s.nodes.indexOf(n) : -1;
+    if (!n) this.setFine(false);
+    this.choose(false);
+    this.stale = true;
+    this.panelTick = 0;
+  }
+  /** Whether the card of a burn is open. */
+  get editing(): boolean { return !!this.node; }
 
   private foc: (f: Focus, name: string) => HTMLButtonElement;
   private tgt: (id: Target | 'none', name: string) => HTMLButtonElement;
-  /** Chips for every world and every parked ship. */
+  /** Where to look, and where to go: only what makes sense from here. */
   private drawChips(): void {
     const s = this.sim;
     const ships = s.fleet.filter((v) => !isFlag(v));
-    const key = ships.map((v) => `${v.id}${v.name}`).join();
+    const key = `${s.ship.body}/${ships.map((v) => `${v.id}${v.name}`).join()}`;
     if (key === this.shipsKey) return;
     this.shipsKey = key;
     this.focusBtns.clear();
     this.targetBtns.clear();
-    this.focusRow.replaceChildren(this.foc('ship', 'Ship'), ...BODY_LIST.map((b) => this.foc(b.id, b.name)), ...ships.map((v) => this.foc(v.id, v.name)));
-    this.targetRow.replaceChildren(this.tgt('none', 'None'), ...MOONS.map((b) => this.tgt(b.id, b.name)), ...ships.map((v) => this.tgt(v.id, v.name)));
+    this.focusRow.replaceChildren(this.foc('ship', 'Ship'), this.foc('world', s.body.name), this.foc('ap', 'Apoapsis'), this.foc('pe', 'Periapsis'), this.foc('next', 'Arrival'));
+    // The moons are only within reach from Tessel.
+    this.targetRow.replaceChildren(this.tgt('none', 'None'), ...MOONS.filter((b) => b.parent === s.ship.body).map((b) => this.tgt(b.id, b.name)), ...ships.map((v) => this.tgt(v.id, v.name)));
+  }
+  /** Burns already planned, when no card is open. */
+  private drawBurns(): void {
+    const s = this.sim;
+    const names = s.nodes.map((n, i) => `${s.nodes.length > 1 ? `Burn ${i + 1}` : 'Burn'} · ${speed(n.rem ? len(n.rem) : nodeSize(n))}`);
+    const key = names.join('|');
+    flag(this.burnRow, 'hidden', !names.length);
+    if (key === this.burnKey) return;
+    this.burnKey = key;
+    // Keep the buttons while a number counts down, or a click would miss them.
+    if (this.burnRow.childElementCount !== names.length) this.burnRow.replaceChildren(...names.map((_, i) => h('button', { class: 'chip', 'data-burn': String(i), onclick: () => this.select(this.sim.nodes[i]) })));
+    names.forEach((t, i) => text(this.burnRow.children[i] as HTMLElement, t));
   }
   /** One-tap plans that fit the moment. */
   private drawOffers(): void {
     const s = this.sim;
-    const list = offers(s);
+    const list = s.nodes.length ? [] : offers(s);
     const key = list.map((o) => o.id + o.label).join();
     flag(this.offerRow, 'hidden', !list.length);
     if (key === this.offerKey) return;
@@ -215,24 +308,42 @@ export class MapView {
       const r = o.run(this.sim);
       if ('why' in r) { this.say(r.why); return; }
       this.sim.nodes = r.nodes;
-      this.sel = 0;
-      this.stale = true;
+      this.setFine(false);
+      this.select(this.sim.nodes[0]);
       this.say(r.say);
     }, 60);
   }
   /** The player moved to another ship. */
   follow(): void {
     this.sel = 0;
-    this.focus = this.focus === 'ship' ? 'ship' : this.sim.ship.body;
+    if (this.focus !== 'ship' && this.focus !== 'world') { this.focus = 'world'; this.dist = this.distNow = this.whole(); }
     this.stale = true;
     this.lastFocus = null;
+    this.trip = 0;
   }
-  private bodyOf(f: Focus): BodyId | null { return typeof f === 'string' && f !== 'ship' ? f : null; }
-  private placeOf(f: Focus, time: number, ship: V3): V3 {
-    if (f === 'ship') return ship;
-    if (typeof f === 'string') return bodyState(BODIES[f], time).r;
-    const v = this.sim.fleet.find((x) => x.id === f);
-    return v ? this.abs(v.body, v.pos, time) : ship;
+  /** The leg of the path that belongs to another world, if there is one. */
+  private nextLeg(): Leg | undefined { return this.legs.find((l) => l.patch.body !== this.sim.ship.body); }
+  /** Whether there is anything there to look at just now. */
+  private exists(f: Focus): boolean {
+    const s = this.sim;
+    if (f === 'ship' || f === 'world') return true;
+    if (s.ship.rest || s.over || !s.ship.parts.length) return false;
+    if (f === 'next') return !!this.nextLeg();
+    const { el } = s.orbit();
+    // On a path that leaves for good, the lowest point is gone once it is behind.
+    return f === 'ap' ? el.e < 1 && el.ra < s.body.soi : el.rp > s.body.radius && Number.isFinite(s.orbit().nextPe(s.time));
+  }
+  /** The highest or lowest point, measured from the world. It follows softly, as it can swap sides on a nearly round path. */
+  private apsis: V3 | null = null;
+  private placeOf(f: Focus, time: number, ship: V3, dt: number): V3 {
+    const s = this.sim;
+    if (f === 'ship' || !this.exists(f)) return f === 'ship' ? ship : this.lastFocus && f !== 'world' ? this.lastFocus : bodyState(s.body, time).r;
+    if (f === 'world') return bodyState(s.body, time).r;
+    if (f === 'next') { const l = this.nextLeg()!; return l.ghost ? l.base : bodyState(BODIES[l.patch.body], time).r; }
+    const o = s.orbit();
+    const at = o.stateAt(f === 'ap' ? o.nextAp(s.time) : o.nextPe(s.time)).r;
+    this.apsis = this.apsis ? add(at, scale(sub(this.apsis, at), Math.exp(-dt * 5))) : at;
+    return this.abs(s.ship.body, this.apsis, time);
   }
 
   // ---- opening and closing
@@ -241,11 +352,15 @@ export class MapView {
     this.world.scene.add(this.group);
     this.stale = true;
     this.lastFocus = null;
-    if (this.sim.ship.body !== 'tessel' && this.focus === 'tessel') this.focus = this.sim.ship.body;
+    this.trip = 0;
+    this.at = this.sim.ship.body;
+    if (!this.exists(this.focus)) this.focus = 'world';
+    this.apsis = null;
+    this.choose(false);
+    this.panelTick = 0;
     const el = this.sim.orbit().el;
-    const R = BODIES[this.bodyOf(this.focus) ?? this.sim.ship.body].radius;
-    const big = Number.isFinite(el.ra) ? el.ra : R * 8;
-    this.dist = this.distNow = clamp(big * 3.7 * this.back, R * 4.2, 9e7);
+    const R = this.sim.body.radius;
+    this.dist = this.distNow = this.whole();
     if (el.rp < R) {
       // A path that still meets the ground is short: look at it from the side, with the ship near the edge of the world.
       const p = this.sim.ship.pos;
@@ -256,12 +371,32 @@ export class MapView {
     flag(this.layer, 'hidden', false);
     flag(this.panel, 'hidden', false);
   }
+  /** How far back shows the whole path. */
+  private whole(): number {
+    const { ra } = this.sim.orbit().el;
+    const R = this.sim.body.radius;
+    return clamp((Number.isFinite(ra) ? ra : R * 8) * 3.7 * this.back, R * 4.2, 9e7);
+  }
+  /** The world the ship was at a moment ago */
+  private at: BodyId = 'tessel';
+  /** The ship came to another world, or the player took over a ship there. */
+  private moved(): void {
+    this.at = this.sim.ship.body;
+    this.apsis = null;
+    // The arrival has become the place itself, so keep looking at it from where the camera is.
+    if (this.focus === 'next') this.setFocus('world');
+    else if (this.focus === 'world') this.dist = this.whole();
+    else this.dist = Math.max(this.dist, this.nearest);
+  }
   close(): void {
     this.group.removeFromParent();
     flag(this.layer, 'hidden', true);
     flag(this.panel, 'hidden', true);
     this.pull = null;
     this.sliding = false;
+    // A burn that was placed but never shaped is not worth a card in flight.
+    const n = this.node;
+    this.select(n && (n.rem || nodeSize(n) >= BARE) ? n : undefined);
   }
   dispose(): void {
     this.close();
@@ -278,11 +413,20 @@ export class MapView {
   // ---- commands
 
   setFocus(f: Focus): void {
+    if (!this.exists(f)) return;
+    if (f !== this.focus) this.apsis = null;
     this.focus = f;
-    const id = this.bodyOf(f);
-    const b = id && BODIES[id];
-    this.dist = b ? clamp(this.dist, b.radius * 3, b.parent ? b.soi * 3 : 9e7) : clamp(this.dist, 2e5, 9e7);
-    if (b?.parent && this.dist > b.soi) this.dist = b.radius * 7;
+    this.panelTick = 0;
+    if (f === 'world') this.dist = clamp(this.dist, this.sim.body.radius * 3, this.sim.body.parent ? this.sim.body.soi * 3 : 9e7);
+    else if (f === 'next') this.dist = BODIES[this.nextLeg()!.patch.body].radius * 7;
+    // Close enough to tell the point from the world behind it.
+    else this.dist = clamp(this.dist, this.nearest, this.sim.body.radius * 1.8);
+  }
+  /** How close the camera may come to what it looks at. */
+  private get nearest(): number {
+    if (this.focus === 'world') return this.sim.body.radius * 1.25;
+    if (this.focus === 'next') return BODIES[this.nextLeg()?.patch.body ?? this.sim.ship.body].radius * 1.25;
+    return Math.min(6e4, this.sim.body.radius * 0.3);
   }
   setTarget(id: Target | null): void {
     this.sim.target = id;
@@ -291,9 +435,7 @@ export class MapView {
     this.stale = true;
   }
   zoom(f: number): void {
-    const id = this.bodyOf(this.focus);
-    const min = id ? BODIES[id].radius * 1.25 : 6e4;
-    this.dist = clamp(this.dist * f, min, 2.4e8);
+    this.dist = clamp(this.dist * f, this.nearest, 2.4e8);
   }
   orbit(dx: number, dy: number): void {
     this.az -= dx * 0.006;
@@ -316,7 +458,7 @@ export class MapView {
   nudge(axis: Axis, dv: number): void { this.edit((n) => { n[axis] = Math.round((n[axis] + dv) * 100) / 100; }); }
   removeNode(): void {
     this.sim.nodes.splice(this.sel, 1);
-    this.sel = Math.max(0, Math.min(this.sel, this.sim.nodes.length - 1));
+    this.sel = Math.min(this.sel, this.sim.nodes.length - 1);
     this.stale = true;
   }
   private addAt(at: 'ap' | 'pe'): void {
@@ -336,7 +478,7 @@ export class MapView {
     const n: ManeuverNode = { t, pro: 0, nrm: 0, rad: 0, rem: null, total: 0 };
     this.sim.nodes.push(n);
     this.sort(n);
-    this.stale = true;
+    this.select(n);
   }
   /** the patch that ends at the selected node */
   private patchBefore(): Patch | undefined {
@@ -359,7 +501,12 @@ export class MapView {
     this.down = null;
     if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < (e.pointerType === 'touch' ? 12 : 5)) {
       const hit = this.pick(e.clientX, e.clientY, e.pointerType === 'touch' ? 34 : 18);
-      if (hit) { this.addNode(hit.t); this.hover = null; }
+      const n = this.node;
+      this.hover = null;
+      // Somewhere else on the path: a burn nobody has shaped moves there. Anywhere else closes the card.
+      if (hit && n && !n.rem && nodeSize(n) < BARE) this.edit((m) => { m.t = Math.max(this.sim.time + 5, hit.t); });
+      else if (hit) this.addNode(hit.t);
+      else this.dismiss();
     }
     return true;
   }
@@ -368,9 +515,12 @@ export class MapView {
   private pick(x: number, y: number, reach: number, only?: Patch): { t: number; at: V3; el: HTMLElement; txt: HTMLElement } | null {
     if (this.sim.ship.rest || this.sim.over) return null;
     let best = reach;
-    let out: { t: number; at: V3 } | null = null;
+    let out = null as { t: number; at: V3 } | null;
     for (const l of this.legs) {
       if (only && l.patch !== only) continue;
+      let near = Infinity;
+      let hit = null as typeof out;
+      let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
       const { pts, t } = l.path;
       let ps: { x: number; y: number } | null = null;
       for (let i = 0; i < pts.length; i++) {
@@ -383,10 +533,13 @@ export class MapView {
           const k = L > 0 ? clamp(((x - ps.x) * dx + (y - ps.y) * dy) / L, 0, 1) : 0;
           const d = Math.hypot(ps.x + dx * k - x, ps.y + dy * k - y);
           const at = t[i - 1] + (t[i] - t[i - 1]) * k;
-          if (d < best && at > this.sim.time + 1) { best = d; out = { t: at, at: add(l.base, l.patch.orbit.stateAt(at).r) }; }
+          if (d < near && at > this.sim.time + 1) { near = d; hit = { t: at, at: add(l.base, l.patch.orbit.stateAt(at).r) }; }
         }
+        if (s) { x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); }
         ps = s;
       }
+      // From far away a whole path is a speck, and a tap near it means something else.
+      if (near < Math.min(best, Math.max(10, Math.max(x1 - x0, y1 - y0) * 0.3))) { best = near; out = hit; }
     }
     return out && { ...out, el: this.hoverEl, txt: this.hoverTxt };
   }
@@ -544,18 +697,43 @@ export class MapView {
     if (this.stale || this.clock - this.lastPredict > every) { this.lastPredict = this.clock; this.rebuild(); }
 
     // ---- camera
+    if (s.ship.body !== this.at) this.moved();
     const ship = this.abs(s.ship.body, shipPos, time);
-    const want = this.placeOf(this.focus, time, ship);
-    if (this.lastFocus && this.focusKey !== this.focus) this.slide = add(this.slide, sub(this.lastFocus, want));
-    this.focusKey = this.focus;
+    const want = this.placeOf(this.focus, time, ship, dt);
+    const look = `${this.focus}/${s.ship.body}`;
+    // Glide to what is looked at next.
+    const mid = bodyState(s.body, time).r;
+    if (this.lastFocus && this.focusKey !== look) {
+      const c = this.world.camera.position;
+      const v = v3(c.x, c.y, c.z);
+      this.stood = add(sub(this.origin, mid), v);
+      this.aim = { u: norm(v), d: len(v) };
+      this.trip = 1;
+    }
+    this.focusKey = look;
     this.lastFocus = want;
-    this.slide = scale(this.slide, Math.exp(-dt * 6));
-    if (len(this.slide) < this.distNow * 1e-4) this.slide = v3();
-    this.origin = add(want, this.slide);
+    this.trip = Math.max(0, this.trip - dt / 0.8);
+    const gone = 1 - this.trip * this.trip * (3 - 2 * this.trip);
+    this.origin = want;
     this.distNow *= Math.exp(Math.log(this.dist / this.distNow) * Math.min(1, dt * 7));
     const cam = this.world.camera;
     const ce = Math.cos(this.el);
-    cam.position.set(Math.cos(this.az) * ce * this.distNow, Math.sin(this.el) * this.distNow, -Math.sin(this.az) * ce * this.distNow);
+    // Never inside a world: the view tips up over the horizon instead, and dragging goes on from there.
+    const worlds = Object.values(BODIES).map((b) => ({ at: bodyState(b, time).r, keep: keepOut(b) }));
+    for (const g of this.ghosts) if (g.visible) worlds.push({ at: g.userData.at as V3, keep: g.scale.x * 1.06 });
+    const u = v3(Math.cos(this.az) * ce, Math.sin(this.el), -Math.sin(this.az) * ce);
+    const eye = standClear(want, u, this.trip ? this.dist : this.distNow, worlds);
+    if (eye.u !== u) { this.el = Math.asin(clamp(eye.u.y, -1, 1)); if (Math.abs(eye.u.y) < 0.999) this.az = Math.atan2(-eye.u.z, eye.u.x); }
+    let from = scale(eye.u, eye.d);
+    if (this.trip) {
+      // The camera itself goes round the world to where it will stand. Meanwhile it turns no more than it has to.
+      let p = add(mid, roundTrip(this.stood, sub(add(want, from), mid), gone));
+      for (const b of worlds) { const o = sub(p, b.at); const L = len(o); if (L < b.keep) p = add(b.at, scale(o, b.keep / Math.max(1, L))); }
+      this.distNow = this.aim.d ** (1 - gone) * eye.d ** gone;
+      from = scale(norm(roundTrip(this.aim.u, eye.u, gone)), this.distNow);
+      this.origin = sub(p, from);
+    }
+    cam.position.set(from.x, from.y, from.z);
     cam.up.set(0, 1, 0);
     cam.lookAt(0, 0, 0);
     cam.updateMatrixWorld();
@@ -578,21 +756,23 @@ export class MapView {
     this.drawGizmo();
     this.drawPanel();
   }
-  private focusKey: Focus | null = null;
+  private focusKey = '';
 
   private drawMarks(time: number, ship: V3): void {
     for (const m of this.marks.values()) m.used = false;
-    this.placed = [];
+    // Labels keep clear of the handles.
+    const g = this.gizmoAt;
+    const rem = layout.now.rem;
+    this.placed = g ? [-3, -2, -1, 0, 1, 2, 3].map((i) => ({ x: g.x - rem * 3, y: g.y + i * rem * 1.3, w: rem * 6 })) : [];
     const s = this.sim;
-    const f = (id: Focus) => (): void => this.setFocus(id);
     for (const b of Object.values(BODIES)) {
       const c = bodyState(b, time).r;
       const cam = this.world.camera.position;
       const px = (b.radius / Math.max(1, gap(sub(c, this.origin), v3(cam.x, cam.y, cam.z)))) * this.size.h * 0.96;
-      if (px < this.size.h * 0.3) this.mark(b.id, add(c, v3(0, b.radius * 1.02, 0)), b.name, `body${s.target === b.id ? ' target' : ''}`, undefined, f(b.id), true);
+      if (px < this.size.h * 0.3) this.mark(b.id, add(c, v3(0, b.radius * 1.02, 0)), b.name, `body${s.target === b.id ? ' target' : b.id === s.ship.body ? '' : ' far'}`, undefined, undefined, true);
     }
     for (const v of s.fleet) if (!isFlag(v)) this.mark(`mate${v.id}`, this.abs(v.body, v.pos, time), v.name, `mate${s.target === v.id ? ' target' : ''}`, undefined, () => this.setTarget(s.target === v.id ? null : v.id));
-    if (!s.over) this.mark('ship', ship, '', 'ship', 'ship', f('ship'), true);
+    if (!s.over) this.mark('ship', ship, '', 'ship', 'ship', () => this.setFocus('ship'), true);
     this.legs.forEach((l, i) => {
       const p = l.patch;
       const o = p.orbit;
@@ -618,7 +798,7 @@ export class MapView {
       this.mark('spot', on(at), `Lands here${water ? ', in the sea' : ''}${home ? `, ${away(gap)}` : ''}`, 'spot');
       if (home && gap > 1000) this.mark('hangar', on(SITE_DIR), 'Hangar', 'hangar');
     }
-    const at = this.bodyOf(this.focus) ?? s.ship.body;
+    const at = this.focus === 'next' ? this.nextLeg()?.patch.body ?? s.ship.body : s.ship.body;
     for (const o of this.odds) {
       if (o.body !== at || !(s.odd === o.key || this.book.has(o.key) || charted(this.book, o.body))) continue;
       const b = BODIES[o.body];
@@ -632,7 +812,7 @@ export class MapView {
     s.nodes.forEach((n, i) => {
       if (i === this.sel) return;
       const l = this.legs.find((q) => q.patch.end === 'maneuver' && Math.abs(q.patch.t1 - n.t) < 0.01);
-      if (l) this.mark(`node${i}`, add(l.base, l.patch.orbit.stateAt(n.t).r), `Burn ${i + 1}`, 'node', 'maneuver', () => { this.sel = i; });
+      if (l) this.mark(`node${i}`, add(l.base, l.patch.orbit.stateAt(n.t).r), `Burn ${i + 1}`, 'node', 'maneuver', () => this.select(n));
     });
     this.closest = null;
     const mateShip = s.targetShip();
@@ -683,17 +863,20 @@ export class MapView {
   private closest: { t: number; distance: number } | null = null;
   private closing = 0;
 
+  private gizmoAt: { x: number; y: number } | null = null;
   private drawGizmo(): void {
     const n = this.node;
     const p = this.patchBefore();
     const leg = p && this.legs.find((l) => l.patch === p);
     const show = !!n && !!p && !!leg && !n.rem;
     flag(this.gizmo, 'hidden', !show);
+    this.gizmoAt = null;
     if (!show) return;
     const st = p.orbit.stateAt(n.t);
     const at = add(leg.base, st.r);
     const c = this.project(at);
     if (!c) { flag(this.gizmo, 'hidden', true); return; }
+    this.gizmoAt = c;
     this.gizmo.style.transform = `translate(${c.x.toFixed(1)}px, ${c.y.toFixed(1)}px)`;
     const ax = orbitAxes(st);
     const cam = this.world.camera.position;
@@ -701,6 +884,7 @@ export class MapView {
     const unit = (far * Math.tan((this.world.camera.fov * DEG) / 2) * 2) / this.size.h;
     const lines: string[] = [];
     for (const hd of this.handles) {
+      if (!this.fine && hd.axis !== 'pro') continue;
       const e = this.project(addS(at, ax[hd.axis], unit * 60 * hd.sign));
       let dx = e ? e.x - c.x : 0;
       let dy = e ? e.y - c.y : 0;
@@ -728,26 +912,41 @@ export class MapView {
   }
 
   private panelTick = 0;
+  private gone = 0;
   private drawPanel(): void {
-    if (++this.panelTick % 4) return;
+    if (this.panelTick++ % 4) return;
     const s = this.sim;
     this.drawChips();
-    if (!s.nodes.length) this.drawOffers();
-    if (typeof this.focus === 'number' && !s.fleet.some((v) => v.id === this.focus)) this.setFocus('ship');
-    for (const [f, b] of this.focusBtns) flag(b, 'on', f === this.focus);
+    this.drawOffers();
+    this.drawBurns();
+    // A path being shaped can lose its far end for a moment, so do not look away at once.
+    this.gone = this.exists(this.focus) || this.pull ? 0 : this.gone + 1;
+    if (this.gone > 12) { this.gone = 0; this.setFocus('world'); }
+    for (const [f, b] of this.focusBtns) { flag(b, 'on', f === this.focus); flag(b, 'hidden', f !== this.focus && !this.exists(f)); }
     for (const [t, b] of this.targetBtns) flag(b, 'on', (s.target ?? 'none') === t);
-    this.sel = clamp(this.sel, 0, Math.max(0, s.nodes.length - 1));
+    this.sel = clamp(this.sel, -1, s.nodes.length - 1);
     const n = this.node;
     flag(this.nodeBox, 'hidden', !n);
     flag(this.emptyBox, 'hidden', !!n);
-    text(this.nodeTitle, s.nodes.length > 1 ? `${this.sel + 1} of ${s.nodes.length}` : '');
+    flag(this.planBox, 'hidden', !n && !!s.ship.rest);
+    flag(this.goingBox, 'hidden', (!!n && layout.now.touch) || (this.targetBtns.size < 2 && !s.target));
+    text(this.nodeTitle, s.nodes.length > 1 ? `Burn ${this.sel + 1} of ${s.nodes.length}` : 'Maneuver');
     if (n) {
       this.syncFields();
+      const dv = n.rem ? len(n.rem) : nodeSize(n);
       const bt = s.nodeBurnTime(n);
-      text(this.nodeInfo, `${speed(n.rem ? len(n.rem) : nodeSize(n))} · ${Number.isNaN(bt) ? 'more than the ship has' : `burn lasts ${span(bt)}`} · in ${span(n.t - s.time)}`);
+      const flown = this.flown();
+      text(this.nodeSum, speed(dv));
+      text(this.nodeInfo, flown && s.auto!.say ? s.auto!.say : !n.rem && dv < BARE ? 'Pull a yellow handle to speed up or slow down there' : `${Number.isNaN(bt) ? 'More than the ship has' : `Burn lasts ${span(bt)}`} · in ${span(n.t - s.time)}`);
+      text(this.flyBtn, flown ? 'Take over' : 'Fly it');
+      // The autopilot and the warp always go for the first burn.
+      for (const b of this.goRow.children) flag(b, 'hidden', b === this.flyBtn || (b as HTMLElement).dataset.act === 'warp-burn' ? this.sel > 0 || (!n.rem && dv < BARE) : flown);
     }
-    if (!s.target) text(this.targetInfo, s.fleet.some((v) => !isFlag(v)) ? 'Pick a moon or a ship to see how close you will pass.' : 'Pick a moon to see how close you will pass.');
-    else if (typeof s.target === 'number') {
+    const name = typeof s.target === 'number' ? s.targetShip()?.name : s.target && BODIES[s.target].name;
+    text(this.destBtn, name ? `Destination: ${name}` : 'Choose a destination');
+    flag(this.targetInfo, 'hidden', !s.target);
+    if (!s.target) return;
+    if (typeof s.target === 'number') {
       const t = s.targetShip();
       if (!t) this.setTarget(null);
       else if (t.rest) text(this.targetInfo, `${t.name} is on the ground at ${BODIES[t.body].name}.`);
