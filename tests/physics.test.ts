@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { BODIES, G0, PAD_TOP, airDensity, localFrame, surfaceVel, toFixed, toInertial } from '../src/core/bodies';
 import { attach, autoStage, detach, moveToStage, parseDesign, shiftStage, singlePart } from '../src/core/design';
 import { PARTS } from '../src/core/parts';
-import { DT, Sim } from '../src/core/sim';
+import { DT, Sim, WARPS } from '../src/core/sim';
 import { liteParts, stageParts, stageStats } from '../src/core/staging';
 import { Builder, STOCK, cinderLander, orbital, suborbital } from '../src/core/stock';
 import { groundAt, gridSize, faceDir, gridHeight } from '../src/core/terrain';
@@ -267,9 +267,11 @@ describe('ground', () => {
 });
 
 describe('time warp rules', () => {
-  test('warp is refused on the ground, in the air and under thrust', () => {
+  test('warp is limited on the ground and refused in the air and under thrust', () => {
     const s = Sim.launch(orbital());
-    expect(s.setWarp(3)).toMatch(/coasting/);
+    expect(s.setWarp(10)).toBeNull();
+    expect(WARPS[s.warp]).toBe(50000);
+    s.setWarp(0);
     s.ctl.throttle = 1;
     s.stage();
     run(s, () => s.altitude > 3000, 60);

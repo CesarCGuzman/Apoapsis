@@ -138,8 +138,12 @@ export const MISSIONS: Mission[] = [
     tip: 'One hop here lasts half a minute. Tap down on the jetpack if you would like to get on with your day.', met: (l) => did(l, 'flag.wisp') > 0,
   },
   {
-    id: 'earW', ch: 'wisp', name: 'A lid on the sea', brief: 'Find out what is under the ice with a Ground Ear on Wisp.', reward: 14_000, unlocks: [],
+    id: 'earW', ch: 'wisp', name: 'A lid on the sea', brief: 'Find out what is under the ice with a Ground Ear on Wisp.', reward: 14_000, unlocks: ['soup'],
     tip: 'Take a Ground Ear along and set down anywhere.', met: (_, n) => n.includes('ear.wisp.ground'),
+  },
+  {
+    id: 'soupW', ch: 'wisp', name: 'Stone soup', brief: 'Cook one tonne of propellant on any moon.', reward: 26_000, unlocks: [],
+    tip: 'The Stone Soup Pot goes on the side of a lander. Set down, let it work and speed time up. Wisp’s ice makes the best soup.', met: (l) => MOONS.some((m) => did(l, `soup.${m.id}`) >= 1000),
   },
   {
     id: 'homeW', ch: 'wisp', name: 'Snow in the hangar', brief: 'Land on Wisp, then come home to Tessel.', reward: 45_000, unlocks: ['trumpet'],

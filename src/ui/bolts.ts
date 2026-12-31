@@ -19,8 +19,8 @@ const times = (n: number, one: string, many: string): string => `${n} ${n === 1 
 /** What somebody has done, in one line. */
 export function record(r: Roster, name: string): string {
   const s = serviceOf(r, name);
-  if (!s.trips && !s.worlds.length && !s.walks) return 'Has not flown yet';
-  return [times(s.trips, 'flight', 'flights'), s.home ? s.home === 1 ? 'home once' : `home ${s.home} times` : '', s.walks ? times(s.walks, 'walk outside', 'walks outside') : '', s.bumps ? times(s.bumps, 'crash', 'crashes') : '', s.worlds.length ? `stood on ${s.worlds.map((b) => BODIES[b].name).join(', ')}` : ''].filter(Boolean).join(' · ');
+  if (!points(s) && !s.walks && !s.bumps) return 'Has not flown yet';
+  return [s.trips ? times(s.trips, 'flight', 'flights') : '', s.home ? s.home === 1 ? 'home once' : `home ${s.home} times` : '', s.walks ? times(s.walks, 'walk outside', 'walks outside') : '', s.bumps ? times(s.bumps, 'crash', 'crashes') : '', s.worlds.length ? `stood on ${s.worlds.map((b) => BODIES[b].name).join(', ')}` : ''].filter(Boolean).join(' · ');
 }
 const card = (r: Roster, n: string, extra?: HTMLElement): HTMLElement => {
   const s = serviceOf(r, n);

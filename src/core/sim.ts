@@ -7,11 +7,12 @@ import {
   localFrame, spinQuat, surfaceVel, toFixed, toInertial,
 } from './bodies';
 import { AutoMode, AutoState, autoBlock, runAuto, trips } from './auto';
-import { canSteer, crewList, isBolt, isFlag, seatCrew, seats, walk } from './crew';
+import { canSteer, crewList, isBolt, isFlag, reseat, seatCrew, seats, walk } from './crew';
 import { Design, severs } from './design';
 import { Orbit, StateVec } from './orbit';
 import { PART } from './parts';
 import { burnTime, ispAt, stageStats } from './staging';
+import { brew } from './ground';
 import { groundAt } from './terrain';
 import { ManeuverNode, PathEvent, nextSoiChange, nodeSize, nodeVector, orbitAxes } from './trajectory';
 import {
@@ -26,6 +27,9 @@ export const LEG_TRAVEL = 0.4;
 /** top speed of a rover, m/s */
 const ROVE = 11;
 export const WARPS = [1, 2, 5, 10, 50, 100, 500, 1000, 5000, 10000, 50000];
+
+/** The fastest warp while standing on the ground, where days fly past the window. A day on Marl lasts eight weeks. */
+const STILL = WARPS.length - 1;
 
 export type Hold =
   | 'off' | 'stability' | 'prograde' | 'retrograde' | 'normal' | 'antinormal' | 'radialOut' | 'radialIn' | 'maneuver'
@@ -175,6 +179,7 @@ export class Sim {
   /** the coast the active ship is on, when nothing but gravity acts on it */
   rails: Orbit | null = null;
   private ids = 1000;
+  private wait: { t: number; why: string } | null = null;
   private stop: { orbit: Orbit; until: number; ev: PathEvent | null } | null = null;
   private exposeTick = 0;
   // ---- readouts for the HUD, refreshed every step
@@ -215,7 +220,8 @@ export class Sim {
     s.ids = Math.max(world.ids, 1000, ...d.parts.map((p) => p.id));
     v.id = s.nextId();
     s.fleet = world.ships.map(reviveVessel).filter((x) => !onPad(x));
-    seatCrew(v.parts, s.fleet.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts))), world.ids % 30);
+    const away = s.fleet.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts)));
+    if (d.crew) reseat(v.parts, d.crew, away); else seatCrew(v.parts, away, world.ids % 30);
     s.moveFleet(s.time);
     s.design = JSON.parse(JSON.stringify(d)) as Design;
     const b = BODIES.tessel;
@@ -824,7 +830,11 @@ export class Sim {
   warpBlock(): string | null {
     const v = this.ship;
     if (this.over) return 'Flight has ended';
-    if (v.rest) return 'Warp works only while coasting in space';
+    if (v.rest) {
+      const c = this.ctl;
+      if (this.thrusting() || c.pitch || c.yaw || c.roll || c.lift || len(c.walk ?? v3()) > 0 || (this.puffing() && this.launched !== null)) return 'No time warp while moving';
+      return this.auto && !this.auto.idle ? 'No time warp while the autopilot is working' : null;
+    }
     if (this.body.atmo && this.altitude < this.body.atmo.top) return 'No time warp inside the atmosphere';
     if (this.thrusting() || this.puffing() || (isBolt(v) && (this.floating !== null || len(this.ctl.walk ?? v3()) > 0 || this.ctl.lift))) return 'No time warp under thrust';
     if (this.auto && !this.auto.idle) return 'No time warp while the autopilot is working';
@@ -838,7 +848,8 @@ export class Sim {
       const why = this.warpBlock();
       if (why) { this.warp = 0; return why; }
     }
-    this.warp = idx;
+    this.warp = this.ship.rest ? Math.min(idx, STILL) : idx;
+    if (!idx) this.wait = null;
     return null;
   }
 
@@ -879,7 +890,12 @@ export class Sim {
 
   private allowedWarp(): number {
     if (this.warp === 0) return 1;
-    if (this.warpBlock()) { this.warp = 0; return 1; }
+    if (this.warpBlock()) { this.warp = 0; this.wait = null; return 1; }
+    if (this.ship.rest) {
+      if (this.wait) while (this.warp > 0 && this.wait.t - this.time < WARPS[this.warp] * 1.2) this.warp--;
+      if (this.wait && !this.warp) { this.events.push({ kind: 'warpDown', why: this.wait.why }); this.wait = null; }
+      return WARPS[this.warp];
+    }
     const e = this.nextEvent();
     const before = this.warp;
     const why = { encounter: 'sphere of influence ahead', escape: 'leaving sphere of influence', atmosphere: 'atmosphere ahead', ground: 'terrain ahead', maneuver: 'maneuver ahead' };
@@ -904,8 +920,8 @@ export class Sim {
     v.w = v3();
     const from = v.body;
     const falling = dot(v.pos, v.vel) < 0;
-    this.coast(v, dt);
-    if (v.body === from) this.closest(falling, dt);
+    if (v.rest) { this.cook(dt); this.applyRest(v, dt); this.rails = null; } else this.coast(v, dt);
+    if (!v.rest && v.body === from) this.closest(falling, dt);
     v.age += dt;
     this.debris = this.debris.filter((d) => {
       const b = BODIES[d.body];
@@ -920,8 +936,8 @@ export class Sim {
     this.moveFleet(this.time + dt);
     for (const p of v.parts) p.temp += (290 - p.temp) * (1 - Math.exp(-dt / 240));
     this.time += dt;
-    if (this.ctl.hold !== 'off' && this.ctl.hold !== 'stability') this.snapToHold();
-    this.gForce = 0;
+    if (!v.rest && this.ctl.hold !== 'off' && this.ctl.hold !== 'stability') this.snapToHold();
+    this.gForce = v.rest ? this.body.g / G0 : 0;
     this.thrustNow = 0;
     this.heat = this.hottest();
     this.track();
@@ -997,6 +1013,7 @@ export class Sim {
       if (v.rest) { this.applyRest(v, dt); this.puff = 0; }
       this.checkSoi(v);
     } else if (v.rest) {
+      this.cook(dt);
       this.applyRest(v, dt);
       this.gForce = 1 * (this.body.g / G0);
       this.thrustNow = 0;
@@ -1062,6 +1079,20 @@ export class Sim {
     v.q = qnorm(qmul(spinQuat(b, t), r.q));
     v.w = qrotInv(v.q, v3(0, b.spin, 0));
     if (v === this.ship) this.holdQ = { ...v.q };
+  }
+
+  private cook(dt: number): void {
+    if (!brew(this, dt)) return;
+    this.warp = 0;
+    this.wait = null;
+    this.events.push({ kind: 'note', text: 'The tanks are full' });
+  }
+
+  /** Let time pass on the ground until a certain moment. */
+  waitUntil(t: number, why: string): string | null {
+    const no = this.setWarp(STILL);
+    if (!no) this.wait = { t, why };
+    return no;
   }
 
   private advanceMechanisms(v: Vessel, dt: number): void {

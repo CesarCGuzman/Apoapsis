@@ -23,7 +23,7 @@ describe('missions and money', () => {
     expect(settle(c, log({ maxAlt: 70_000, space: true }))).toHaveLength(0);
     expect(isUnlocked(c, 'halo')).toBe(true);
     const did: Record<string, number> = { spacewalk: 1, board: 1, dock: 1, station: 1, bullseye: 1, 'note.scoop.tessel': 1, 'home.far': 1, 'sea.fen': 1, 'ring.marl': 1 };
-    for (const m of ['tessel', 'cinder', 'wisp', 'crumb', 'fen', 'marl']) for (const k of ['dock', 'station', 'flag', 'near', 'home', 'drive', 'solo']) did[`${k}.${m}`] = 5000;
+    for (const m of ['tessel', 'cinder', 'wisp', 'crumb', 'fen', 'marl']) for (const k of ['dock', 'station', 'flag', 'near', 'home', 'drive', 'solo', 'soup']) did[`${k}.${m}`] = 5000;
     c.notes = NOTES.map((n) => n.key);
     settle(c, log({ maxAlt: 9e6, space: true, orbited: true, home: true, homeFromCinder: true, landed: { cinder: true, wisp: true, crumb: true, fen: true, marl: true, tessel: true }, passed: { marl: 1e6 }, did }));
     expect(c.done).toHaveLength(MISSIONS.length);

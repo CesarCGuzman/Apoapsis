@@ -287,6 +287,17 @@ function build(id: string): Model {
       m.box(0.12, 0.34, 0.3, C.dark, -0.1, 0.02, 0).bar(vec(-0.06, 0.1, 0.09), vec(d.wheel!.out, -0.18, 0.05), 0.045, C.cream).bar(vec(-0.06, 0.1, -0.09), vec(d.wheel!.out, -0.18, -0.05), 0.045, C.cream);
       m.bar(vec(-0.06, -0.14, 0), vec(d.wheel!.out, -0.24, 0), 0.03, C.steel).cyl(0.09, 0.09, 0.2, C.orange, d.wheel!.out, -0.2, 0, 10);
       break;
+    case 'soup': {
+      // A dented stock pot with a drill under it and a lid that never quite fits.
+      m.box(0.1, 0.8, 0.4, C.dark, -0.3, 0.05, 0);
+      m.lathe([[0, -0.22, C.dark], [0.26, -0.22, C.dark], [0.33, -0.12, C.rust], [0.34, 0.1, C.orange], [0.34, 0.24, C.cream], [0.36, 0.28, C.steel], [0.3, 0.33, C.steel], [0.12, 0.4, C.steel], [0, 0.42, C.steel]], 18);
+      m.ball(0.06, C.mustard, 0, 0.46, 0, 1).cyl(0.05, 0.05, 0.16, C.steel, 0.2, 0.42, 0.1, 8);
+      for (const s of [-1, 1]) m.geo(new THREE.TorusGeometry(0.07, 0.022, 6, 12), C.steel, at(0, 0.12, 0.38 * s, Math.PI / 2));
+      m.cyl(0.13, 0.1, 0.12, C.teal, 0, -0.28, 0, 10).cyl(0.035, 0.035, 0.24, C.steel, 0, -0.42, 0, 8);
+      for (let i = 0; i < 4; i++) m.cyl(0.09 - i * 0.016, 0.03, 0.035, C.mustard, 0, -0.38 - i * 0.055, 0, 9);
+      m.bar(vec(-0.28, -0.2, 0), vec(-0.28, 0.5, 0.12), 0.03, C.cream);
+      break;
+    }
     case 'thermo':
       m.box(0.05, 0.42, 0.14, C.cream, -0.05, 0, 0).cyl(0.028, 0.028, 0.34, C.glass, 0.0, 0.05, 0, 8).cyl(0.014, 0.014, 0.24, C.red, 0.026, 0.0, 0, 6).ball(0.05, C.red, 0.0, -0.16, 0, 1);
       break;

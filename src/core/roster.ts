@@ -66,7 +66,7 @@ export const points = (s: Service): number => s.trips + s.home * 2 + s.worlds.le
 export const rankOf = (s: Service): number => RANKS.reduce((k, r, i) => (points(s) >= r.at ? i : k), 0);
 
 /** Everybody on the ship, or the one outside. Only the regulars have a record. */
-const who = (s: Sim): string[] => (isBolt(s.ship) ? [s.ship.name] : crewList(s.ship.parts)).filter((n) => n in ABOUT);
+const who = (s: Sim): string[] => [...new Set(isBolt(s.ship) ? [s.ship.name] : crewList(s.ship.parts))].filter((n) => n in ABOUT);
 const add = (r: Roster, names: string[], fn: (x: Service) => void): boolean => {
   for (const n of names) fn((r[n] ??= fresh()));
   return names.length > 0;

@@ -58,6 +58,8 @@ export interface PartDef {
   rcs?: number;
   /** a driven wheel: how far out and how far down it meets the ground */
   wheel?: { out: number; drop: number; r: number };
+  /** makes propellant from the ground it stands on, kg a second in ordinary soil */
+  brew?: number;
   /** a science instrument */
   gauge?: 'thermo' | 'ear' | 'sniff' | 'eye';
 }
@@ -189,6 +191,7 @@ export const PARTS: PartDef[] = [
   part({ id: 'legL', name: 'Heron Leg', cat: 'utility', mass: 130, cost: 520, r: 0.18, h: 1.9, nodes: [], side: true, hull: false, tol: 16, leg: { reach: 1.9, drop: 2.0 }, desc: 'Long leg with a wide stance, for tall or heavy landers.' }),
   part({ id: 'roller', name: 'Skate Wheel', cat: 'utility', mass: 55, cost: 420, r: 0.18, h: 0.7, nodes: [], side: true, hull: false, tol: 14, wheel: { out: 0.42, drop: 1.12, r: 0.34 }, desc: 'Driven wheel that swivels to roll wherever you steer. Put on four and drive.' }),
   part({ id: 'boulder', name: 'Boulder Wheel', cat: 'utility', mass: 150, cost: 980, r: 0.24, h: 0.9, nodes: [], side: true, hull: false, tol: 17, wheel: { out: 0.68, drop: 1.42, r: 0.56 }, desc: 'Big, soft wheel for rough country and heavy rovers. Rolls half as fast again as a Skate Wheel.' }),
+  part({ id: 'soup', name: 'Stone Soup Pot', cat: 'utility', mass: 240, cost: 3600, r: 0.36, h: 1.2, nodes: [], side: true, hull: false, tol: 14, brew: 0.5, desc: 'Digs up some ground, boils it and fills the tanks with what comes out. Works while the ship stands still on dry land. Ice makes the best soup.' }),
   part({ id: 'thermo', name: 'Toasty Thermometer', cat: 'utility', mass: 12, cost: 180, r: 0.1, h: 0.5, nodes: [], side: true, hull: false, tol: 14, gauge: 'thermo', desc: 'Says how warm it is. Works on the ground, in the air and in space.' }),
   part({ id: 'sniff', name: 'Air Sniffer', cat: 'utility', mass: 25, cost: 320, r: 0.13, h: 0.34, nodes: [], side: true, hull: false, tol: 14, gauge: 'sniff', desc: 'Tastes the air, wherever there is some.' }),
   part({ id: 'ear', name: 'Ground Ear', cat: 'utility', mass: 40, cost: 520, r: 0.16, h: 0.4, nodes: [], side: true, hull: false, tol: 14, gauge: 'ear', desc: 'Listens to a world’s insides. Needs to stand on the ground.' }),

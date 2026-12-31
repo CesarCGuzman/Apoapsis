@@ -122,8 +122,8 @@ The **Go to…** button on the map works all of this out for you.
 ## What is in it
 
 - **Worlds:** Tessel (500 km radius, air to 60 km) and five worlds that circle it: Cinder (150 km), Wisp (60 km), lumpy little Crumb (15 km, where a jetpack is enough to reach orbit), hazy Fen (200 km, with its own air and seas) and red Marl (300 km, with thin air, canyons, a volcano and rings).
-- **54 parts** in five groups, eight ready-made ships, and your own designs, which can be saved and shared as codes.
-- **Missions:** 48 goals in eight chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
+- **55 parts** in five groups, eight ready-made ships, and your own designs, which can be saved and shared as codes.
+- **Missions:** 49 goals in eight chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
 - **Where can it go?** The hangar says which worlds a rocket has the Δv to pass, land on and come back from.
 - **Pieces.** Keep a favourite upper stage, lander or booster and snap it onto any other rocket.
 - **Sandbox**, with everything unlocked, and **Practice**, thirteen short drills with best times.
@@ -137,7 +137,7 @@ The **Go to…** button on the map works all of this out for you.
 - **Challenges:** ten building contests with bronze, silver and gold medals, such as the cheapest, lightest or fastest rocket to orbit. Medal limits are fixed and compare you with nobody but yourself. A test flies a gold-winning rocket for each of them.
 - **Paint:** eight schemes, for the whole rocket or part by part. Shared codes carry them.
 - **Photo mode:** pause and choose **Take a picture**. Three lenses, an optional postcard frame, then save it or send it.
-- **Field notes** to collect with instruments all over the six worlds, and **32 badges**.
+- **Field notes** to collect with instruments all over the six worlds, and **33 badges**.
 - **The Bolts**: thirty crew members, each with a portrait, a line of character, a service record and a rank. Choose who flies on the launch pad.
 - **Thirteen oddities**: strange things that stand about on the six worlds, from a giant teapot to a front door with no house. The logbook has a rumour about each. A close-up picture of a world marks its oddities on the map; pick one and **Land here** sets the ship down beside it.
 - Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound.
@@ -176,6 +176,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - **Spheres of influence** are the usual (m/M)^0.4 radii. The moons do not pull on you outside them.
 - **Tessel turns** once every six hours, so launching east helps a little.
 - **Reverting refunds** the rocket and undoes the missions finished on that flight. Recovery pays back 80% of what survives, or 95% within 30 km of the hangar.
+- **Propellant from the ground.** The Stone Soup Pot fills the tanks while a ship stands still on dry land, on any world. Ice is best, then Fen's sand. It works during time warp and stops when the tanks are full.
 - **You cannot get stuck without money.** The hangar tops your funds up to a floor that rises with each mission.
 - **Stability assist** also stops the ship tumbling. Holds use reaction wheels, engine gimbal and steerable fins together.
 - **The hold buttons never touch the throttle.** Only **Fly it**, **Close in**, **Match** and **Dock** do, and touching a control takes over from them.
@@ -196,7 +197,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - Ships do not collide with trees, buildings, the launch tower or dropped stages.
 - You fly one ship at a time. Anything with a crewed cabin or a probe core stays where you leave it; other dropped stages are scenery and disappear when they are far away.
 - Docked ships are perfectly rigid too.
-- Time warp works only when coasting in vacuum, as designed. Long descents under a parachute run in real time, usually a couple of minutes.
+- In flight, time warp works only when coasting in vacuum, as designed. On the ground it works while the ship stands still. Long descents under a parachute run in real time, usually a couple of minutes.
 - The lines on the map show gravity only. The landing forecast does count the air, but it assumes that the ship falls tail first with its engines off, and that everything below the heat shield has been dropped. If parts burn away on the way down, it will be off.
 - **Oddities** are scenery: ships and Bolts pass straight through them. **Land here** can only aim for one if the orbit passes within 9 km of it, and it says so when it does not.
 - **Come home** needs a parachute, and above 100 km a heat shield as well. A bare cabin must also orbit the way Tessel turns, and a probe always needs a shield. It cannot steer in the air, so from a tilted orbit it may land tens of kilometres from the hangar, sometimes in the sea.

@@ -36,6 +36,8 @@ export interface Design {
   nextId: number;
   /** the player has rearranged the stages, so new parts must not reset them */
   custom?: boolean;
+  /** who sat where at launch, by part id, so that the same flight can be flown again with them */
+  crew?: Record<number, string[]>;
 }
 
 /** A detached subtree being carried by the cursor; positions are relative to its first part. */

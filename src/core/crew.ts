@@ -73,6 +73,32 @@ export function seat(s: Sim, part: number, name: string, old?: string): boolean 
   p.crew = old === undefined ? [...now, name] : now.map((n) => (n === old ? name : n));
   return true;
 }
+/** The seating at launch, to go with the design. */
+export const seating = (parts: VPart[]): Record<number, string[]> => Object.fromEntries(parts.filter(seats).map((p) => [p.id, [...crewOf(p)]]));
+/** Seat the same people again, apart from any who have left since. */
+export function reseat(parts: VPart[], plan: Record<number, string[]>, away: string[]): void {
+  const used = new Set(away);
+  for (const p of parts) if (seats(p) && plan[p.id]) p.crew = plan[p.id].filter((n) => !used.has(n) && used.add(n)).slice(0, seats(p));
+  // A ship nobody can steer is no use on the pad.
+  if (!parts.some(canSteer)) seatCrew(parts, away, 0);
+}
+/** Nobody is in two places: whoever sits in one of the `real` ships is swapped for somebody else in the others. */
+export function untwin(real: Vessel[], others: Vessel[]): void {
+  const names = (v: Vessel): string[] => (isBolt(v) ? [v.name] : crewList(v.parts));
+  const out = new Set(real.flatMap(names));
+  const all = new Set([...out, ...others.flatMap(names)]);
+  const other = (n: string): string => {
+    if (!out.has(n)) return n;
+    let x = NAMES.find((k) => !all.has(k));
+    for (let k = 2; !x; k++) x = NAMES.map((q) => `${q} ${k}`).find((q) => !all.has(q));
+    all.add(x);
+    return x;
+  };
+  for (const v of others) {
+    if (isBolt(v)) v.name = other(v.name);
+    else for (const p of v.parts) if (seats(p)) p.crew = crewOf(p).map(other);
+  }
+}
 export function fillSeats(s: Sim): void {
   if (!boarding(s)) return;
   const out = taken(s);

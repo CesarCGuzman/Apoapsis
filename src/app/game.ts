@@ -1,6 +1,6 @@
 /** Ties the screens together: modes, career, tutorial, saving and starting over. */
 import { Career, MISSIONS, Mission, NEARBY, REFUND, addNotes, beginFlight, cashedIn, fillJobs, finishJob, floorFunds, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
-import { canSteer, freeSeats } from '../core/crew';
+import { canSteer, freeSeats, seating, untwin } from '../core/crew';
 import { Contract, dropJob, jobHome, jobMet, jobTitle, openJob } from '../core/contracts';
 import { isFlag } from '../core/crew';
 import { hangarGap } from '../core/fall';
@@ -145,6 +145,8 @@ export class Game {
 
   hangar(mode: Mode, design: Design | null = null): void {
     this.mode = mode;
+    // Each new launch gets its own crew.
+    if (design) design = { ...design, crew: undefined };
     const gift = mode === 'missions' ? topUp(this.career, this.parked()) : 0;
     const jobs = mode === 'missions' && fillJobs(this.career);
     if (gift || jobs) this.saveCareer();
@@ -357,7 +359,13 @@ export class Game {
     if (sim.launched !== null && sim !== this.counted) {
       this.counted = sim;
       // A flight picked up again later was counted when it began.
-      if (sim.time - sim.launched < 2 && this.mode !== 'practice') { if (this.counts) this.noted(wentUp(this.roster, sim)); this.tick('launches'); }
+      // The log remembers it, for a quicksave made in the first two seconds.
+      if (sim.time - sim.launched < 2 && !sim.log.did.up && this.mode !== 'practice') {
+        sim.log.did.up = 1;
+        if (sim.design) sim.design.crew = seating(sim.ship.parts);
+        if (this.counts) this.noted(wentUp(this.roster, sim));
+        this.tick('launches');
+      }
     }
     if (this.counts) this.noted(stoodOn(this.roster, sim));
     const news = this.challenge(sim);
@@ -374,13 +382,25 @@ export class Game {
       this.app.sound('mission');
     }
   }
+  /** Each ship comes home once, however often it is handed in from the same quicksave. */
+  private firstHome(sim: Sim): boolean {
+    if (!this.counts) return true;
+    const k = `${this.mode}:${sim.ship.id}`;
+    const all = store.get<string[]>('homes');
+    const list = Array.isArray(all) ? all : [];
+    if (sim.launched === null || list.includes(k)) return false;
+    store.set('homes', [...list, k].slice(-300));
+    return true;
+  }
   /** Pay out for the parts that came home. Null outside mission mode. */
   recover(sim: Sim): number | null {
     const news = this.challenge(sim);
     this.feats(sim);
     if (news) this.app.toasts.say(news, 'good', 8000);
-    if (this.counts && sim.launched !== null) this.noted(cameHome(this.roster, sim));
-    if (this.mode !== 'practice') this.tick('home');
+    if (this.mode !== 'practice' && this.firstHome(sim)) {
+      if (this.counts) this.noted(cameHome(this.roster, sim));
+      this.tick('home');
+    }
     this.commit(sim, false);
     if (this.mode !== 'missions') return null;
     for (const j of this.career.jobs.filter((x) => jobHome(x, sim))) this.paid(j);
@@ -435,7 +455,10 @@ export class Game {
     const joined = fresh.find((v) => v.was?.includes(sim.ship.id));
     if (joined) return `${sim.ship.name} has docked since then. You will find it under Ships, as part of ${joined.name}.`;
     const eaten = new Set(fresh.flatMap((v) => v.was ?? []));
-    sim.fleet = [...sim.fleet.filter((v) => !eaten.has(v.id)), ...fresh.map(reviveVessel)];
+    const came = fresh.map(reviveVessel);
+    const kept = sim.fleet.filter((v) => !eaten.has(v.id));
+    untwin(came, [sim.ship, ...kept]);
+    sim.fleet = [...kept, ...came];
     sim.newest = Math.max(top, w.ids);
     return null;
   }
@@ -455,7 +478,7 @@ export class Game {
     this.app.dialog({ title: 'Controls', wide: true, body: helpBody(), onClose: done, choices: [{ label: 'Close', primary: true, run: done }] });
   }
   settings(done?: () => void): void { showSettings(this.app, done, this.app.screen instanceof MenuScreen); }
-  resetCareer(): void { this.career = newCareer(); this.saveCareer(); store.remove(this.key('missions')); store.remove('auto.missions'); store.remove('bench.missions'); store.remove('world.missions'); }
+  resetCareer(): void { this.career = newCareer(); this.saveCareer(); store.remove(this.key('missions')); store.remove('auto.missions'); store.remove('bench.missions'); store.remove('world.missions'); store.set('homes', (store.get<string[]>('homes') ?? []).filter((k) => !k.startsWith('missions'))); }
 
   private hangarMenu(): void {
     this.app.dialog({

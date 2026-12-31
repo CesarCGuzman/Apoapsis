@@ -9,7 +9,8 @@ import { Vector3 } from 'three';
 import { add, addS, clamp, len, norm, scale, sub, v3 } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Deed, Hud } from '../ui/hud';
-import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock } from '../core/crew';
+import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock, taken } from '../core/crew';
+import { brewBlock, brewRate, brewWarp, isDark, potsOf, setPots, sunrise } from '../core/ground';
 import { NEARBY, knows, nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
 import { isDaily } from '../core/daily';
@@ -180,7 +181,17 @@ export class FlightScreen implements Screen {
       const why = autoBlock(s, 'orbit');
       if (why === null || (why !== NO_ENGINE && s.ship.rest)) out.push({ id: 'orbit', label: 'Fly to orbit', tip: 'The autopilot flies the climb, drops empty stages and rounds off the orbit', off: why ?? undefined, run: () => this.auto('orbit') });
     }
+    if (!lesson && isDark(s)) {
+      const at = sunrise(s);
+      if (at !== null) out.push({ id: 'dawn', label: 'Wait for sunrise', tip: 'Speeds time up until the sun is over the hills', run: () => { if (!this.no(s.waitUntil(at, 'good morning'))) this.app.sound('warp'); } });
+    }
     if (s.launched === null) return out;
+    if (potsOf(s.ship).length && s.ship.rest && !s.ship.rest.water && !foot) {
+      if (!brewBlock(s)) {
+        out.push({ id: 'soup', label: 'Wait for full tanks', tip: 'Speeds time up until the Stone Soup Pot has filled every tank', run: () => { if (!this.no(s.setWarp(brewWarp(s)))) this.app.sound('warp'); } });
+        out.push({ id: 'pot', label: 'Stop cooking', run: () => { setPots(s.ship, false); this.app.sound('remove'); } });
+      } else if (!brewRate(s.ship)) out.push({ id: 'pot', label: 'Start cooking', tip: 'The Stone Soup Pot makes propellant out of the ground', run: () => { setPots(s.ship, true); this.app.sound('save'); } });
+    }
     if (s.ship.rest && s.ship.body === 'tessel' && this.game.mode !== 'practice') out.push({ id: 'recover', label: foot ? `Pick up ${s.ship.name}` : 'Recover the ship', main: true, run: () => this.recover() });
     if (foot) {
       const at = boardable(s);
@@ -389,10 +400,23 @@ export class FlightScreen implements Screen {
   /** The ship is gone: offer the ways to go on. */
   /** who was on the ship when it was last in one piece */
   private aboard: string[] = [];
+  private wrecked = false;
+  /** Write down crashes as they happen: the player may leave before the result card comes up. */
+  private muster(): void {
+    const s = this.sim;
+    if (s.over) {
+      if (this.wrecked) return;
+      this.wrecked = true;
+      this.game.crashed(this.aboard);
+      if (this.game.mode !== 'practice') this.game.tick('lost');
+      return;
+    }
+    // Somebody who is in no ship any more was in a cabin that broke.
+    if (s.launched !== null) { const all = taken(s); this.game.crashed(this.aboard.filter((n) => !all.includes(n) && n !== s.ship.name)); }
+    this.aboard = isBolt(s.ship) ? [s.ship.name] : crewList(s.ship.parts);
+  }
   private lost(): void {
     const g = this.game;
-    g.crashed(this.aboard);
-    if (g.mode !== 'practice') g.tick('lost');
     this.app.dialog({
       title: 'Flight over', cls: 'result', body: [this.sim.over ?? '', this.facts()],
       choices: [...this.ways().map((c, i) => (i === 0 ? { ...c, primary: true } : c)),
@@ -588,7 +612,7 @@ export class FlightScreen implements Screen {
     const free = this.hud.covered(this.mapOpen);
     this.view.back = layout.now.touch ? standBack(W, H, free, 0.62) : 1;
     w.camera.setViewOffset(W, H, (free.right - free.left) / 2, (free.bottom - free.top) / 2, W, H);
-    if ((this.deedClock -= dt) <= 0) { this.deedClock = 0.25; if (!s.over) this.aboard = isBolt(s.ship) ? [s.ship.name] : crewList(s.ship.parts); this.hud.setDeeds(this.paused || this.curtain ? [] : this.deeds()); if (!s.ship.rest && s.groundHeight() > 5) this.flown = true; }
+    if ((this.deedClock -= dt) <= 0) { this.deedClock = 0.25; this.muster(); this.hud.setDeeds(this.paused || this.curtain ? [] : this.deeds()); if (!s.ship.rest && s.groundHeight() > 5) this.flown = true; }
     if (this.mapOpen) {
       this.view.interpolate(dt);
       this.map.frame(dt, this.app.width, this.app.height, this.view.time, this.view.origin, 4, this.view.wind);
