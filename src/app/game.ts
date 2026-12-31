@@ -115,8 +115,8 @@ export class Game {
     // Leave room for whoever is waiting to be fetched.
     const waiting = this.mode === 'missions' ? this.career.jobs.filter((j) => j.taken && j.kind === 'rescue') : [];
     const left = freeSeats(sim.ship.parts, waiting.length).length;
-    this.fly(sim, flight);
-    if (left) this.app.toasts.say(`${left === 1 ? 'A seat is' : `${left} seats are`} free for ${waiting.slice(0, left).map((j) => j.who).join(' and ')}. [[Press V|Tap the link button]] to change who flies.`, 'good', 7000);
+    const f = this.fly(sim, flight);
+    if (left) f.greet = `${left === 1 ? 'A seat is' : `${left} seats are`} free for ${waiting.slice(0, left).map((j) => j.who).join(' and ')}. [[Press V|Tap the link button]] to change who flies.`;
   }
 
   // ---- ships left in space
@@ -153,7 +153,7 @@ export class Game {
     });
   }
 
-  private fly(sim: Sim, flight: number, boarded = 0): void {
+  private fly(sim: Sim, flight: number, boarded = 0): FlightScreen {
     const f = new FlightScreen(this, sim, flight, boarded);
     this.app.go(f);
     if (this.mode === 'tutorial') {
@@ -165,6 +165,7 @@ export class Game {
         return last;
       }, true);
     } else this.dropCoach();
+    return f;
   }
 
   // ---- practice flights

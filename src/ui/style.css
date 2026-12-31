@@ -763,3 +763,4 @@ textarea.code { width: 100%; box-sizing: border-box; resize: none; font: 0.86rem
 /* messages keep clear of a card's buttons */
 #ui:has(.veil) .toasts { top: calc(0.6rem + env(safe-area-inset-top)); bottom: auto; }
 .wide .map-panel .chips { flex-wrap: wrap; overflow: visible; }
+.toast.banner { pointer-events: auto; cursor: pointer; }

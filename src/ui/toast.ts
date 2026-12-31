@@ -16,7 +16,7 @@ export class Toasts {
   }
   /** A larger card for finished missions. */
   banner(title: string, words: string, ms = 9000): void {
-    const el = h('div', { class: 'toast banner' }, h('b', null, title), h('span', null, words));
+    const el = h('div', { class: 'toast banner', onclick: () => el.remove() }, h('b', null, title), h('span', null, words));
     this.root.append(el);
     setTimeout(() => el.classList.add('gone'), ms);
     setTimeout(() => el.remove(), ms + 500);

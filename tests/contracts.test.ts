@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { BODIES, SITE_DIR, toFixed } from '../src/core/bodies';
 import { addNotes, beginFlight, fillJobs, finishJob, newCareer, parseCareer, undoFlight } from '../src/core/career';
 import { Contract, dropJob, jobBrief, jobHome, jobMet, jobTitle, makeContract, openJob } from '../src/core/contracts';
-import { boardable, climbIn, crewList, stepOut, fillSeats, freeSeats, sendHome } from '../src/core/crew';
+import { boardable, climbIn, crewList, stepOut, fillSeats, floatPlaces, freeSeats, sendHome } from '../src/core/crew';
 import { placeInOrbit } from '../src/core/scenario';
 import { NOTES } from '../src/core/science';
 import { DT, Sim, newWorld } from '../src/core/sim';
@@ -141,4 +141,30 @@ test('the crew can be changed on the pad only', () => {
   s.launched = s.time;
   sendHome(s, crewList(s.ship.parts)[0]);
   expect(crewList(s.ship.parts)).toHaveLength(3);
+});
+
+test('the jetpack finds its own way to another ship and arrives gently', () => {
+  for (const [dx, drift] of [[12, 0], [60, 1.5], [300, -1]]) {
+    const j = job({ kind: 'rescue', body: 'cinder', who: 'Tully' });
+    const s = Sim.launch(new Builder('Taxi', 'cabin').d, openJob(newWorld(), j));
+    const t = s.fleet.find((x) => x.id === j.ship)!;
+    s.ship.body = t.body; s.ship.rest = null;
+    s.ship.pos = add(t.pos, { x: 0, y: dx, z: 0 });
+    s.ship.vel = add(t.vel, { x: drift, y: 0, z: 0 });
+    s.launched = s.time;
+    const taxi = s.ship.id;
+    freeSeats(s.ship.parts, 1);
+    s.switchTo(j.ship);
+    expect(stepOut(s, j.who)).toBeNull();
+    expect(floatPlaces(s).map((v) => v.name)).toContain('Taxi');
+    s.floating = taxi;
+    let left = 60 * 240;
+    while (s.floating !== null && left-- > 0) s.tick(DT);
+    expect(s.floating).toBeNull();
+    expect(left).toBeGreaterThan(0);
+    expect(s.over).toBeFalsy();
+    expect(len(sub(s.ship.vel, s.fleet.find((x) => x.id === taxi)!.vel))).toBeLessThan(0.5);
+    expect(climbIn(s, taxi)).toBeNull();
+    expect(jobHome(j, s)).toBe(true);
+  }
 });

@@ -207,12 +207,44 @@ export function plantFlag(s: Sim): string | null {
   return null;
 }
 
+/** How far a Bolt can be sent across to another ship, metres. */
+const REACH = 500;
+/** Why the jetpack cannot find its own way to that ship, or null. */
+export function floatBlock(s: Sim, id: number): string | null {
+  const t = s.fleet.find((x) => x.id === id);
+  if (!isBolt(s.ship) || s.over || !t || t.body !== s.ship.body || isFlag(t)) return 'There is nothing to float to';
+  if (s.ship.rest || t.rest || s.groundHeight() < 30) return 'Bolts walk down here';
+  if (len(sub(t.pos, s.ship.pos)) > REACH) return `${t.name} is too far away`;
+  return s.ship.parts[0].fuel > 0 ? null : 'The jetpack is empty';
+}
+/** Ships a drifting Bolt could be sent to: the target first, then the nearest one with a free seat. */
+export function floatPlaces(s: Sim): Vessel[] {
+  if (!isBolt(s.ship)) return [];
+  const by = (t: Vessel): number => (t.id === s.target ? -1 : len(sub(t.pos, s.ship.pos)));
+  const near = s.fleet.filter((t) => !floatBlock(s, t.id) && s.gapTo(t, s.ship.pos) > 3).sort((a, b) => by(a) - by(b));
+  return near.filter((t, i) => (i === 0 && t.id === s.target) || t.parts.some((p) => seats(p) > crewOf(p).length)).slice(0, 2);
+}
+/** Which way to push so as to arrive gently beside the ship the Bolt was sent to. */
+function floatPush(s: Sim): V3 {
+  const v = s.ship;
+  const t = s.fleet.find((x) => x.id === s.floating);
+  if (!t || floatBlock(s, t.id)) { s.floating = null; return v3(); }
+  const { gap, n } = s.nearestHull(t, v.pos);
+  const rel = sub(v.vel, t.vel);
+  if (gap < 1 && len(rel) < 0.3) { s.floating = null; return v3(); }
+  const goal = scale(n, -Math.min(5, Math.sqrt(3 * Math.max(0, gap - 0.6))));
+  const push = scale(sub(goal, rel), 1 / (PACK * 0.3));
+  return scale(push, 1 / Math.max(1, len(push)));
+}
+
 /** One step of a Bolt walking, hopping, puffing about or drifting. Returns false when it only coasts. */
 export function walk(s: Sim, dt: number): boolean {
   const v = s.ship;
   const b = BODIES[v.body];
-  const want = s.ctl.walk ?? v3();
   const lift = s.ctl.lift ?? 0;
+  let want = s.ctl.walk ?? v3();
+  // A hand on the stick takes over.
+  if (s.floating !== null) { if (len(want) > 0.02 || lift) s.floating = null; else want = floatPush(s); }
   const pack = v.parts[0];
   const asked = len(want) > 0.02 || lift !== 0;
   if (v.rest) {

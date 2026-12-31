@@ -7,7 +7,7 @@ import { Vector3 } from 'three';
 import { add, clamp, len, scale, sub, v3 } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Deed, Hud } from '../ui/hud';
-import { boardable, boarding, climbIn, crewList, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock } from '../core/crew';
+import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock } from '../core/crew';
 import { nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
 import { dist, flag, h, money, span, speed, text } from '../ui/dom';
@@ -36,6 +36,8 @@ export class FlightScreen implements Screen {
   paused = false;
   private warned = 0;
   private curtain: Curtain | null;
+  /** said once the curtain is up */
+  greet = '';
 
   readonly app: App;
   private ended = 0;
@@ -164,6 +166,8 @@ export class FlightScreen implements Screen {
       const at = boardable(s);
       if (at) out.push({ id: 'board', label: `Climb into ${at.ship.name}`, key: 'B', off: at.why ?? undefined, main: !at.why && s.ship.body !== 'tessel', run: () => this.climbIn(at.ship.id) });
     }
+    if (foot && s.floating !== null) out.push({ id: 'float', label: 'Stop floating', run: () => { s.floating = null; } });
+    else if (foot) for (const t of floatPlaces(s)) out.push({ id: 'float', label: `Float to ${t.name}`, run: () => { s.floating = s.target = t.id; } });
     const n = lesson ? 0 : this.game.open(s).length;
     if (n) out.push({ id: 'read', label: foot ? 'Scoop up some soil' : n === 1 ? 'Take a reading' : `Take ${n} readings`, key: 'N', run: () => this.read() });
     if (foot && s.walkGround && !s.fleet.some((f) => isFlag(f) && f.body === s.ship.body && len(sub(f.pos, s.ship.pos)) < 12)) {
@@ -431,7 +435,10 @@ export class FlightScreen implements Screen {
     const k = this.app.input;
     if (this.curtain) {
       // Build the ground before showing it.
-      if (this.curtain.update(this.app.world.pending)) this.curtain = null;
+      if (this.curtain.update(this.app.world.pending)) {
+        this.curtain = null;
+        if (this.greet) this.app.toasts.say(this.greet, 'good', 7000);
+      }
     } else if (!this.paused) {
       const c = s.ctl;
       const p = this.pad;

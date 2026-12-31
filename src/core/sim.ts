@@ -191,6 +191,8 @@ export class Sim {
   private grounded = false;
   /** a Bolt has solid ground underfoot, or stands on a hull */
   walkGround = false;
+  /** the ship a Bolt's jetpack is on its way to */
+  floating: number | null = null;
   standing = false;
   /** jetpack push, 0..1 */
   puff = 0;
@@ -792,7 +794,7 @@ export class Sim {
     if (this.over) return 'Flight has ended';
     if (v.rest) return 'Warp works only while coasting in space';
     if (this.body.atmo && this.altitude < this.body.atmo.top) return 'No time warp inside the atmosphere';
-    if (this.thrusting() || this.puffing() || (isBolt(v) && (len(this.ctl.walk ?? v3()) > 0 || this.ctl.lift))) return 'No time warp under thrust';
+    if (this.thrusting() || this.puffing() || (isBolt(v) && (this.floating !== null || len(this.ctl.walk ?? v3()) > 0 || this.ctl.lift))) return 'No time warp under thrust';
     if (this.auto && this.auto.mode !== 'node') return 'No time warp while the autopilot is working';
     if (!this.canCoast(v, DT * 2)) return 'Too close to the ground for time warp';
     return null;
