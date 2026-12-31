@@ -210,7 +210,9 @@ export function burnNode(s: Sim, a: AutoState, shed?: () => void): 'busy' | 'don
   }
   shed?.();
   const T = engineForce(s);
-  if (T <= 0) return a.wait ? 'busy' : 'dry';
+  // Solid motors cannot be throttled, but they do push.
+  const solid = s.ship.parts.some((p) => p.lit && !p.off && PART[p.type].engine?.solid && s.hasFuel(s.ship, p));
+  if (T <= 0 && !solid) return a.wait ? 'busy' : 'dry';
   const left = len(n.rem ?? s.nodeDelta(n));
   const tol = clamp(n.total * 0.002, 0.08, 0.5);
   const was = a.last ?? Infinity;
@@ -224,6 +226,8 @@ export function burnNode(s: Sim, a: AutoState, shed?: () => void): 'busy' | 'don
     s.ctl.throttle = 0;
     return 'done';
   }
+  // Past the mark on a motor that cannot stop: look at the new path instead.
+  if (T <= 0) { if (n.rem && left > was + 5) { s.nodes.shift(); return 'done'; } return 'busy'; }
   const off = angleBetween(nose(s.ship), norm(s.nodeDelta(n)));
   s.ctl.throttle = off < (left < 5 ? 0.6 : 0.15) ? clamp((left * s.ship.mass) / (T * 0.7), 0.004, 1) : 0;
   return 'busy';

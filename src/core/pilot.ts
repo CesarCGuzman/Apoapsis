@@ -175,6 +175,7 @@ export function flyUp(s: Sim, a: AutoState): void {
       return;
     }
     s.ctl.throttle = 0;
+    if (s.nodes.length) return finish(s, 'The plan has changed. You have control.');
     if ((a.tries = (a.tries ?? 0) + 1) > 4) return finish(s, 'Could not round off the orbit. Autopilot off.');
     const rising = dot(v.pos, v.vel) > 0;
     const t = rising ? o.nextAp(s.time) : s.time + 1;
@@ -323,6 +324,8 @@ function settle(s: Sim, a: AutoState, o: Orbit): void {
     return;
   }
   a.acc = Math.min((landing(s)?.twr ?? 1) * b.g, brakes(s));
+  // A path that dives deep into the ground leaves no time to choose. Brake at once and pick a spot on the way down.
+  if (o.el.rp < b.radius * 0.9) { a.aim = undefined; a.at = undefined; a.step = 'brake'; return; }
   const P = o.el.period;
   const speed = Math.sqrt(b.mu / o.el.rp);
   const brake = speed / (2 * reachable(a));

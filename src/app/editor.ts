@@ -7,6 +7,7 @@ import {
 } from '../core/design';
 import { COATS, coatOf } from '../core/coats';
 import { LONGEST, MOST_PIECES, Piece, freshName, pieceDesign, pieceName, readPieces } from '../core/pieces';
+import { MOST_PARTS } from '../core/share';
 import { CATEGORIES, Category, PART, PARTS, PartDef } from '../core/parts';
 import { liteParts, stageParts, launchStats, stageStats } from '../core/staging';
 import { clamp } from '../core/vec';
@@ -328,6 +329,7 @@ export class Editor implements Screen {
     const f = this.held ?? (this.hover ? detach(cloneDesign(this.design), this.hover) : null);
     if (!f) { this.app.toasts.say('Pick up the piece you want to keep, or point at it'); return; }
     if (f.parts.length < 2) { this.app.toasts.say('That is a single part. Pieces are two or more parts together.'); return; }
+    if (f.parts.length > MOST_PARTS) { this.app.toasts.say(`That is too big to keep: ${MOST_PARTS} parts at most.`, 'bad'); return; }
     const all = this.pieces();
     if (all.length >= MOST_PIECES) { this.app.toasts.say(`There is room for ${MOST_PIECES} pieces. Throw one away first.`, 'bad'); return; }
     const name = freshName(pieceName(f), all.map((p) => p.name));

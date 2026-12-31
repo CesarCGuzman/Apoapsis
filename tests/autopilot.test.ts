@@ -5,7 +5,7 @@ import { orbitGoal } from '../src/core/pilot';
 import { DRILLS } from '../src/core/practice';
 import { placeInOrbit, shipFrom, simFor } from '../src/core/scenario';
 import { DT, Sim } from '../src/core/sim';
-import { STOCK, cinderLander, farewell, skitterbug, suborbital, supper } from '../src/core/stock';
+import { Builder, STOCK, cinderLander, farewell, skitterbug, suborbital, supper } from '../src/core/stock';
 import { dot, norm, qrot, scale, v3 } from '../src/core/vec';
 
 /** Start a job and keep the clock running until the pilot lets go. Returns its last words. */
@@ -62,6 +62,53 @@ test('it lands from leaning, backward and stretched orbits too', () => {
     s.stage(); s.stage();
     there(s, 'cinder', `tilt ${tilt}, stretch ${stretch}`);
   }
+}, 60_000);
+
+test.each(['cinder', 'wisp', 'crumb'] as const)('it lands from a path that runs deep into %s', (id) => {
+  for (const alt of [12_000, 30_000]) for (const keep of [0.95, 0.9, 0.8, 0.6, 0.3]) {
+    const s = lander(cinderLander, id, alt, 1, 2);
+    s.ship.vel = scale(s.ship.vel, keep);
+    s.tick(DT);
+    if (autoBlock(s, 'land')) continue;
+    expect(fly(s, 'land'), `${alt} ${keep}`).toMatch(/^Down on/);
+    expect(s.over, `${alt} ${keep}`).toBeNull();
+  }
+}, 60_000);
+
+test('taking over in the middle of a climb and landing again is survivable', () => {
+  for (const id of ['cinder', 'wisp'] as const) for (const part of [0.3, 0.6, 0.9]) {
+    const s = lander(cinderLander, id, 20_000, 2.4, 2);
+    fly(s, 'land');
+    s.startAuto('orbit');
+    const v = Math.sqrt(BODIES[id].mu / BODIES[id].radius) * part;
+    while (s.auto && Math.hypot(s.ship.vel.x, s.ship.vel.y, s.ship.vel.z) < v) s.tick(DT);
+    s.stopAuto();
+    while (autoBlock(s, 'land') && !s.ship.rest && dot(s.ship.pos, s.ship.vel) > 0) s.tick(DT);
+    if (autoBlock(s, 'land')) continue;
+    expect(fly(s, 'land'), `${id} ${part}`).toMatch(/^Down on/);
+    expect(s.over, `${id} ${part}`).toBeNull();
+  }
+}, 60_000);
+
+test('a solid motor may finish the climb', () => {
+  const b = new Builder('Popper', 'pod');
+  b.under(b.under(b.root, 'decS'), 'srbS');
+  for (const keep of [0.35, 0.5, 0.7, 0.9]) {
+    const s = simFor(placeInOrbit(shipFrom(b.d), 'tessel', 80_000, 1));
+    s.ship.vel = scale(s.ship.vel, keep);
+    s.tick(DT);
+    expect(fly(s, 'orbit'), String(keep)).toMatch(/^In orbit/);
+  }
+});
+
+test('a burn planned during the climb is not thrown away', () => {
+  const s = Sim.launch(STOCK.find((x) => x.id !== 'suborbital')!.make());
+  s.startAuto('orbit');
+  while (s.altitude < 5000) s.tick(DT);
+  const mine = { t: s.time + 5000, pro: 100, nrm: 0, rad: 0, rem: null, total: 0 };
+  s.nodes = [mine];
+  while (s.auto) s.tick(DT);
+  expect(s.nodes).toEqual([mine]);
 }, 60_000);
 
 test('the practice landings can be left to the autopilot', () => {
