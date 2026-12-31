@@ -252,7 +252,7 @@ export class FlightScreen implements Screen {
       liquid: Math.min(1.1, liquid), solid: Math.min(1.1, solid), air: carry(airDensity(s.body, s.altitude) / 1.225),
       wind: still ? 0 : s.q, plasma: still ? 0 : this.view.fx.plasma,
     });
-    this.app.audio.setMood(s.over || s.altitude < 60_000 && s.body.id === 'tessel' ? 'flight' : 'space');
+    this.app.audio.setMood(s.over || s.altitude < 60_000 && s.body.id === 'tessel' ? 'flight' : s.body.id);
     // Two-tone warning while something is about to give way.
     if (this.hud.alarming && !still && performance.now() - this.rang > 900) { this.rang = performance.now(); this.app.sound('alarm'); }
   }

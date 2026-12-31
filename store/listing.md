@@ -44,6 +44,7 @@ Ready to paste. Lengths are within Google's limits.
 > • 13 oddities to find, and nobody will believe you
 > • 30 crew members with ranks and records of their own
 > • 32 badges to earn
+> • Eight original tunes, one for every world
 >
 > FAIR AND SIMPLE
 > • Pay once. No ads, no in-app purchases, no account

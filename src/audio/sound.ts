@@ -1,4 +1,5 @@
 /** Every sound in the game, synthesised on the fly. Nothing plays until the first click or key press. */
+import type { Mood } from '../core/score';
 import { Music } from './music';
 
 export type UiSound = 'click' | 'pick' | 'place' | 'remove' | 'deny' | 'mission' | 'soi' | 'warp' | 'save' | 'alarm' | 'shutter';
@@ -37,7 +38,8 @@ export class Sound {
   private music: Music | null = null;
   private volume = 0.7;
   private musicVolume = 0.35;
-  private mood: 'menu' | 'hangar' | 'flight' | 'space' = 'menu';
+  private mood: Mood = 'menu';
+  private trying: Mood | null = null;
   private lastMix = SILENT;
 
   constructor() {
@@ -137,7 +139,8 @@ export class Sound {
 
     this.music = new Music(c, squash);
     this.music.setVolume(this.musicVolume);
-    this.music.play(this.mood);
+    this.music.play(this.trying ?? this.mood);
+    this.music.run();
     this.flight(this.lastMix);
   }
 
@@ -147,10 +150,16 @@ export class Sound {
     if (this.ctx) this.master.gain.setTargetAtTime(sfx, this.ctx.currentTime, 0.05);
     this.music?.setVolume(music);
   }
-  setMood(m: 'menu' | 'hangar' | 'flight' | 'space'): void {
+  setMood(m: Mood): void {
     if (m === this.mood) return;
     this.mood = m;
-    this.music?.play(m);
+    if (!this.trying) this.music?.play(m);
+  }
+  /** Play one tune from its start, whatever is going on, or `null` for the one that belongs here. */
+  listen(m: Mood | null): void {
+    if (m === this.trying) return;
+    this.trying = m;
+    this.music?.play(m ?? this.mood);
   }
 
   /** Update the continuous sounds. */

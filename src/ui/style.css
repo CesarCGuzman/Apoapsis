@@ -871,3 +871,6 @@ textarea.code { width: 100%; box-sizing: border-box; resize: none; font: 0.86rem
 .portrait.new { opacity: 0.6; }
 .ship-row .portrait { width: 2.4rem; height: 2.4rem; }
 .feats .card-body > .row { margin-bottom: 0.6rem; }
+.card .chips.wrap { flex: 0 1 21rem; flex-wrap: wrap; justify-content: flex-end; overflow: visible; }
+.touch .card .chips.wrap { flex-wrap: wrap; overflow: visible; }
+.tall.touch .card .chips.wrap { flex: 1 1 auto; justify-content: flex-start; }

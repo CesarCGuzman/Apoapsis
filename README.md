@@ -140,7 +140,8 @@ The **Go to…** button on the map works all of this out for you.
 - **Field notes** to collect with instruments all over the six worlds, and **32 badges**.
 - **The Bolts**: thirty crew members, each with a portrait, a line of character, a service record and a rank. Choose who flies on the launch pad.
 - **Thirteen oddities**: strange things that stand about on the six worlds, from a giant teapot to a front door with no house. The logbook has a rumour about each. A close-up picture of a world marks its oddities on the map; pick one and **Land here** sets the ship down beside it.
-- Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound and music.
+- Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound.
+- **Eight tunes**, one each for the menu, the hangar and every world. They share a four-note theme and are written as notes in `src/core/score.ts`; the game plays them on its own synthesised instruments.
 
 ## Building and testing
 

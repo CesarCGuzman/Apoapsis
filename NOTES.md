@@ -37,6 +37,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 - **Rewards all the way through.** New parts used to stop after mission 17 of 48. Six new ones now come later: Deck Chair (an open seat), Griddle, Trumpet and Cauldron engines, Boulder Wheel and Marquee Chute. The new ready-made **Sunday Roast** takes three Bolts to any world and back; my test pilot flew it to Marl and home.
 - **Paint** in eight schemes, and a **photo mode** with postcards to save or send.
 - **The Bolts:** all thirty crew members now have a portrait, a character, a service record and a rank, from "Still in the box" to "Holds it all together". Choose exactly who flies on the launch pad. Send a drifting Bolt across to a ship with one button.
+- **Real music:** eight tunes, one each for the menu, the hangar and every world, each with its own instrument and rests between. Until now there were three short loops. **I cannot hear, so please listen to them.** I only measured loudness and checked the notes against the chords by calculation. Settings has a row of buttons that play each tune, and a separate slider for music.
 - **Rocket codes** to share, and **backup** of all progress to a file.
 - **Game controllers** and **vibration**.
 - **An Android app** that GitHub builds by itself.
@@ -44,7 +45,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What was checked
 
-- **240 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
+- **249 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
 - **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there.
 - **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
 - **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.
