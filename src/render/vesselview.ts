@@ -227,6 +227,7 @@ export class VesselView {
     if (!out || !wind) {
       if (c) {
         g.remove(c.canopy, c.lines);
+        this.pack(c);
         this.chutes.delete(p.id);
       }
       return;
@@ -266,11 +267,14 @@ export class VesselView {
     pos.needsUpdate = true;
   }
 
+  private pack(c: { canopy: THREE.Mesh; lines: THREE.LineSegments }): void { (c.canopy.material as THREE.Material).dispose(); c.lines.geometry.dispose(); }
+
   private clear(): void {
     this.hull.clear();
     this.parts.clear();
     for (const p of this.plumes.values()) p.dispose();
     this.plumes.clear();
+    for (const c of this.chutes.values()) this.pack(c);
     this.chutes.clear();
     for (const m of this.hot.values()) m.dispose();
     this.hot.clear();

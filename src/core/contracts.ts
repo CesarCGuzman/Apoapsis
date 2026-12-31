@@ -130,7 +130,7 @@ function spot(seed: number): V3 {
   return v3(Math.cos(lon) * Math.cos(lat), Math.sin(lat), Math.sin(lon) * Math.cos(lat));
 }
 /** Give a job up, taking its wreck or beacon out of the world. */
-export function dropJob(w: World, j: Contract): World { return j.ship ? { ...w, ships: w.ships.filter((v) => v.id !== j.ship) } : w; }
+export function dropJob(w: World, j: Contract): World { return j.ship ? { ...w, ships: w.ships.filter((v) => v.id !== j.ship || !!v.was?.length || v.parts.length > 3) } : w; }
 
 /** Is the job done by the ship being flown right now? */
 export function jobMet(j: Contract, s: Sim): boolean {

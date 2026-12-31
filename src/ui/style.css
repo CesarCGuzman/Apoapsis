@@ -428,6 +428,7 @@ input[type='range']::-moz-range-thumb { width: 1rem; height: 1rem; border-radius
 .tight .parts, .tight .staging { width: 15.4rem; }
 .tight .part-info { left: 16.8rem; }
 .tight .hint { max-width: 26rem; }
+#ui:not(.touch) .paintbox:not(.hidden) ~ .hint { bottom: 7rem; }
 .tight .topbar { left: 55%; gap: 0.6rem; padding: 0.4rem 0.8rem 0.45rem; }
 .tight .topbar .warp kbd { margin: 0 0.12rem; }
 .tight .topbar .warp b { min-width: 3.4rem; }

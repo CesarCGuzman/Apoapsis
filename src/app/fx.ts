@@ -24,6 +24,8 @@ export class FlightFx {
 
   constructor() { this.group.add(this.smoke.mesh, this.fire.mesh, this.flashes.group, this.glow.mesh); }
 
+  dispose(): void { this.group.removeFromParent(); this.smoke.dispose(); this.fire.dispose(); this.flashes.dispose(); this.glow.dispose(); }
+
   event(e: SimEvent, sim: Sim, origin: V3): void {
     const up = T(localFrame(origin).up);
     if (e.kind === 'explode') {

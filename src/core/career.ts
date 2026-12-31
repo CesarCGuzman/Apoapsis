@@ -216,7 +216,7 @@ export interface Career {
   /** flights already paid out for recovery, so an old quicksave cannot be cashed in twice */
   recovered: number[];
   /** how things stood just before the latest launch, for reverting */
-  before: { flight: number; funds: number; done: string[]; notes: string[]; jobs: Contract[] } | null;
+  before: { /** false until it leaves the pad */ flown?: boolean; flight: number; funds: number; done: string[]; notes: string[]; jobs: Contract[] } | null;
   /** field notes in the logbook */
   notes: string[];
   /** jobs on offer or taken */
@@ -241,7 +241,7 @@ export function parseCareer(raw: unknown): Career {
   c.flight = num(r.flight, 0);
   if (Array.isArray(r.recovered)) c.recovered = r.recovered.filter((x): x is number => Number.isInteger(x));
   const b = r.before as Record<string, unknown> | null | undefined;
-  if (b && typeof b === 'object') c.before = { flight: num(b.flight, -1), funds: num(b.funds, c.funds), done: ids(b.done), notes: cleanBook(b.notes), jobs: parseContracts(b.jobs) };
+  if (b && typeof b === 'object') c.before = { flown: b.flown !== false, flight: num(b.flight, -1), funds: num(b.funds, c.funds), done: ids(b.done), notes: cleanBook(b.notes), jobs: parseContracts(b.jobs) };
   c.notes = cleanBook(r.notes);
   c.jobs = parseContracts(r.jobs);
   c.jobNo = num(r.jobNo, 0);
@@ -285,7 +285,7 @@ export function finishJob(c: Career, id: number): Contract | null {
 /** Pay for a rocket. Returns the flight number. */
 export function beginFlight(c: Career, cost: number): number {
   c.flight++;
-  c.before = { flight: c.flight, funds: c.funds, done: [...c.done], notes: [...c.notes], jobs: structuredClone(c.jobs) };
+  c.before = { flown: false, flight: c.flight, funds: c.funds, done: [...c.done], notes: [...c.notes], jobs: structuredClone(c.jobs) };
   c.funds -= cost;
   return c.flight;
 }
@@ -303,6 +303,8 @@ export function undoFlight(c: Career, flight: number): boolean {
   c.jobs = structuredClone(c.before.jobs);
   c.notes = [...c.before.notes];
   c.before = null;
+  // An old save of this flight can still be flown, but its rocket was refunded, so it pays nothing.
+  c.recovered = [...c.recovered.slice(-199), flight];
   topUp(c);
   return true;
 }
@@ -321,8 +323,9 @@ export function recover(c: Career, key: number, types: string[]): number {
   c.funds += back;
   return back;
 }
-export function topUp(c: Career): number {
-  const add = Math.max(0, floorFunds(c) - c.funds);
+/** `parked`: what the ships standing at home would fetch. */
+export function topUp(c: Career, parked = 0): number {
+  const add = Math.max(0, floorFunds(c) - c.funds - parked);
   c.funds += add;
   return add;
 }

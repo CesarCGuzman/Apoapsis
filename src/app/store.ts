@@ -23,9 +23,9 @@ export interface SaveResult { ok: boolean; why?: string }
 
 export const store = {
   get<T>(key: string): T | null {
-    let raw: string | null = null;
-    try { raw = localStorage.getItem(PREFIX + key); } catch { /* storage blocked */ }
-    raw ??= memory.get(key) ?? null;
+    // Anything in memory did not fit on the disk, so what the disk has is older.
+    let raw: string | null = memory.get(key) ?? null;
+    try { raw ??= localStorage.getItem(PREFIX + key); } catch { /* storage blocked */ }
     if (raw === null) return null;
     try { return JSON.parse(raw) as T; } catch { return null; }
   },
@@ -38,6 +38,7 @@ export const store = {
       touched();
       return { ok: true };
     } catch (e) {
+      touched();
       const full = e instanceof DOMException && /quota/i.test(e.name);
       return { ok: false, why: full ? 'Browser storage is full. It is kept only until you close this tab.' : 'This browser is blocking storage. It is kept only until you close this tab.' };
     }

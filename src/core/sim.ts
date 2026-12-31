@@ -116,7 +116,7 @@ interface Forces { f: V3; tau: V3 }
 
 export const strip = (v: Vessel): SavedVessel => ({
   id: v.id, name: v.name, parts: v.parts, stages: v.stages, body: v.body, pos: v.pos, vel: v.vel, q: v.q, w: v.w,
-  legsDown: v.legsDown, rest: v.rest, debris: v.debris, age: v.age, ctl: v.ctl, meta: v.meta, at: v.at, stood: v.stood,
+  legsDown: v.legsDown, rest: v.rest, debris: v.debris, age: v.age, ctl: v.ctl, meta: v.meta, at: v.at, stood: v.stood, was: v.was, from: v.from,
 });
 
 /** Parked where the next rocket has to stand. */
@@ -245,7 +245,7 @@ export class Sim {
 
   /** The world as it is now, with the ship being flown parked among the others. */
   world(keepShip = true): World {
-    const ships = this.fleet.map(strip);
+    const ships = [...this.fleet, ...this.debris.filter((d) => d.meta && d.body === this.ship.body && this.height(d) < 40).map((d) => { if (!d.rest) this.lock(d, BODIES[d.body], false); return Object.assign(d, { debris: false, at: this.time, w: v3() }); })].map(strip);
     if (keepShip && this.ship.parts.length && !this.over && !this.unsafe()) ships.push({ ...strip(this.ship), at: this.time, w: v3(), meta: this.meta() });
     return JSON.parse(JSON.stringify({ time: this.time, ships, ids: this.ids })) as World;
   }
@@ -517,6 +517,9 @@ export class Sim {
     // The bigger ship keeps its name, so a station stays a station.
     const bigger = t.mass > v.mass;
     joinVessels(v, a, t, b, this.nextId);
+    v.was = [...(v.was ?? []), t.id, ...(t.was ?? [])];
+    // A ship somebody paid for stays that ship, whichever of the two was being flown.
+    if (!this.flight && theirs?.flight) { this.flight = theirs.flight; v.was = [...v.was.filter((i) => i !== t.id), v.id]; v.id = t.id; }
     if (bigger) v.name = names[1];
     if (theirs) {
       theirs.log.did ??= {};
@@ -548,6 +551,7 @@ export class Sim {
     const at = add(v.pos, qrot(v.q, sub(face, v.com)));
     const dir = qrot(v.q, out);
     const names = j.kind === 'dock' ? [j.a, j.b] : [v.name, v.name];
+    const drops = !!v.rest || this.falling(v);
     const { main, pieces } = splitVessel(v, new Set([child]), this.nextId);
     this.ship = main;
     const other = pieces[0];
@@ -566,17 +570,25 @@ export class Sim {
     other.meta = JSON.parse(JSON.stringify({ ...this.meta(), nodes: [] })) as ShipMeta;
     other.at = this.time;
     other.w = v3();
-    this.fleet.push(other);
+    // Near the ground it has to come down and stand by itself before it counts as parked.
+    if (drops) { other.debris = true; this.debris.push(other); } else this.fleet.push(other);
     this.shy.add(other.id);
     this.rails = null;
     this.stop = null;
     this.warp = 0;
     this.holdQ = { ...main.q };
-    this.target = other.id;
+    this.target = drops ? null : other.id;
     this.count('undock');
     this.events.push({ kind: 'undock', pos: at, name: other.name });
     return other;
   }
+  /** Would it hit the air or the ground if nothing was done? */
+  private falling(v: Vessel): boolean {
+    const b = BODIES[v.body];
+    const low = b.radius + (b.atmo ? b.atmo.top : b.maxTerrain);
+    return len(v.pos) < low || new Orbit(b.mu, v.pos, v.vel, this.time).el.rp < low;
+  }
+  private height(v: Vessel): number { const b = BODIES[v.body]; return len(v.pos) - b.radius - Math.max(b.atmo ? 0 : -Infinity, groundAt(b, toFixed(b, norm(v.pos), this.time)).height); }
   private freeName(base: string): string {
     const root = base.replace(/ \d+$/, '');
     const used = new Set([this.ship.name, ...this.fleet.map((v) => v.name)]);
@@ -646,6 +658,9 @@ export class Sim {
   }
 
   nextId = (): number => ++this.ids;
+  /** the highest number given to a ship or part so far */
+  get newest(): number { return this.ids; }
+  set newest(n: number) { this.ids = n; }
   get body(): Body { return BODIES[this.ship.body]; }
   get altitude(): number { return len(this.ship.pos) - this.body.radius; }
 
@@ -735,14 +750,14 @@ export class Sim {
           this.impulse(main, k.at, scale(k.dir, k.imp));
         }
       }
-      this.addDebris(pieces);
+      this.addDebris(pieces, true);
       this.wake();
     }
     this.rails = null;
     return true;
   }
 
-  private addDebris(list: Vessel[]): void {
+  private addDebris(list: Vessel[], whole = false): void {
     for (const v of list) {
       // Anything that can still be flown becomes a ship of its own.
       const b = BODIES[v.body];
@@ -758,6 +773,11 @@ export class Sim {
           this.shy.add(v.id);
           continue;
         }
+      }
+      if (whole && v.parts.some(canSteer) && this.launched !== null) {
+        // It may still come down in one piece and wait there.
+        v.name = this.freeName(this.ship.name);
+        v.meta = JSON.parse(JSON.stringify({ ...this.meta(), nodes: [] })) as ShipMeta;
       }
       this.debris.push(v);
     }
@@ -987,6 +1007,12 @@ export class Sim {
     for (const d of this.debris) {
       d.age += dt;
       this.stepDebris(d, dt);
+      if (d.meta && d.rest && d.parts.length) {
+        d.debris = false;
+        d.at = this.time;
+        this.fleet.push(d);
+        continue;
+      }
       if (d.parts.length && d.body === this.ship.body && len(sub(d.pos, this.ship.pos)) < 25_000 && d.age < 600 && !(d.rest && d.age > 120)) keep.push(d);
     }
     this.debris = keep.slice(-16);

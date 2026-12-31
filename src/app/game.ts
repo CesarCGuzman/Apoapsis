@@ -1,6 +1,6 @@
 /** Ties the screens together: modes, career, tutorial, saving and starting over. */
-import { Career, MISSIONS, Mission, addNotes, beginFlight, cashedIn, fillJobs, finishJob, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
-import { freeSeats } from '../core/crew';
+import { Career, MISSIONS, Mission, REFUND, addNotes, beginFlight, cashedIn, fillJobs, finishJob, floorFunds, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
+import { canSteer, freeSeats } from '../core/crew';
 import { Contract, dropJob, jobHome, jobMet, jobTitle, openJob } from '../core/contracts';
 import { isFlag } from '../core/crew';
 import { Design, cloneDesign, designCost } from '../core/design';
@@ -10,6 +10,7 @@ import { PART } from '../core/parts';
 import { Drill, DrillBook, better, parseBook } from '../core/practice';
 import { Sim, World, newWorld } from '../core/sim';
 import { Note, cleanBook, logNotes, noteBonus, openNotes } from '../core/science';
+import { reviveVessel } from '../core/vessel';
 import { parseWorld } from '../core/world';
 import { Coach } from '../ui/coach';
 import { topDialog } from '../ui/dialog';
@@ -40,7 +41,11 @@ export class Game {
   book: DrillBook = parseBook(store.get('practice'));
   readonly tally = parseTally(store.get('tally'));
 
-  constructor(readonly app: App) {}
+  constructor(readonly app: App) {
+    // The game was closed with a rocket still on the pad: roll it back in.
+    const b = this.career.before;
+    if (b && b.flown === false) this.undo(b.flight);
+  }
 
   private saveCareer(): void { store.set('career', this.career); }
 
@@ -57,7 +62,9 @@ export class Game {
   }
   saveTally(): void { store.set('tally', this.tally); }
   /** Something happened that is worth counting. */
-  tick(what: 'launches' | 'home' | 'lost' | 'docked'): void { this.tally[what]++; this.saveTally(); this.feats(null); }
+  tick(what: 'launches' | 'home' | 'lost' | 'docked'): void {
+    if (what === 'launches' && this.career.before && this.mode === 'missions') { this.career.before.flown = true; this.saveCareer(); }
+    this.tally[what]++; this.saveTally(); this.feats(null); }
   records(): void { this.feats(null); showFeats(this.app, this.tally); }
 
   // ---- screens
@@ -80,10 +87,11 @@ export class Game {
 
   hangar(mode: Mode, design: Design | null = null): void {
     this.mode = mode;
-    const gift = mode === 'missions' ? topUp(this.career) : 0;
+    const gift = mode === 'missions' ? topUp(this.career, this.parked()) : 0;
     const jobs = mode === 'missions' && fillJobs(this.career);
     if (gift || jobs) this.saveCareer();
     const sandbox = mode !== 'missions';
+    if (!sandbox && !gift && this.career.funds < floorFunds(this.career)) this.app.toasts.say('Short of cogs? Fly the ship standing on Tessel, from Ships, and bring it in for its parts.', '', 9000);
     const board = h('button', { class: 'tool word funds', title: 'Mission board', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.missions(); } }, 'Missions', h('b', null, `${this.career.done.length}/${MISSIONS.length}`));
     const ships = mode === 'tutorial' ? 0 : this.world().ships.filter((v) => !isFlag(v)).length;
     const fleet = h('button', { class: 'tool word funds', title: 'Ships in space', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.ships(); } }, 'Ships', h('b', null, String(ships)));
@@ -123,6 +131,11 @@ export class Game {
 
   world(): World { return parseWorld(store.get(`world.${this.mode}`)); }
   /** Write down where every ship is now that a flight has been left. */
+  /** What the ships standing on Tessel would fetch if they were brought in. */
+  private parked(): number {
+    return Math.round(this.world().ships.filter((v) => v.rest && v.body === 'tessel' && v.meta?.flight && v.parts.some(canSteer) && !this.career.recovered.includes(homeKey(v.meta.flight, v.id)))
+      .reduce((n, v) => n + v.parts.reduce((s, p) => s + PART[p.type].cost, 0) * REFUND, 0));
+  }
   commit(sim: Sim, keepShip = true): void {
     if (this.mode === 'tutorial' || this.mode === 'practice' || sim.launched === null) return;
     const r = store.set(`world.${this.mode}`, sim.world(keepShip));
@@ -238,13 +251,22 @@ export class Game {
 
   // ---- the end of a flight
 
+  /** Give the money back and take away everything the flight left behind. */
+  undo(flight: number): void {
+    if (!undoFlight(this.career, flight)) return;
+    this.saveCareer();
+    for (const k of ['quick.missions', 'auto.missions']) if (this.savedFlight('missions', k)?.flight === flight) store.remove(k);
+    const w = parseWorld(store.get('world.missions'));
+    const ships = w.ships.filter((v) => v.meta?.flight !== flight);
+    if (ships.length !== w.ships.length) store.set('world.missions', { ...w, ships });
+  }
   /** Back to the pad as if this launch never happened. */
   revertToLaunch(flight: number, d: Design): void {
-    if (this.mode === 'missions') { undoFlight(this.career, flight); this.saveCareer(); }
+    if (this.mode === 'missions') this.undo(flight);
     this.launch(cloneDesign(d));
   }
   revertToHangar(flight: number, d: Design | null): void {
-    if (this.mode === 'missions') { undoFlight(this.career, flight); this.saveCareer(); }
+    if (this.mode === 'missions') this.undo(flight);
     this.hangar(this.mode, d);
   }
   /** can this flight still be undone with its cost returned? */
@@ -319,10 +341,25 @@ export class Game {
     if (!q) { this.app.toasts.say('No quicksave yet. [[Press F6 in flight|Use Pause in flight]] to make one.'); return; }
     this.resume(q);
   }
+  /** Ships launched since the save was made are still out there. Returns why the old flight cannot go on, or null. */
+  private catchUp(sim: Sim): string | null {
+    const w = this.world();
+    const old = new Set([sim.ship.id, ...sim.fleet.map((v) => v.id)]);
+    const top = sim.newest;
+    const fresh = w.ships.filter((v) => v.id > top && !(v.from !== undefined && old.has(v.from)));
+    const joined = fresh.find((v) => v.was?.includes(sim.ship.id));
+    if (joined) return `${sim.ship.name} has docked since then. You will find it under Ships, as part of ${joined.name}.`;
+    const eaten = new Set(fresh.flatMap((v) => v.was ?? []));
+    sim.fleet = [...sim.fleet.filter((v) => !eaten.has(v.id)), ...fresh.map(reviveVessel)];
+    sim.newest = Math.max(top, w.ids);
+    return null;
+  }
   resume(q: QuickSave): void {
     try {
       const sim = Sim.restore(q.sim);
       this.mode = q.mode;
+      const why = this.catchUp(sim);
+      if (why) { this.app.toasts.say(why, 'bad', 8000); return; }
       this.fly(sim, Number.isInteger(q.flight) ? q.flight : 0, Number.isInteger(q.boarded) ? q.boarded : 0);
     } catch (e) { this.app.toasts.say((e as Error).message, 'bad'); }
   }

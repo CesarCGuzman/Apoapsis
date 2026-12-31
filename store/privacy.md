@@ -10,7 +10,7 @@ Effective [date].
 
 **Android backup.** If you have turned on backup in Android's settings, Android may keep a copy of the app's data in your own Google account so that it can be restored on a new phone. Google provides that service, and you can turn it off in Android's settings.
 
-**What you choose to share.** If you share a rocket code or save a backup file, it goes only where you send it. A rocket code contains the rocket's name and parts. A backup file contains your progress and rocket designs.
+**What you choose to share.** If you share a rocket code, send a picture from the photo mode or save a backup file, it goes only where you send it. A picture shows the scene in the game, with the ship’s name if you add the postcard frame. A rocket code contains the rocket's name and parts. A backup file contains your progress and rocket designs.
 
 **Buying the app.** Google Play handles the purchase under Google's own privacy policy. We never see your payment details.
 

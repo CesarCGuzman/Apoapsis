@@ -94,6 +94,10 @@ export interface Vessel {
   meta?: ShipMeta;
   /** the world a Bolt last stood on since stepping outside */
   stood?: BodyId;
+  /** ships that docked with this one and became part of it */
+  was?: number[];
+  /** the ship this one was undocked from */
+  from?: number;
   /** when pos and vel were true, for a ship parked in space */
   at?: number;
   // ---- derived, never saved
@@ -305,6 +309,7 @@ export function splitVessel(v: Vessel, cut: Set<number>, nextId: () => number): 
     n.legsDown = v.legsDown;
     n.age = debris ? 0 : v.age;
     if (v.ctl !== undefined && ids.has(v.ctl)) n.ctl = v.ctl;
+    if (id === v.id) { if (v.was) n.was = v.was; if (v.from !== undefined) n.from = v.from; } else n.from = v.from ?? v.id;
     return straighten(n);
   };
   const pieces: Vessel[] = [];
@@ -460,6 +465,8 @@ export function reviveVessel(s: Omit<Vessel, 'com' | 'mass' | 'inertia' | 'invIn
   v.w = { ...s.w };
   v.legsDown = s.legsDown;
   if (s.stood) v.stood = s.stood;
+  if (Array.isArray(s.was)) v.was = [...s.was];
+  if (s.from !== undefined) v.from = s.from;
   v.rest = s.rest ? { pos: { ...s.rest.pos }, q: { ...s.rest.q }, water: s.rest.water } : null;
   v.age = s.age;
   if (s.ctl !== undefined) v.ctl = s.ctl;

@@ -111,6 +111,7 @@ export function stepOut(s: Sim, name?: string): string | null {
   const f = v3(-up.z, 0, up.x);
   const out = norm(reject(add(scale(f, len(f) > 1e-6 ? 1 / len(f) : 0), v3(0, 1e-3, 0)), up));
   bolt.body = ship.body;
+  bolt.from = ship.from ?? ship.id;
   if (ship.rest) {
     // Down the ladder: walk out from the hull until there is room to stand.
     for (let d = PART[cabin.type].r + 0.7; d < ship.size + 6; d += 0.25) {

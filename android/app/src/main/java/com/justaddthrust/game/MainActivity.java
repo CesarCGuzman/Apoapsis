@@ -32,8 +32,10 @@ import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -52,7 +54,6 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> picking;
-    private byte[] saving;
     /** Shown in place of the game when the web view is missing or too old. */
     private AlertDialog sorry;
 
@@ -177,14 +178,18 @@ public class MainActivity extends Activity {
         if (request == PICK && picking != null) {
             picking.onReceiveValue(to == null ? null : new Uri[] { to });
             picking = null;
-        } else if (request == SAVE && saving != null) {
-            byte[] what = saving;
-            saving = null;
-            if (to == null) return;
+        } else if (request == SAVE) {
+            File what = saving();
             boolean ok = false;
-            try (OutputStream out = getContentResolver().openOutputStream(to, "wt")) {
-                if (out != null) { out.write(what); ok = true; }
+            if (to != null) try (InputStream in = new FileInputStream(what); OutputStream out = getContentResolver().openOutputStream(to, "wt")) {
+                if (out != null) {
+                    byte[] some = new byte[65536];
+                    for (int n; (n = in.read(some)) > 0; ) out.write(some, 0, n);
+                    ok = true;
+                }
             } catch (IOException | RuntimeException e) { /* reported below */ }
+            what.delete();
+            if (to == null) return;
             Toast.makeText(this, ok ? R.string.saved : R.string.not_saved, Toast.LENGTH_LONG).show();
         }
     }
@@ -229,6 +234,9 @@ public class MainActivity extends Activity {
         try { startActivityForResult(what, code); return true; } catch (ActivityNotFoundException e) { otherwise.run(); return false; }
     }
 
+    /** What is about to be saved waits on disk, as Android may stop the app while the player picks a place for it. */
+    private File saving() { return new File(getCacheDir(), "saving"); }
+
     private AtomicFile saves() { return new AtomicFile(new File(getFilesDir(), "saves.json")); }
 
     /** What the page can ask the phone to do. Called on another thread. */
@@ -242,11 +250,9 @@ public class MainActivity extends Activity {
         public void saveImage(String name, String data) { save(name, "image/jpeg", Base64.decode(data, Base64.DEFAULT)); }
 
         private void save(String name, String type, byte[] what) {
-            runOnUiThread(() -> {
-                saving = what;
-                open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name), SAVE,
-                    () -> { saving = null; Toast.makeText(MainActivity.this, R.string.not_saved, Toast.LENGTH_LONG).show(); });
-            });
+            Runnable sorry = () -> Toast.makeText(MainActivity.this, R.string.not_saved, Toast.LENGTH_LONG).show();
+            try (OutputStream out = new FileOutputStream(saving())) { out.write(what); } catch (IOException e) { runOnUiThread(sorry); return; }
+            runOnUiThread(() -> open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name), SAVE, sorry));
         }
 
         @JavascriptInterface

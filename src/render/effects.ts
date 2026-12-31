@@ -156,6 +156,7 @@ export interface PuffSpec { p: THREE.Vector3; v: THREE.Vector3; life: number; r0
 
 /** Solid low-poly puffs that swell and then shrink away: no sorting, no overdraw, and they suit the style. */
 export class Puffs {
+  dispose(): void { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.dispose(); }
   readonly mesh: THREE.InstancedMesh;
   private list: Puff[] = [];
   private m = new THREE.Matrix4();
@@ -235,6 +236,7 @@ export class Puffs {
 
 /** Short bright flash that always faces the camera. */
 export class Flashes {
+  dispose(): void { for (const f of this.list) f.s.material.dispose(); this.tex.dispose(); }
   readonly group = new THREE.Group();
   private tex = glowTexture();
   private list: { s: THREE.Sprite; age: number; life: number; size: number }[] = [];
@@ -264,6 +266,7 @@ export class Flashes {
 
 /** Hot shock layer wrapped around the windward side of the ship. */
 export class ReentryGlow {
+  dispose(): void { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   constructor() {
     const g = new THREE.CylinderGeometry(1, 1, 1, 28, 20, true);

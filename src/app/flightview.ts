@@ -252,8 +252,7 @@ export class FlightView {
   dispose(): void {
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
-    this.fx.clear();
-    this.fx.group.removeFromParent();
+    this.fx.dispose();
   }
 
 }

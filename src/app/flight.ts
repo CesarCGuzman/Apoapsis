@@ -331,7 +331,12 @@ export class FlightScreen implements Screen {
   }
   private quit(): void {
     const go = this.freeze();
-    if (!this.busy() || this.game.mode === 'practice') { this.game.menu(); return; }
+    if (!this.busy() || this.game.mode === 'practice') {
+      if (this.sim.launched === null && this.game.mode === 'missions' && !this.boarded) this.game.undo(this.flight);
+      else if (this.game.mode !== 'practice' && !this.paid) this.settle();
+      this.game.menu();
+      return;
+    }
     this.app.dialog({
       title: 'Leave this flight?', onClose: go, body: [this.keeps() ? 'The ship can wait for you here. You will find it under Ships in the hangar.' : 'Without a quicksave this ship is gone for good.'],
       choices: [
@@ -369,14 +374,19 @@ export class FlightScreen implements Screen {
         { label: 'Look around first', hint: '[[Esc|Pause]] brings the menu back' }],
     });
   }
+  /** the ship has been handed in */
+  private paid = false;
   private recover(): void {
     const g = this.game;
-    const go = this.freeze();
+    const thaw = this.freeze();
+    const go = (): void => { this.paid = false; thaw(); };
     const s = this.sim;
     const foot = isBolt(s.ship);
     const crew = foot ? 1 : crewList(s.ship.parts).length;
     const d = s.design;
     const back = g.recover(s);
+    this.paid = true;
+    g.forgetAuto();
     const words = foot ? `${s.ship.name} hitches a lift back to the hangar. Anything left out here waits under Ships.` : crew ? `${crew === 1 ? 'The Bolt climbs' : `All ${crew} Bolts climb`} out, a little singed and very pleased.` : 'The ground crew wheels it back to the hangar.';
     this.app.dialog({
       title: s.log.home ? 'Welcome home' : 'Back on the ground', cls: 'result', closable: back === null, onClose: go,
@@ -565,7 +575,7 @@ export class FlightScreen implements Screen {
     flag(this.blip, 'hidden', !on);
   }
 
-  busy(): boolean { return this.sim.launched !== null && !this.sim.over; }
+  busy(): boolean { return this.sim.launched !== null && !this.sim.over && !this.paid; }
 
   leave(): void {
     this.photo?.close();
