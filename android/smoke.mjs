@@ -147,9 +147,12 @@ try {
   check('the file card opens', /documentsui/i.test(sh('dumpsys activity activities | grep -i resumedactivity')));
   sh('input keyevent 4');
   await wait(1500);
-  if (!front()) { sh('input keyevent 4'); await wait(1500); }
-  sh('input keyevent 4');
+  if (!front()) sh('input keyevent 4');
+  await until('the game to be in front', front, 20);
   await wait(1500);
+  sh('input keyevent 4');
+  // A slow device needs a moment to ask the page and then leave.
+  await until('the game to leave', () => !front(), 20).catch(() => 0);
   check('Back leaves from the main menu', !front());
 } catch (e) {
   if (e !== 'done') {
