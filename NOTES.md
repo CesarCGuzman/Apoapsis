@@ -21,6 +21,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What is new
 
+- **An autopilot that can fly a whole climb to orbit and a whole landing.** Players earn each in missions by doing it once by hand; in Sandbox and Practice it is always there. In 96 random starts over five worlds it landed upright and got back to orbit every time.
 - **Docking, space stations and ships that stay where you leave them**, with fuel transfer, crew swaps, a trip planner and an optional autopilot.
 - **Fen**, a moon with thick orange air, and **Crumb**, a tiny lump of a moon where a jetpack is enough to reach orbit.
 - **Going outside:** walking, a jetpack, flags, wheels and rovers, instruments and field notes.
@@ -39,7 +40,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What was checked
 
-- **161 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
+- **178 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
 - **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there.
 - **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
 - **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.

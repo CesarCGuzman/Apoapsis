@@ -34,6 +34,21 @@ export const ispAt = (type: string, pressure: number): number => {
   return Math.max(1, e.ispVac + (e.ispSea - e.ispVac) * Math.min(1.2, pressure));
 };
 
+/** Which parts are thrown away when a row of the stage list fires. */
+export function falls(parts: Lite[], row: number[]): Set<number> {
+  const cut = new Set<number>();
+  for (const id of row) {
+    const p = parts.find((q) => q.id === id);
+    const c = p ? severs(parts, p) : null;
+    if (c !== null) cut.add(c);
+  }
+  const out = new Set<number>();
+  if (!cut.size) return out;
+  const ctl = controlPart(parts) ?? parts[0];
+  for (const c of components(parts, cut)) if (!c.includes(ctl)) c.forEach((p) => out.add(p.id));
+  return out;
+}
+
 /**
  * @param includeCurrent in flight, first report what the already-burning engines have left
  * @param pressure relative air pressure 0..1 used for `dvAt` and `twr`
@@ -60,20 +75,7 @@ export function stageStats(partsIn: Lite[], stagesIn: number[][], g: number, pre
   };
 
   /** parts lost when stage `s` fires */
-  const dropped = (s: number[] | undefined): Set<number> => {
-    const cut = new Set<number>();
-    for (const id of s ?? []) {
-      const p = parts.find((q) => q.id === id);
-      const c = p ? severs(parts, p) : null;
-      if (c !== null) cut.add(c);
-    }
-    const out = new Set<number>();
-    if (!cut.size) return out;
-    const comps = components(parts, cut);
-    const ctl = controlPart(parts) ?? parts[0];
-    for (const c of comps) if (!c.includes(ctl)) c.forEach((p) => out.add(p.id));
-    return out;
-  };
+  const dropped = (s: number[] | undefined): Set<number> => falls(parts, s ?? []);
 
   const burnStage = (next: number[] | undefined): StageStat => {
     const groups = groupsOf();

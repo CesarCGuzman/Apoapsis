@@ -6,7 +6,7 @@ import {
   BODIES, Body, BodyId, G0, MOONS, PAD_TOP, RINGS, RING_N, SITE_DIR, SOUND_SPEED, airDensity, airPressure, bodyState, changeFrame,
   localFrame, spinQuat, surfaceVel, toFixed, toInertial,
 } from './bodies';
-import { AutoMode, AutoState, autoBlock, runAuto } from './auto';
+import { AutoMode, AutoState, autoBlock, runAuto, trips } from './auto';
 import { canSteer, crewList, isBolt, isFlag, seatCrew, seats, walk } from './crew';
 import { Design, severs } from './design';
 import { Orbit, StateVec } from './orbit';
@@ -470,7 +470,7 @@ export class Sim {
     this.warp = 0;
     this.count('auto');
     this.auto = { mode, say: '' };
-    if (mode !== 'node') this.speedFrame = 'target';
+    if (mode !== 'node' && !trips(mode)) this.speedFrame = 'target';
     return null;
   }
   stopAuto(): void {
@@ -822,7 +822,7 @@ export class Sim {
     if (v.rest) return 'Warp works only while coasting in space';
     if (this.body.atmo && this.altitude < this.body.atmo.top) return 'No time warp inside the atmosphere';
     if (this.thrusting() || this.puffing() || (isBolt(v) && (this.floating !== null || len(this.ctl.walk ?? v3()) > 0 || this.ctl.lift))) return 'No time warp under thrust';
-    if (this.auto && this.auto.mode !== 'node') return 'No time warp while the autopilot is working';
+    if (this.auto && !this.auto.idle) return 'No time warp while the autopilot is working';
     if (!this.canCoast(v, DT * 2)) return 'Too close to the ground for time warp';
     return null;
   }
@@ -863,6 +863,7 @@ export class Sim {
       const floor = b.radius + b.maxTerrain + 1000;
       if (o.el.rp < floor) consider({ t: o.timeAtRadius(floor, t, -1), kind: 'ground', body: b.id });
     }
+    if (this.auto?.at !== undefined) consider({ t: this.auto.at, kind: 'maneuver', body: b.id });
     const n = this.nodes[0];
     if (n) {
       const start = this.nodeStart(n);

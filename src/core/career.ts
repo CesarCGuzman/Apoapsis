@@ -19,9 +19,14 @@ export interface Mission {
   tip: string;
   reward: number;
   unlocks: string[];
+  /** something other than parts that comes with it */
+  gift?: string;
   /** the flight's log, and the keys of every field note written so far */
   met(l: FlightLog, notes: string[]): boolean;
 }
+
+/** What the autopilot learns by watching: missions whose flying it can take over afterwards. */
+export const knows = (done: string[], job: 'orbit' | 'land'): boolean => (job === 'orbit' ? ['orbit'] : ['cinder', 'wisp', 'crumb', 'fen', 'marl']).some((id) => done.includes(id));
 
 export const STARTER = ['pod', 'chute', 'tankS1', 'tankS2', 'ember', 'srbS', 'decS', 'fin', 'nose', 'strut'];
 
@@ -55,7 +60,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'orbit', ch: 'round', name: 'All the way round', brief: 'Reach orbit around Tessel, with the whole path above 60 km.', reward: 8000, unlocks: ['srbL', 'tankMS', 'tankM1', 'decM', 'noseM'],
-    tip: 'Going sideways fast matters more than going high. Porch Light has the reach, and the tutorial shows how to fly it.', met: (l) => l.orbited,
+    tip: 'Going sideways fast matters more than going high. Porch Light has the reach, and the tutorial shows how to fly it.', met: (l) => l.orbited, gift: 'The autopilot has been watching. From now on it can fly a rocket to orbit for you.',
   },
   {
     id: 'float', ch: 'round', name: 'Nothing underfoot', brief: 'Send a Bolt outside in space and get them back aboard.', reward: 5000, unlocks: ['rcs', 'port'],
@@ -88,6 +93,7 @@ export const MISSIONS: Mission[] = [
   {
     id: 'cinder', ch: 'cinder', name: 'Ash on your boots', brief: 'Land softly on Cinder.', reward: 25_000, unlocks: ['cabin', 'ear'],
     tip: 'Capture into a low orbit first. Kill your sideways speed, then keep the descent under control and touch down below 5 m/s with the legs out.', met: (l) => !!l.landed.cinder,
+    gift: 'The autopilot has been watching. From now on it can land on other worlds for you.',
   },
   {
     id: 'flagC', ch: 'cinder', name: 'Somebody was here', brief: 'Walk on Cinder and plant a flag.', reward: 8000, unlocks: [],

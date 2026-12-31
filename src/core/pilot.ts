@@ -1,0 +1,471 @@
+/** The autopilot's two long jobs: flying a ship from the ground to orbit, and from orbit down to flat ground. */
+import { BODIES, Body, airPressure, localFrame, toFixed, toInertial } from './bodies';
+import { AutoState, burnNode, engineForce, finish, nose } from './auto';
+import { Orbit } from './orbit';
+import { PART } from './parts';
+import { DT } from './sim';
+import type { Sim } from './sim';
+import { falls, stageStats } from './staging';
+import type { StageStat } from './staging';
+import { groundAt, rawHeight } from './terrain';
+import type { ManeuverNode } from './trajectory';
+import { V3, add, addS, angleBetween, clamp, dot, len, norm, reject, scale, sub, v3 } from './vec';
+
+/** The orbit the autopilot flies to, metres above the ground's reference height. */
+export const orbitGoal = (b: Body): number => (b.id === 'tessel' ? 80_000 : b.atmo ? b.atmo.top + 8000 : Math.min(25_000, b.radius * 0.3));
+/** Lowest height at which a ship can go round without touching air or hills. */
+const clearOf = (b: Body): number => (b.atmo ? b.atmo.top : b.maxTerrain);
+/** Highest orbit it will start a landing from. */
+const highest = (b: Body): number => b.radius;
+/** How low the path is brought before braking. */
+const lowPass = (b: Body): number => (b.id === 'fen' ? 15_000 : b.id === 'marl' ? 5000 : b.maxTerrain + 1500);
+/** Height over which the climb tips from straight up to level flight. */
+const turnOver = (b: Body): number => (b.id === 'tessel' ? 45_000 : b.id === 'fen' ? 30_000 : b.id === 'marl' ? 20_000 : 2500);
+
+export const NO_ENGINE = 'No engine with propellant left to fly on';
+const gravity = (s: Sim): number => s.body.mu / dot(s.ship.pos, s.ship.pos);
+const rowOf = (s: Sim, i = 0): string[] => (s.ship.stages.filter((r) => r.length)[i] ?? []).flatMap((id) => s.ship.parts.find((p) => p.id === id)?.type ?? []);
+const isChute = (t: string): boolean => !!PART[t].chute;
+/** Is there an engine further down the stage list that can be reached without opening a parachute? */
+function engineAhead(s: Sim): boolean {
+  for (let i = 0; ; i++) {
+    const r = rowOf(s, i);
+    if (!r.length || r.some(isChute)) return false;
+    if (r.some((t) => PART[t].engine)) return true;
+  }
+}
+
+const burning = (s: Sim): boolean => s.ship.parts.some((p) => p.lit && !p.off && PART[p.type].engine && s.hasFuel(s.ship, p));
+
+/** Fire the next stage when the burning one has done its work. Parachutes are left to the player. */
+function shed(s: Sim, a: AutoState): void {
+  a.wait = Math.max(0, (a.wait ?? 0) - DT);
+  if (a.wait || rowOf(s).some(isChute)) return;
+  const fire = burning(s);
+  const ahead = engineAhead(s);
+  if (!(fire ? dropsDry(s) : ahead)) return;
+  s.stage();
+  a.wait = 0.5;
+}
+/** Would the next stage throw away engines that have all run dry? */
+function dropsDry(s: Sim): boolean {
+  const row = s.ship.stages.find((r) => r.length);
+  if (!row) return false;
+  const gone = falls(s.ship.parts, row);
+  const lit = s.ship.parts.filter((p) => gone.has(p.id) && p.lit && PART[p.type].engine);
+  return lit.length > 0 && lit.every((p) => !s.hasFuel(s.ship, p));
+}
+
+const stats = (s: Sim, pressure: number): StageStat[] => stageStats(s.ship.parts, s.ship.stages, s.body.g, pressure, true).stats.filter((x) => x.burn > 0);
+
+/** Why the climb cannot start here, or null. */
+export function orbitBlock(s: Sim): string | null {
+  const b = s.body;
+  const v = s.ship;
+  if (!v.rest) {
+    const o = s.orbit();
+    if (o.el.rp > b.radius + clearOf(b)) return 'Already in orbit';
+    if (dot(v.pos, v.vel) < 0 && s.altitude < clearOf(b)) return 'Falling too low to turn it round';
+  }
+  if (engineForce(s) <= 0 && !engineAhead(s)) return NO_ENGINE;
+  const first = stats(s, airPressure(b, s.altitude))[0];
+  if (!first) return NO_ENGINE;
+  return first.twr < 1.05 ? 'The engines are too weak to lift this ship here' : null;
+}
+
+/** Going round a moon or a far world low enough to think about landing. */
+export function lowOver(s: Sim): boolean {
+  const b = s.body;
+  if (b.id === 'tessel' || s.ship.rest) return false;
+  const el = s.orbit().el;
+  return el.ra - b.radius < highest(b) && (el.rp > b.radius + clearOf(b) || s.altitude > clearOf(b));
+}
+
+/** Why it cannot land from here, or null. */
+export function landBlock(s: Sim): string | null {
+  const b = s.body;
+  if (b.id === 'tessel') return 'Coming home needs a heat shield and a parachute, not an autopilot';
+  if (s.ship.rest) return 'Already on the ground';
+  if (!lowOver(s)) return s.orbit().el.ra - b.radius < highest(b) ? 'Too low to plan a landing. Start it from orbit' : `Get into an orbit lower than ${Math.round(highest(b) / 1000)} km first`;
+  if (engineForce(s) <= 0 && !engineAhead(s)) return 'No engine with propellant left to land on';
+  const last = landing(s);
+  return !last || last.twr < 1.25 ? 'The engines are too weak to land this ship here' : null;
+}
+
+/** Which stage does the last stretch down. */
+function landing(s: Sim): StageStat | undefined {
+  const all = stats(s, airPressure(s.body, 0));
+  const lit = engineForce(s) > 0;
+  return all[Math.min(all.length - 1, lit && toFeet(s) ? 1 : 0)];
+}
+/**
+ * How many stages to fire before landing, so that the engine in use comes off and the feet further up can
+ * reach the ground. Parachutes that would be passed on the way only get armed.
+ */
+function toFeet(s: Sim): number {
+  const rows = s.ship.stages.filter((r) => r.length);
+  const n = rowOf(s).length && rowOf(s).every(isChute) ? 1 : 0;
+  const row = rows[n];
+  if (!row || rowOf(s, n).some(isChute) || !rowOf(s, n).some((t) => PART[t].engine)) return 0;
+  const gone = falls(s.ship.parts, row);
+  const feet = s.ship.parts.filter((p) => PART[p.type].leg || PART[p.type].wheel);
+  return s.ship.parts.some((p) => p.lit && gone.has(p.id)) && feet.some((p) => !gone.has(p.id)) ? n + 1 : 0;
+}
+/** Get down to the stage that lands. */
+function standReady(s: Sim, a: AutoState): boolean {
+  const n = toFeet(s);
+  for (let i = 0; i < n; i++) s.stage();
+  if (n) a.wait = 0.5;
+  return n > 0;
+}
+
+// ---- up ------------------------------------------------------------------------------------------
+
+export function flyUp(s: Sim, a: AutoState): void {
+  const b = s.body;
+  const v = s.ship;
+  const goal = orbitGoal(b);
+  const { east, up } = localFrame(v.pos);
+  const o = s.orbit();
+  const over = clearOf(b) + (b.atmo ? 0 : 300);
+  if (!a.step) { a.step = 'climb'; s.nodes = []; s.speedFrame = 'auto'; }
+  if (a.step === 'climb') {
+    const T = engineForce(s);
+    shed(s, a);
+    if (!burning(s) && !engineAhead(s)) return finish(s, 'Out of propellant before reaching orbit. Autopilot off.');
+    if (o.el.ra > b.radius + goal && !v.rest) { a.step = 'coast'; s.ctl.throttle = 0; return; }
+    const alt = s.altitude;
+    const h = s.groundHeight();
+    a.say = v.rest ? 'Lifting off' : `Climbing, ${Math.max(0, alt / 1000).toFixed(1)} km up`;
+    const rise = dot(s.surfaceVelocity(), up);
+    if (v.legsDown && h > 40 && rise > 5) s.toggleLegs();
+    s.ctl.hold = 'custom';
+    // Air wants a slow turn. Without it the only reason not to go level at once is the hills.
+    const from = b.atmo ? (b.id === 'tessel' ? 600 : Math.max(600, s.altitude - h + 300)) : 60;
+    const k = clamp(((b.atmo ? alt : h) - from) / turnOver(b), 0, 1);
+    let tilt = b.atmo ? (Math.PI / 2) * k ** 0.52 : (Math.PI / 2) * 0.92 * k;
+    // Weak engines need longer: keep the top of the arc well ahead.
+    const eta = dot(v.pos, v.vel) <= 0 ? 0 : o.nextAp(s.time) - s.time;
+    const weak = clamp((40 - eta) / 40, 0, 1);
+    if (k > 0.3) tilt -= weak * (b.atmo ? 1 : 0.45);
+    let dir = add(scale(up, Math.cos(tilt)), scale(east, Math.sin(tilt)));
+    const vs = s.surfaceVelocity();
+    const thick = b.atmo && alt < b.atmo.top * 0.53;
+    if (thick && len(vs) > 80) {
+      const off = angleBetween(dir, vs);
+      // Leaning far out of the wind is only safe where the air is thin.
+      const lim = 0.09 + 0.35 * weak * clamp((alt / b.atmo!.top - 0.2) / 0.25, 0, 1);
+      if (off > lim) dir = norm(add(scale(norm(vs), Math.sin(off - lim)), scale(dir, Math.sin(lim))));
+    }
+    s.holdDir = dir;
+    // Racing through thick air wastes propellant and heats the ship.
+    const most = thick ? Math.max(gravity(s) * 2.6, 12) : Infinity;
+    s.ctl.throttle = T > 0 ? clamp((most * v.mass) / T, 0.25, 1) : 1;
+    return;
+  }
+  if (a.step === 'coast') {
+    if (o.el.rp > b.radius + over) return finish(s, `In orbit around ${b.name}, ${Math.round((o.el.rp - b.radius) / 1000)} by ${Math.round((o.el.ra - b.radius) / 1000)} km.`);
+    if (b.atmo && s.altitude < b.atmo.top && dot(v.pos, v.vel) > 0) {
+      a.say = 'Coasting out of the air';
+      s.ctl.hold = 'custom';
+      s.holdDir = norm(s.altitude < b.atmo.top * 0.6 ? s.surfaceVelocity() : v.vel);
+      const low = o.el.ra < b.radius + goal - 400;
+      if (low) shed(s, a);
+      s.ctl.throttle = low ? 0.3 : 0;
+      return;
+    }
+    s.ctl.throttle = 0;
+    if ((a.tries = (a.tries ?? 0) + 1) > 4) return finish(s, 'Could not round off the orbit. Autopilot off.');
+    const rising = dot(v.pos, v.vel) > 0;
+    const t = rising ? o.nextAp(s.time) : s.time + 1;
+    const at = o.stateAt(t);
+    const u = norm(at.r);
+    const vr = dot(at.v, u);
+    s.nodes = [{ t, pro: 0, nrm: 0, rad: 0, rem: null, total: 0 }];
+    // At the top this is a plain push forward. Past the top it also stops the fall.
+    const flat = norm(reject(at.v, u));
+    setBurn(s.nodes[0], at.v, u, sub(scale(flat, Math.sqrt(b.mu / len(at.r))), at.v), vr);
+    a.last = undefined;
+    a.node = t;
+    a.step = 'round';
+    return;
+  }
+  if (meddled(s, a)) return;
+  const r = burnNode(s, a, () => shed(s, a));
+  if (r === 'busy') { if (!s.thrusting()) a.say = 'Coasting to the top'; return; }
+  s.nodes = [];
+  if (r === 'dry') return finish(s, 'Out of propellant before reaching orbit. Autopilot off.');
+  a.step = 'coast';
+}
+
+/** The player has put another burn where the autopilot's was: that is theirs to fly. */
+function meddled(s: Sim, a: AutoState): boolean {
+  if (s.nodes[0]?.t === a.node) return false;
+  finish(s, 'The plan has changed. You have control.');
+  return true;
+}
+
+/** Split a wanted change of velocity into the node's three directions. */
+function setBurn(n: ManeuverNode, v: V3, up: V3, dv: V3, vr: number): void {
+  const pro = norm(v);
+  n.pro = dot(dv, pro);
+  if (Math.abs(vr) < 0.5) return;
+  const out = norm(reject(up, pro));
+  n.rad = dot(dv, out);
+}
+
+// ---- down ----------------------------------------------------------------------------------------
+
+const RING: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7]];
+/** How uneven the ground is around a direction fixed to the body: 0 is a table top. */
+export function rough(b: Body, u: V3): number {
+  const { east, north } = localFrame(u);
+  const h0 = rawHeight(b, u);
+  let worst = b.hasOcean && h0 < 5 ? 1 : 0;
+  for (const [x, y] of RING) for (const d of [8, 30, 120, 500]) {
+    const h1 = rawHeight(b, norm(addS(addS(u, east, (x * d) / b.radius), north, (y * d) / b.radius)));
+    worst = Math.max(worst, (Math.abs(h1 - h0) / d) * (d > 200 ? 0.6 : 1));
+  }
+  return worst;
+}
+
+/** The flattest place under the path between two times, as a direction fixed to the body. */
+function pickSite(s: Sim, o: Orbit, from: number, to: number): { at: V3; t: number } {
+  const b = s.body;
+  let best = { at: v3(), t: from };
+  let bc = Infinity;
+  const N = 160;
+  const taken = s.fleet.filter((f) => f.body === b.id && f.rest).map((f) => norm(toFixed(b, f.pos, s.time)));
+  for (let i = 0; i <= N; i++) {
+    const t = from + ((to - from) * i) / N;
+    const u = norm(toFixed(b, o.stateAt(t).r, t));
+    const c = Math.max(0.03, rough(b, u)) + (0.02 * i) / N + (taken.some((f) => angleBetween(f, u) * b.radius < 80) ? 1 : 0);
+    if (c < bc) { bc = c; best = { at: u, t }; }
+    // Level enough: no need to look at the rest of the world.
+    if (c < 0.05) break;
+  }
+  return best;
+}
+
+/** The flattest dry spot within `far` metres of a point above the ground, as a direction fixed to the body. */
+function pickNear(s: Sim, at: V3, far: number): V3 {
+  const b = s.body;
+  const c = norm(toFixed(b, at, s.time));
+  const { east, north } = localFrame(c);
+  let best = c;
+  let bc = rough(b, c);
+  for (let r = 1; r <= 5 && bc > 0.05; r++) for (let i = 0; i < 12; i++) {
+    const a = ((i + r * 0.4) / 12) * Math.PI * 2;
+    const d = (far * r) / 5 / b.radius;
+    const u = norm(addS(addS(c, east, Math.cos(a) * d), north, Math.sin(a) * d));
+    const k = rough(b, u) + 0.004 * r;
+    if (k < bc) { bc = k; best = u; }
+  }
+  return best;
+}
+
+export function flyDown(s: Sim, a: AutoState): void {
+  const b = s.body;
+  if (!a.step) {
+    s.nodes = [];
+    a.step = 'plan';
+    // Wake a sleeping engine before anything depends on it.
+    if (engineForce(s) <= 0) { s.stage(); a.wait = 0.5; }
+  }
+  if (a.step === 'plan') {
+    shed(s, a);
+    if (engineForce(s) <= 0) { if (!engineAhead(s)) finish(s, 'No engine with propellant left to land on. Autopilot off.'); return; }
+    const o = s.orbit();
+    const low = b.radius + lowPass(b);
+    if (o.el.rp > low + (b.atmo ? 500 : 2500)) {
+      const t = s.time + 40;
+      const at = o.stateAt(t);
+      // The push backwards that brings the far side of the orbit down.
+      let lo = -len(at.v) * 0.9;
+      let hi = 0;
+      for (let i = 0; i < 40; i++) {
+        const m = (lo + hi) / 2;
+        if (new Orbit(b.mu, at.r, addS(at.v, norm(at.v), m), t).el.rp > low) hi = m;
+        else lo = m;
+      }
+      s.nodes = [{ t, pro: hi, nrm: 0, rad: 0, rem: null, total: 0 }];
+      a.last = undefined;
+      a.node = t;
+      a.step = 'lower';
+      return;
+    }
+    settle(s, a, o);
+    return;
+  }
+  if (a.step === 'lower') {
+    if (meddled(s, a)) return;
+    const r = burnNode(s, a, () => shed(s, a));
+    if (r === 'busy') { a.say = s.thrusting() ? 'Lowering the path' : 'Turning to lower the path'; return; }
+    s.nodes = [];
+    if (r === 'dry') return finish(s, 'Out of propellant. Autopilot off.');
+    settle(s, a, s.orbit());
+    return;
+  }
+  if (a.step === 'wait') return wait(s, a);
+  if (a.step === 'air') return ride(s, a);
+  touch(s, a);
+}
+
+/** The path is low enough: choose a place on it, or let the air do the braking. */
+function settle(s: Sim, a: AutoState, o: Orbit): void {
+  const b = s.body;
+  s.speedFrame = 'surface';
+  s.setHold('retrograde');
+  if (b.atmo) {
+    standReady(s, a);
+    a.step = 'air';
+    a.at = o.timeAtRadius(b.radius + b.atmo.top, s.time, -1);
+    return;
+  }
+  a.acc = Math.min((landing(s)?.twr ?? 1) * b.g, brakes(s));
+  const P = o.el.period;
+  const speed = Math.sqrt(b.mu / o.el.rp);
+  const brake = speed / (2 * reachable(a));
+  const floor = b.radius + b.maxTerrain + 600;
+  // A path that runs into the hills has to be left before it gets there.
+  const end = o.el.rp < floor ? o.timeAtRadius(floor, s.time, -1) + brake : Infinity;
+  const soon = s.time + brake + 40;
+  let from = Math.max(soon, o.nextPe(s.time) - P * 0.07);
+  let to = from + P * 0.14;
+  if (o.el.ra - o.el.rp < 3000) { from = soon; to = soon + P; }
+  if (end < to) { to = Math.max(end, soon); from = Math.min(from, to); }
+  const site = pickSite(s, o, from, to);
+  a.aim = site.at;
+  a.at = site.t - brake - 25;
+  a.step = 'wait';
+}
+/** Sideways braking it counts on, m/s². */
+const reachable = (a: AutoState): number => Math.max(0.3, (a.acc ?? 3) * 0.55);
+
+const clock = (t: number): string => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
+
+/** How far ahead and how fast sideways. */
+function toSite(s: Sim, aim: V3): { d: number; to: V3; ground: number } {
+  const b = s.body;
+  const up = norm(s.ship.pos);
+  const p = norm(toInertial(b, aim, s.time));
+  const flat = reject(p, up);
+  const ang = angleBetween(p, up);
+  return { d: ang * b.radius, to: len(flat) > 1e-9 ? norm(flat) : v3(), ground: b.radius + groundAt(b, aim).height };
+}
+
+function wait(s: Sim, a: AutoState): void {
+  s.ctl.throttle = 0;
+  const vs = s.surfaceVelocity();
+  const vh = len(reject(vs, norm(s.ship.pos)));
+  const t = toSite(s, a.aim!);
+  const left = a.at! + 25 - s.time;
+  a.idle = s.time < a.at! - 1;
+  a.say = left > 5 ? `Flat ground picked, braking in ${clock(left)}` : 'About to brake';
+  if (left < 60 && t.d < (vh * vh) / (2 * reachable(a)) + vh * 1.5) { a.step = 'brake'; a.at = undefined; }
+}
+
+/** Down through air: engine first, then let the air work, with parachutes if there are any for here. */
+function ride(s: Sim, a: AutoState): void {
+  const b = s.body;
+  const vs = s.surfaceVelocity();
+  const speed = len(vs);
+  s.ctl.throttle = 0;
+  if (s.altitude >= b.atmo!.top) {
+    a.idle = true;
+    a.say = `Falling toward the air, ${clock((a.at ?? s.time) - s.time)}`;
+    return;
+  }
+  if (!s.ship.legsDown) s.toggleLegs();
+  if (speed > 20 && s.ctl.hold !== 'retrograde') s.setHold('retrograde');
+  const h = s.groundHeight();
+  const row = rowOf(s);
+  // A row with nothing but parachutes is meant for this landing. Any other keeps them for home.
+  if (row.length && row.every(isChute) && dot(vs, s.ship.pos) < 0 && (speed < 330 || h < 3000)) s.stage();
+  const armed = s.ship.parts.some((p) => p.chute === 'armed');
+  const open = armed || s.ship.parts.some((p) => p.chute === 'open' || p.chute === 'reefed');
+  a.say = armed ? 'Waiting for the parachutes to open' : open ? 'Coming down under parachutes' : 'Slowing down in the air';
+  const down = -dot(vs, norm(s.ship.pos));
+  const room = Math.max(1, h - 40);
+  const a0 = Math.max(0.2, brakes(s) * 0.7 - b.g);
+  // Armed parachutes open below 330 m/s and 3.5 km. The engine only has to help if the air is too slow about it.
+  const late = armed ? h < 5000 && speed > 330 && (speed ** 2 - 300 ** 2) / (2 * a0) > (h - 2000) * 0.8 : !open && speed ** 2 / (2 * a0) > room * 0.75 && h < 12_000;
+  if (h < 250 || (late && down > 0)) {
+    a.step = 'touch';
+    // Nobody can choose where the wind sets a ship down, but there may be better ground next door.
+    if (h < 400 && speed < 40) a.aim = pickNear(s, s.ship.pos, 160);
+  }
+}
+
+const brakes = (s: Sim): number => engineForce(s) / s.ship.mass;
+
+/** Brake over the chosen place, then walk down onto it. */
+function touch(s: Sim, a: AutoState): void {
+  const b = s.body;
+  const v = s.ship;
+  shed(s, a);
+  const up = norm(v.pos);
+  const vs = s.surfaceVelocity();
+  const vr = dot(vs, up);
+  const side = reject(vs, up);
+  const vh = len(side);
+  const h = s.groundHeight();
+  const reach = Math.min(reachable(a), brakes(s) * 0.6);
+  let on = a.aim ? toSite(s, a.aim) : null;
+  // Gone past it: a place near where the ship will stop beats flying back.
+  if (on && h > 200 && vh > 15 && dot(side, on.to) < 0) {
+    a.aim = pickNear(s, addS(v.pos, side, vh / (2 * reach)), 1500);
+    on = toSite(s, a.aim);
+  }
+  if (b.atmo && h > 200 && len(vs) < 310 && v.parts.some((p) => p.chute === 'armed')) { a.step = 'air'; return; }
+  if (vh < 90 && !a.wait && standReady(s, a)) return;
+  if (!v.legsDown && (vh < 60 || h < 1500)) s.toggleLegs();
+  const T = brakes(s);
+  if (T <= 0) {
+    if (!engineAhead(s) && !a.wait) finish(s, 'Out of propellant. Autopilot off.');
+    return;
+  }
+  const g = gravity(s) - (vh * vh) / len(v.pos);
+  // Sideways: arrive over the spot with nothing left.
+  let push = scale(side, -0.9);
+  if (on && on.d > 3 && h > 25) {
+    const want = Math.min(Math.sqrt(2 * reach * on.d), on.d / 5);
+    const slowing = want < on.d / 5 - 0.01 ? reach : want / 5;
+    push = addS(scale(sub(scale(on.to, want), side), 0.7), on.to, -slowing);
+  }
+  // Down: as fast as the engine can still stop, but not before the spot is near.
+  const height = on && h > 60 ? Math.min(h, len(v.pos) - on.ground) : h;
+  const spare = Math.max(0.08 * gravity(s), (T * 0.85 - gravity(s)) * 0.7);
+  const near = !on || h < 150 || on.d < height * 1.2;
+  // Swinging the ship upright takes a few seconds, and it keeps falling meanwhile.
+  const swing = Math.max(0, -vr) * (0.7 + 2.6 * clamp(1 - dot(nose(v), up), 0, 1.4));
+  const fall = Math.sqrt(2 * spare * Math.max(0, height - 14 - swing)) + 1.1;
+  const want = near ? -fall : -Math.min(fall, clamp((len(v.pos) - b.radius - b.maxTerrain - 700) / 25, 0, 40));
+  // On the way there height is corrected gently: a heavy ship cannot swing between up and sideways and back.
+  const lift = near ? clamp(g + (want - vr) * 1.2, 0, T) : clamp(g + (want - vr) * 0.3, 0, Math.min(T, g + T * 0.4));
+  const most = Math.sqrt(Math.max(0.01, T * T - lift * lift));
+  // Close to the ground stay nearly upright.
+  const tip = h < 120 ? Math.max(lift, gravity(s) * 0.5) * 0.35 : most;
+  const m = len(push);
+  if (m > Math.min(most, tip)) push = scale(push, Math.min(most, tip) / m);
+  const cmd = addS(push, up, lift);
+  const c = len(cmd);
+  a.say = !near ? `Braking, ${Math.round(vh)} m/s to go` : h > 60 ? `Going down, ${h > 1000 ? `${(h / 1000).toFixed(1)} km` : `${Math.round(h)} m`} to go` : 'Touching down';
+  s.ctl.hold = 'custom';
+  if (h < 0.15 && vr > -1.6) { s.ctl.throttle = 0; s.holdDir = up; return; }
+  if (c < 0.06 * T) {
+    // Nothing to do for the moment: be ready to brake.
+    s.ctl.throttle = 0;
+    s.holdDir = norm(addS(scale(side, -1), up, Math.max(2, Math.abs(vr), h < 60 ? vh * 5 : 0)));
+    return;
+  }
+  // Nearly over the place: stay upright enough to brake in time.
+  s.holdDir = near && vh < 15 ? norm(addS(push, up, Math.max(lift, gravity(s) * 0.3, m * 1.5))) : norm(cmd);
+  const off = angleBetween(nose(v), s.holdDir);
+  s.ctl.throttle = off < 0.35 || (h < 120 && off < 0.8) ? clamp((c / T) * (h < 120 ? 1 / Math.max(0.5, Math.cos(off)) : 1), 0, 1) : 0;
+}
+
+export const landed = (s: Sim): string => {
+  const g = groundAt(s.body, toFixed(s.body, s.ship.pos, s.time));
+  return `Down on ${BODIES[s.ship.body].name}${s.ship.rest?.water || g.water ? ', afloat' : ''}. The ship is yours.`;
+};

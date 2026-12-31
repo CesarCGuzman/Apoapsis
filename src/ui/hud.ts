@@ -1,7 +1,7 @@
 /** The flight dashboard. Reads the simulation and reports button presses; it never changes the simulation itself. */
 import { airPressure } from '../core/bodies';
 import { PART } from '../core/parts';
-import { AutoMode, autoBlock } from '../core/auto';
+import { AutoMode, autoBlock, trips } from '../core/auto';
 import { Hold, Sim, WARPS } from '../core/sim';
 import { StageStat, stageStats } from '../core/staging';
 import { nodeSize } from '../core/trajectory';
@@ -150,6 +150,7 @@ export class Hud {
   private meetTxt = h('span');
   private meetSay = h('span', { class: 'say' });
   private meetRow: HTMLElement;
+  private skipBtn: HTMLElement;
   private meetBtns: [AutoMode | null, HTMLButtonElement][] = [];
 
   constructor(act: HudActions, private pad: Pad) {
@@ -216,7 +217,7 @@ export class Hud {
       return b;
     };
     this.meet.append(h('div', { class: 'node-head' }, icon('target', 16, TINT.target) as unknown as Node, this.meetName, this.meetDist), this.meetTxt, this.meetSay,
-      this.meetRow = h('div', { class: 'row' }, pilot('approach', 'Close in', 'Fly to about 100 m from the target and stop there'), pilot('match', 'Match', 'Stop moving relative to the target'), pilot('dock', 'Dock', 'Line up the ports and join the ships'), pilot(null, 'Take over', 'Switch the autopilot off')));
+      this.meetRow = h('div', { class: 'row' }, pilot('approach', 'Close in', 'Fly to about 100 m from the target and stop there'), pilot('match', 'Match', 'Stop moving relative to the target'), pilot('dock', 'Dock', 'Line up the ports and join the ships'), this.skipBtn = h('button', { class: 'small', 'data-act': 'skip', title: 'Speed time up until there is something to do', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpNext(); } }, 'Warp'), pilot(null, 'Take over', 'Switch the autopilot off')));
     this.side.append(this.meet, this.goal);
     this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, this.deeds, dash, ...pad.nodes);
   }
@@ -407,11 +408,21 @@ export class Hud {
   /** The card for a ship close enough to visit. */
   private drawMeet(sim: Sim): void {
     const t = sim.over ? null : sim.nearTarget();
-    flag(this.meet, 'hidden', !t);
+    const trip = !sim.over && trips(sim.auto?.mode);
+    flag(this.meet, 'hidden', !t && !trip);
     flag(this.root, 'has-meet', !!t);
     // A target ship matters more than the radial directions, and phones have room for eight.
     for (const id of ['target', 'antitarget'] as const) flag(this.holds.get(id)!, 'hidden', !t);
     for (const id of ['radialOut', 'radialIn'] as const) flag(this.holds.get(id)!, 'hidden', !!t);
+    for (const e of [this.meetDist, this.meetTxt]) flag(e, 'hidden', trip);
+    flag(this.skipBtn, 'hidden', !trip || !sim.auto!.idle || !!sim.nodes.length);
+    if (trip) {
+      text(this.meetName, sim.auto!.mode === 'orbit' ? 'Flying to orbit' : `Landing on ${sim.body.name}`);
+      text(this.meetSay, sim.auto!.say);
+      flag(this.meetRow, 'hidden', false);
+      for (const [m, b] of this.meetBtns) flag(b, 'hidden', m !== null);
+      return;
+    }
     if (!t) return;
     const to = sub(t.pos, sim.ship.pos);
     const d = len(to);
@@ -436,7 +447,7 @@ export class Hud {
     const n = sim.nodes[0];
     flag(this.node, 'hidden', !n);
     if (!n) return;
-    this.flying = sim.auto?.mode === 'node';
+    this.flying = sim.auto?.mode === 'node' || trips(sim.auto?.mode);
     text(this.flyBtn, this.flying ? 'Take over' : 'Fly it');
     const left = len(sim.nodeDelta(n));
     const total = n.rem ? n.total : nodeSize(n);

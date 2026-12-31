@@ -1,0 +1,92 @@
+import { expect, test } from 'vitest';
+import { BODIES, BodyId } from '../src/core/bodies';
+import { autoBlock } from '../src/core/auto';
+import { orbitGoal } from '../src/core/pilot';
+import { DRILLS } from '../src/core/practice';
+import { placeInOrbit, shipFrom, simFor } from '../src/core/scenario';
+import { DT, Sim } from '../src/core/sim';
+import { STOCK, cinderLander, farewell, skitterbug, suborbital, supper } from '../src/core/stock';
+import { dot, norm, qrot, scale, v3 } from '../src/core/vec';
+
+/** Start a job and keep the clock running until the pilot lets go. Returns its last words. */
+function fly(s: Sim, mode: 'orbit' | 'land', rush = true): string {
+  expect(s.startAuto(mode)).toBeNull();
+  let said = '';
+  const end = s.time + 60_000;
+  while (s.auto && !s.over && s.time < end) {
+    if (rush && !s.warp && !s.warpBlock()) s.setWarp(5);
+    s.tick(DT);
+    for (const e of s.events.splice(0)) if (e.kind === 'note') said = e.text;
+  }
+  s.warp = 0;
+  return said;
+}
+
+test('the autopilot takes every ready-made orbital rocket from the pad to orbit', () => {
+  for (const k of STOCK.filter((x) => x.id !== 'suborbital')) {
+    const s = Sim.launch(k.make());
+    const said = fly(s, 'orbit');
+    expect(said, k.id).toMatch(/^In orbit around Tessel/);
+    expect(s.orbit().el.rp - BODIES.tessel.radius, k.id).toBeGreaterThan(65_000);
+    expect(s.orbit().el.ra - BODIES.tessel.radius, k.id).toBeLessThan(orbitGoal(BODIES.tessel) + 15_000);
+    expect(s.ship.parts.some((p) => p.chute === 'open' || p.chute === 'armed'), k.id).toBe(false);
+  }
+}, 60_000);
+
+const lander = (make: () => ReturnType<typeof cinderLander>, id: BodyId, alt: number, angle: number, drop: number): Sim => {
+  const s = simFor(placeInOrbit(shipFrom(make()), id, alt, angle));
+  for (let i = 0; i < drop; i++) { s.stage(); for (let k = 0; k < 50; k++) s.tick(DT); }
+  s.events.length = 0;
+  return s;
+};
+
+const dropped = (make: () => ReturnType<typeof cinderLander>): number => (make === supper ? 3 : 2);
+/** Down to the ground, still in one piece, and back up again. */
+function there(s: Sim, id: BodyId, what: string): void {
+  expect(fly(s, 'land'), what).toMatch(new RegExp(`^Down on ${BODIES[id].name}`));
+  expect(s.over, what).toBeNull();
+  expect(s.log.landed[id], what).toBe(true);
+  expect(dot(qrot(s.ship.q, v3(0, 1, 0)), norm(s.ship.pos)), what).toBeGreaterThan(0.9);
+  expect(fly(s, 'orbit'), what).toMatch(/^In orbit/);
+}
+
+test.each([['cinder', cinderLander, 40_000, 0.3], ['cinder', cinderLander, 12_000, 2.4], ['cinder', skitterbug, 25_000, 4.4], ['cinder', supper, 30_000, 0.8], ['wisp', cinderLander, 20_000, 2.4], ['wisp', farewell, 15_000, 4.4], ['crumb', cinderLander, 6000, 0.3], ['crumb', farewell, 9000, 4.4],
+  ['fen', farewell, 60_000, 1.2], ['fen', supper, 55_000, 4.4], ['marl', farewell, 60_000, 2.4], ['marl', supper, 80_000, 0.3]] as const)('the autopilot lands on %s and flies back up (%#)', (id, make, alt, angle) => {
+  there(lander(make, id, alt, angle, dropped(make)), id, `${id} ${make.name}`);
+}, 60_000);
+
+test('it lands from leaning, backward and stretched orbits too', () => {
+  for (const [tilt, stretch] of [[0.6, 1], [Math.PI, 1], [1.5, 1.06], [0, 1.09], [2.4, 0.97]]) {
+    const s = simFor(placeInOrbit(shipFrom(cinderLander()), 'cinder', 30_000, 1, tilt));
+    s.ship.vel = scale(s.ship.vel, stretch);
+    s.stage(); s.stage();
+    there(s, 'cinder', `tilt ${tilt}, stretch ${stretch}`);
+  }
+}, 60_000);
+
+test('the practice landings can be left to the autopilot', () => {
+  for (const id of ['cinder', 'wisp', 'crumb', 'fen']) {
+    const d = DRILLS.find((x) => x.id === id)!;
+    const s = d.make();
+    expect(fly(s, 'land'), id).toMatch(/^Down on/);
+    expect(s.over, id).toBeNull();
+    expect(d.won(s), id).toBe(true);
+  }
+}, 60_000);
+
+test('a saved flight carries on with the climb', () => {
+  const s = Sim.launch(cinderLander());
+  s.startAuto('orbit');
+  for (let i = 0; i < 4000; i++) s.tick(DT);
+  const back = Sim.restore(JSON.parse(JSON.stringify(s.snapshot())));
+  expect(back.auto?.mode).toBe('orbit');
+  while (back.auto && !back.over) back.tick(DT);
+  expect(back.orbit().el.rp - BODIES.tessel.radius).toBeGreaterThan(65_000);
+});
+
+test('the autopilot says why it cannot start', () => {
+  const pad = Sim.launch(suborbital());
+  expect(autoBlock(pad, 'land')).toMatch(/heat shield/);
+  expect(autoBlock(lander(cinderLander, 'cinder', 200_000, 0, 2), 'land')).toMatch(/lower than 150 km/);
+  expect(autoBlock(lander(cinderLander, 'cinder', 20_000, 0, 2), 'orbit')).toBe('Already in orbit');
+});

@@ -5,8 +5,10 @@ import { groundAt } from './terrain';
 import { BODIES, toFixed } from './bodies';
 import { Quat, V3, add, addS, angleBetween, anyPerp, clamp, cross, dot, len, neg, norm, qbasis, qrot, qrotInv, reject, scale, sub, v3 } from './vec';
 import { DockFace, Vessel, dockFaces } from './vessel';
+import { isBolt } from './crew';
+import { flyDown, flyUp, landBlock, landed, orbitBlock } from './pilot';
 
-export type AutoMode = 'node' | 'match' | 'approach' | 'dock';
+export type AutoMode = 'node' | 'match' | 'approach' | 'dock' | 'orbit' | 'land';
 export interface AutoState {
   mode: AutoMode;
   /** what it is busy with, for the panel */
@@ -16,12 +18,31 @@ export interface AutoState {
   theirs?: { id: number; node: string };
   last?: number;
   clock?: number;
+  /** how far along a climb or a landing is */
+  step?: string;
+  /** seconds before another stage may fire */
+  wait?: number;
+  /** time of the burn it planned for itself */
+  node?: number;
+  /** clock when the burn last got closer to done */
+  since?: number;
+  tries?: number;
+  /** chosen landing place, a direction fixed to the body */
+  aim?: V3;
+  /** nothing to do before this moment, so time may run faster */
+  at?: number;
+  /** only waiting, so time may be sped up */
+  idle?: boolean;
+  /** what the landing engine can do, m/s² */
+  acc?: number;
 }
+/** The jobs that take a ship up or down by themselves, start to finish. */
+export const trips = (m: AutoMode | undefined): boolean => m === 'orbit' || m === 'land';
 
 /** How fast the docking pilot moves in for the last few metres, m/s. */
 const CREEP = 0.35;
 
-const nose = (v: Vessel): V3 => qrot(v.q, v3(0, 1, 0));
+export const nose = (v: Vessel): V3 => qrot(v.q, v3(0, 1, 0));
 
 /** Thrust the lit engines could give right now, newtons in vacuum. */
 export function engineForce(s: Sim): number {
@@ -37,6 +58,9 @@ export function engineForce(s: Sim): number {
 export function autoBlock(s: Sim, mode: AutoMode): string | null {
   const v = s.ship;
   if (s.over || !s.controllable()) return 'Nobody is at the controls';
+  if (isBolt(v)) return 'Climb into a ship first';
+  if (mode === 'orbit') return orbitBlock(s);
+  if (mode === 'land') return landBlock(s);
   if (v.rest) return 'Take off first';
   if (mode === 'node') {
     if (!s.nodes.length) return 'Plan a maneuver on the map first';
@@ -130,7 +154,7 @@ function mateAttitude(v: Vessel, a: DockFace, out: V3): Quat {
   };
 }
 
-function finish(s: Sim, say: string): void {
+export function finish(s: Sim, say: string): void {
   s.auto = null;
   s.ctl.throttle = 0;
   s.ctl.slide = v3();
@@ -143,6 +167,11 @@ export function runAuto(s: Sim, dt = DT): void {
   const a = s.auto;
   if (!a) return;
   a.clock = (a.clock ?? 0) + dt;
+  a.idle = false;
+  if (trips(a.mode) && !s.over && s.controllable()) {
+    if (a.mode === 'orbit') return flyUp(s, a);
+    return s.ship.rest ? finish(s, landed(s)) : flyDown(s, a);
+  }
   if (s.over || !s.controllable() || s.ship.rest) { s.auto = null; s.ctl.slide = v3(); s.ctl.throttle = 0; return; }
   if (a.mode === 'node') return flyNode(s, a);
   const t = s.targetShip();
@@ -161,28 +190,43 @@ export function runAuto(s: Sim, dt = DT): void {
 }
 
 function flyNode(s: Sim, a: AutoState): void {
+  if (!s.nodes.length) return finish(s, 'No maneuver to fly. Autopilot off.');
+  const r = burnNode(s, a);
+  if (r === 'dry') finish(s, 'The engine ran dry before the burn was finished. Autopilot off.');
+  else if (r === 'done') finish(s, 'Burn complete.');
+}
+
+/** Wait for the next planned burn and fly it. `shed` drops empty stages on the way. */
+export function burnNode(s: Sim, a: AutoState, shed?: () => void): 'busy' | 'done' | 'dry' {
   const n = s.nodes[0];
-  if (!n) return finish(s, 'No maneuver to fly. Autopilot off.');
+  if (!n) return 'done';
   if (s.ctl.hold !== 'maneuver') s.setHold('maneuver');
   const start = s.nodeStart(n);
   if (!n.rem && s.time < start) {
     a.say = 'Lined up and waiting for the burn';
+    a.idle = s.time < start - 1;
     s.ctl.throttle = 0;
-    return;
+    return 'busy';
   }
+  shed?.();
   const T = engineForce(s);
-  if (T <= 0) return finish(s, 'The engine ran dry before the burn was finished. Autopilot off.');
+  if (T <= 0) return a.wait ? 'busy' : 'dry';
   const left = len(n.rem ?? s.nodeDelta(n));
   const tol = clamp(n.total * 0.002, 0.08, 0.5);
   const was = a.last ?? Infinity;
   a.last = Math.min(was, left);
+  if (left < was - 0.01 || !n.rem) a.since = a.clock;
+  // A last scrap the ship can no longer point at is not worth chasing.
+  const stuck = left < 1.5 && (a.clock ?? 0) - (a.since ?? 0) > 6;
   a.say = `Burning, ${left.toFixed(1)} m/s to go`;
-  if (n.rem && (left < tol || (left < 6 && left > was + 0.05))) {
+  if (n.rem && (left < tol || stuck || (left < 6 && left > was + 0.05))) {
     s.nodes.shift();
-    return finish(s, 'Burn complete.');
+    s.ctl.throttle = 0;
+    return 'done';
   }
   const off = angleBetween(nose(s.ship), norm(s.nodeDelta(n)));
   s.ctl.throttle = off < (left < 5 ? 0.6 : 0.15) ? clamp((left * s.ship.mass) / (T * 0.7), 0.004, 1) : 0;
+  return 'busy';
 }
 
 function approach(s: Sim, a: AutoState, t: Vessel, to: V3, d: number, rv: V3): void {

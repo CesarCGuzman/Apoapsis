@@ -30,6 +30,7 @@ export function showMissions(app: App, c: Career, act: BoardActions, at?: Page):
     return h('div', { class: `mission${done ? ' done' : ''}${now ? ' now' : ''}`, 'data-mission': m.id },
       h('span', { class: 'mark-no' }, done ? icon('check', 18) as unknown as Node : String(i + 1)),
       h('div', { class: 'mission-text' }, h('b', null, m.name), h('p', null, m.brief), now ? h('p', { class: 'note' }, m.tip) : null,
+        m.gift && !done ? h('p', { class: 'note' }, m.id === 'orbit' ? 'Also teaches the autopilot to fly to orbit.' : 'Also teaches the autopilot to land.') : null,
         done || now ? null : small('Show this one while flying', () => { act.pin(m.id); again(); })),
       h('div', { class: 'mission-pay' }, h('b', null, `${money(m.reward)} cogs`), h('div', null, ...m.unlocks.map((u) => {
         const src = pics.get(u)!;

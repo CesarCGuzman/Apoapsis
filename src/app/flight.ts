@@ -1,6 +1,7 @@
 /** The flight screen: controls, clock, dashboard and the view of the rocket. */
 import { carry } from '../audio/sound';
-import type { AutoMode } from '../core/auto';
+import { AutoMode, autoBlock } from '../core/auto';
+import { NO_ENGINE, lowOver } from '../core/pilot';
 import { BODIES, MOONS, airDensity } from '../core/bodies';
 import { Hold, Sim, SimEvent, WARPS } from '../core/sim';
 import { Vector3 } from 'three';
@@ -8,7 +9,7 @@ import { add, clamp, len, scale, sub, v3 } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Deed, Hud } from '../ui/hud';
 import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock } from '../core/crew';
-import { nextMission } from '../core/career';
+import { knows, nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
 import { dist, flag, h, money, span, speed, text } from '../ui/dom';
 import { fieldNote } from '../ui/logbook';
@@ -159,9 +160,16 @@ export class FlightScreen implements Screen {
   private deeds(): Deed[] {
     const s = this.sim;
     const out: Deed[] = [];
-    if (s.over || s.launched === null || s.warp || this.mapOpen) return out;
+    if (s.over || s.warp || this.mapOpen) return out;
     const foot = isBolt(s.ship);
     const lesson = this.game.mode === 'tutorial';
+    const helps = (job: 'orbit' | 'land'): boolean => !foot && !lesson && !s.auto && (this.game.mode !== 'missions' || knows(this.game.career.done, job));
+    // Offered on the ground, or to pick up a climb again after taking over from it.
+    if (helps('orbit') && (s.ship.rest || (s.log.did.auto && !s.thrusting() && s.orbit().el.rp < s.body.radius))) {
+      const why = autoBlock(s, 'orbit');
+      if (why === null || (why !== NO_ENGINE && s.ship.rest)) out.push({ id: 'orbit', label: 'Fly to orbit', tip: 'The autopilot flies the climb, drops empty stages and rounds off the orbit', off: why ?? undefined, run: () => this.auto('orbit') });
+    }
+    if (s.launched === null) return out;
     if (s.ship.rest && s.ship.body === 'tessel' && this.game.mode !== 'practice') out.push({ id: 'recover', label: foot ? `Pick up ${s.ship.name}` : 'Recover the ship', main: true, run: () => this.recover() });
     if (foot) {
       const at = boardable(s);
@@ -169,6 +177,7 @@ export class FlightScreen implements Screen {
     }
     if (foot && s.floating !== null) out.push({ id: 'float', label: 'Stop floating', run: () => { s.floating = null; } });
     else if (foot) for (const t of floatPlaces(s)) out.push({ id: 'float', label: `Float to ${t.name}`, run: () => { s.floating = s.target = t.id; } });
+    if (helps('land') && lowOver(s)) out.push({ id: 'land', label: 'Land here', tip: 'The autopilot picks flat ground and flies the landing', off: autoBlock(s, 'land') ?? undefined, run: () => this.auto('land') });
     const n = lesson ? 0 : this.game.open(s).length;
     if (n) out.push({ id: 'read', label: foot ? 'Scoop up some soil' : n === 1 ? 'Take a reading' : `Take ${n} readings`, key: 'N', run: () => this.read() });
     if (foot && s.walkGround && !s.fleet.some((f) => isFlag(f) && f.body === s.ship.body && len(sub(f.pos, s.ship.pos)) < 12)) {

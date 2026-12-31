@@ -1,6 +1,7 @@
 /** The orbital map: the same worlds seen from far away, with paths, markers and burn handles drawn over them. */
 import * as THREE from 'three';
 import { BODIES, BODY_LIST, BodyId, MOONS, bodyState } from '../core/bodies';
+import { trips } from '../core/auto';
 import { isFlag } from '../core/crew';
 import { Orbit } from '../core/orbit';
 import { Offer, offers } from '../core/planner';
@@ -284,7 +285,7 @@ export class MapView {
   setTarget(id: Target | null): void {
     this.sim.target = id;
     if (typeof id !== 'number' && this.sim.speedFrame === 'target') this.sim.speedFrame = 'auto';
-    if (this.sim.auto && this.sim.auto.mode !== 'node') this.sim.stopAuto();
+    if (this.sim.auto && this.sim.auto.mode !== 'node' && !trips(this.sim.auto.mode)) this.sim.stopAuto();
     this.stale = true;
   }
   zoom(f: number): void {

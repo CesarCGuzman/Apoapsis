@@ -331,7 +331,7 @@ export class Game {
     this.saveCareer();
     for (const m of fresh) {
       const got = m.unlocks.map((u) => PART[u].name);
-      this.app.toasts.banner(m.name, `Mission complete. ${money(m.reward)} cogs earned.${got.length ? ` New parts: ${got.join(', ')}.` : ''}`);
+      this.app.toasts.banner(m.name, `Mission complete. ${money(m.reward)} cogs earned.${got.length ? ` New parts: ${got.join(', ')}.` : ''}${m.gift ? ` ${m.gift}` : ''}`);
       this.app.sound('mission');
     }
   }

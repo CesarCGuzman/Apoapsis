@@ -18,13 +18,13 @@ Ready to paste. Lengths are within Google's limits.
 >
 > BUILD
 > • 54 parts: pods, tanks, engines, boosters, docking ports, parachutes, legs and wheels
-> • Seven ready-made ships, or start from nothing
+> • Eight ready-made ships, or start from nothing
 > • Paint them in eight colour schemes, and share them with friends as short codes
 >
 > FLY
 > • Real orbits, real staging, real re-entry heat
 > • Plan burns on the map, or let the planner lay out the trip for you
-> • An autopilot that helps as much or as little as you like
+> • An autopilot that flies to orbit, lands and docks for you, or stays out of the way
 >
 > EXPLORE
 > • Land on dusty Cinder, icy Wisp, hazy Fen and tiny Crumb, where a jetpack is enough to reach orbit
