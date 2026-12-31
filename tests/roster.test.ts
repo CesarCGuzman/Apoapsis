@@ -65,5 +65,5 @@ test('two badges for looking after the crew', () => {
   const t = newTally();
   t.hands = NAMES.length;
   t.rank = RANKS.length - 1;
-  expect(look(t, null, newCareer(), {}, 0).map((b) => b.id)).toEqual(expect.arrayContaining(['hands', 'rank']));
+  expect(look(t, null, newCareer(), {}, 0).map((b) => b.id)).toEqual(expect.arrayContaining(['everybody', 'torque']));
 });

@@ -86,8 +86,8 @@ export const BADGES: Badge[] = [
   { id: 'habit', name: 'Creature of habit', how: 'Fly the flight of the day seven days in a row.', all: (t) => t.run >= 7 },
   { id: 'odd', name: 'That should not be here', how: 'Find an oddity.', all: (t) => t.odds > 0 },
   { id: 'odds', name: 'Nobody will believe us', how: 'Find every oddity on all six worlds, in one mode.', all: (t) => t.odds >= ODDS.length },
-  { id: 'hands', name: 'Everybody gets a turn', how: `Take each of the ${NAMES.length} Bolts on a flight.`, all: (t) => t.hands >= NAMES.length },
-  { id: 'rank', name: 'Torque of the town', how: `Fly one Bolt often and far enough to be “${RANKS.at(-1)!.name}”.`, all: (t) => t.rank >= RANKS.length - 1 },
+  { id: 'everybody', name: 'Everybody gets a turn', how: `Take each of the ${NAMES.length} Bolts on a flight.`, all: (t) => t.hands >= NAMES.length },
+  { id: 'torque', name: 'Torque of the town', how: `Fly one Bolt often and far enough to be “${RANKS.at(-1)!.name}”.`, all: (t) => t.rank >= RANKS.length - 1 },
   { id: 'jobs', name: 'Regular customer', how: 'Finish five odd jobs.', all: (_t, c) => c.jobsDone >= 5 },
 ];
 
