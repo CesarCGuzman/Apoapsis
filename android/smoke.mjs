@@ -98,8 +98,9 @@ try {
   check('turning keeps the flight', await js('innerWidth > innerHeight && !!apoapsis.screen.sim'), await js('document.getElementById("ui").className'));
   sh('settings put system user_rotation 0');
   await wait(2500);
+  // Swiped away at once: the web view has not written anything to disk by then.
   sh('input keyevent 3');
-  await wait(3000);
+  await wait(1500);
   sh(`am force-stop ${APP}`);
   await wait(1500);
   start();

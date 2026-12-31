@@ -1,9 +1,11 @@
 import './ui/style.css';
 import { App } from './app/app';
 import { Game } from './app/game';
+import { store } from './app/store';
 import { h } from './ui/dom';
 
 const ui = document.getElementById('ui')!;
+store.wake();
 let app: App | null = null;
 try {
   app = new App(document.getElementById('view') as HTMLCanvasElement, ui);

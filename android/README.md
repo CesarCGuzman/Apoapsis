@@ -46,4 +46,8 @@ Raise `versionCode` by one in `app/build.gradle`. Play refuses a number it has s
 
 ## Checking it
 
-`node android/smoke.mjs path/to/app-debug.apk` installs the app on a running emulator, taps through the menus, flies, turns the screen and presses Back. The workflow runs it on Android 16 and Android 11.
+`node android/smoke.mjs path/to/app-debug.apk` installs the app on a running emulator, taps through the menus, flies, turns the screen and presses Back. The workflow runs it on an Android 16 phone and an Android 14 tablet, and checks on Android 11 that a WebView that is too old gets a clear message.
+
+## Saves
+
+The game saves in the WebView's local storage, which reaches the disk some seconds late. So the app also writes a copy to `files/saves.json` at once, and the game takes the newer of the two when it starts. Android's own backup covers both.

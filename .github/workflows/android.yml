@@ -85,6 +85,10 @@ jobs:
           done
           tail -60 emulator.log
           exit 1
+      - name: Lighten the tablet
+        if: matrix.api == 34
+        # Its own 2560 by 1600 is too much for a computer that draws without a graphics chip.
+        run: $ANDROID_HOME/platform-tools/adb shell 'wm size 1280x800; wm density 160'
       - name: Play
         env:
           OLD: ${{ matrix.old }}

@@ -6,6 +6,18 @@ const MARK = 'just-add-thrust';
 export const KEYS = ['career', 'practice', 'tally', 'designs', 'notes.sandbox', ...['sandbox', 'missions', 'tutorial'].map((m) => `bench.${m}`),
   ...['sandbox', 'missions'].flatMap((m) => [`quick.${m}`, `auto.${m}`, `world.${m}`])];
 const memory = new Map<string, string>();
+/** When something was last saved, so the app can tell which copy is newer. */
+const STAMP = `${PREFIX}stamp`;
+
+/** The Android app keeps a second copy. A web view writes to disk some seconds late, and loses that much if the app is swiped away. */
+interface Keeper { keep?(text: string): void; kept?(): string }
+const keeper = (): Keeper | undefined => (globalThis as { JustAddThrust?: Keeper }).JustAddThrust;
+let waiting: ReturnType<typeof setTimeout> | undefined;
+function touched(): void {
+  if (!keeper()?.keep) return;
+  try { localStorage.setItem(STAMP, String(Date.now())); } catch { /* storage blocked */ }
+  waiting ??= setTimeout(() => store.flush(), 1000);
+}
 
 export interface SaveResult { ok: boolean; why?: string }
 
@@ -23,6 +35,7 @@ export const store = {
     try {
       localStorage.setItem(PREFIX + key, raw);
       memory.delete(key);
+      touched();
       return { ok: true };
     } catch (e) {
       const full = e instanceof DOMException && /quota/i.test(e.name);
@@ -32,6 +45,22 @@ export const store = {
   remove(key: string): void {
     memory.delete(key);
     try { localStorage.removeItem(PREFIX + key); } catch { /* storage blocked */ }
+    touched();
+  },
+  /** Hand the app its copy now. */
+  flush(): void {
+    if (waiting === undefined) return;
+    clearTimeout(waiting);
+    waiting = undefined;
+    try { keeper()?.keep?.(JSON.stringify({ stamp: Number(localStorage.getItem(STAMP)), text: store.export() })); } catch { /* the web view still has its own */ }
+  },
+  /** Take the app's copy back if it is newer than the web view's. */
+  wake(): boolean {
+    try {
+      const k = JSON.parse(keeper()?.kept?.() || 'null') as { stamp?: unknown; text?: unknown } | null;
+      if (!k || typeof k.stamp !== 'number' || typeof k.text !== 'string' || k.stamp <= Number(localStorage.getItem(STAMP))) return false;
+      return store.import(k.text).ok;
+    } catch { return false; }
   },
   /** Every save, as text the player can keep somewhere else. */
   export(): string {

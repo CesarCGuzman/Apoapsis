@@ -10,6 +10,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.AtomicFile;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -28,6 +29,8 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -224,6 +227,8 @@ public class MainActivity extends Activity {
         try { startActivityForResult(what, code); return true; } catch (ActivityNotFoundException e) { otherwise.run(); return false; }
     }
 
+    private AtomicFile saves() { return new AtomicFile(new File(getFilesDir(), "saves.json")); }
+
     /** What the page can ask the phone to do. Called on another thread. */
     private final class Bridge {
         @JavascriptInterface
@@ -233,6 +238,23 @@ public class MainActivity extends Activity {
                 open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), SAVE,
                     () -> { saving = null; Toast.makeText(MainActivity.this, R.string.not_saved, Toast.LENGTH_LONG).show(); });
             });
+        }
+
+        /** A second copy of the saves, on disk before this returns. */
+        @JavascriptInterface
+        public void keep(String text) {
+            AtomicFile f = saves();
+            FileOutputStream out = null;
+            try {
+                out = f.startWrite();
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+                f.finishWrite(out);
+            } catch (IOException e) { f.failWrite(out); }
+        }
+
+        @JavascriptInterface
+        public String kept() {
+            try { return new String(saves().readFully(), StandardCharsets.UTF_8); } catch (IOException e) { return ""; }
         }
 
         @JavascriptInterface

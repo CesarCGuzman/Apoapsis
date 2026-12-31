@@ -148,8 +148,8 @@ export class App {
     }, { capture: true });
     for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, (e) => e.preventDefault(), { passive: false });
     document.addEventListener('contextmenu', (e) => { if (layout.now.touch && (e.target as HTMLElement).tagName !== 'INPUT') e.preventDefault(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.screen?.hidden?.(); });
-    window.addEventListener('pagehide', () => this.screen?.hidden?.());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.screen?.hidden?.(); store.flush(); } });
+    window.addEventListener('pagehide', () => { this.screen?.hidden?.(); store.flush(); });
     // Phones may take the graphics away from a page in the background. Three.js rebuilds everything once they are back.
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.screen?.hidden?.(); });
   }
