@@ -4,9 +4,14 @@ What was added, what needs you, and what has not been checked. **All of it is on
 
 ## What I need from you
 
-1. **Rename the repository.** GitHub does not let me do it. Settings → General → Repository name → `Just-Add-Thrust`. The live address changes with it, and links to the old site address stop working. Until then the address in the README does not work. Tell me when it is done.
+1. **Rename the repository: done** on 31 December. The game is at https://cesarcguzman.github.io/Just-Add-Thrust/ and the old site address no longer works.
 2. **Try the live version** and tell me what is wrong with it.
-3. **Should the full game stay free on the web?** Right now anyone can play it, and the code is public. **I think selling at $4.99 while the same game is free one search away is a mistake.** My suggestion: make the site a free demo and make the repository private before the store launch. A private repository needs a paid GitHub plan to keep the Pages site, or the demo can move to another free host. **The demo is ready but not published:** `npm run demo` writes `demo/index.html` with the tutorial, the first two chapters (12 of 49 missions) and three practice flights. Progress in it can be moved to the full game with a backup. The code has no licence file, so nobody has permission to reuse it, but nothing technical stops them.
+3. **Closing the repository: decided, not done yet.** It stays public with the full game on the site for now. Closer to launch it goes private and the links come out. When that time comes:
+   - Take the play link out of `README.md` and the website address out of the repository's About box.
+   - Making it private takes the Pages site down on a free GitHub plan. A paid plan keeps the site, but the site itself is still open to everyone.
+   - **Publish the privacy policy somewhere else first.** Google Play needs a public address for it that keeps working after launch.
+   - Decide whether to put the free demo on another host. `npm run demo` writes `demo/index.html` with the tutorial, the first two chapters (12 of 49 missions) and three practice flights. Progress in it can be moved to the full game with a backup.
+   - Going private does not call back copies people have already made. The code has no licence file, so nobody has permission to reuse it, but nothing technical stops them.
 4. **Paid up front, or free with an unlock?** I built it as paid up front: simplest, no billing code, and works offline. It cannot be changed from free to paid later, only the other way.
 5. **The app's permanent id** is `com.justaddthrust.game`. It can never change after the first upload. Fine?
 6. **Things only you can do for Google Play:**
@@ -49,7 +54,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 ## What was checked
 
 - **280 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
-- **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there.
+- **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there. **One open question:** the emulated Android 14 tablet sometimes stops answering just after the game starts (three runs so far), while the same code passes in other runs. These emulators draw without a graphics chip, which may be the whole reason, but I have not proved that. Worth watching for on a real tablet.
 - **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
 - **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.
 - **The processor work per frame** is small (about 1.6 ms here in a docking flight), and memory does not grow from flight to flight.
