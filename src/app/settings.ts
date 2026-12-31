@@ -13,8 +13,12 @@ export interface Settings {
   flip: boolean;
   /** a short buzz on touchdown, staging and trouble */
   buzz: boolean;
+  /** draw thirty pictures a second at most, to save battery */
+  calm: boolean;
+  /** stick on the right, throttle on the left */
+  lefty: boolean;
 }
-export const DEFAULTS: Settings = { quality: 'medium', ui: 1, volume: 0.7, music: 0.35, shake: true, confirmLeave: true, touch: 'auto', flip: false, buzz: true };
+export const DEFAULTS: Settings = { quality: 'medium', ui: 1, volume: 0.7, music: 0.35, shake: true, confirmLeave: true, touch: 'auto', flip: false, buzz: true, calm: false, lefty: false };
 
 /** Is a finger the main pointer here? The Android app always starts with touch controls, whatever the device says about itself. */
 export const fingersFirst = (): boolean => window.matchMedia('(pointer: coarse)').matches || 'JustAddThrust' in window;
@@ -35,5 +39,7 @@ export function loadSettings(): Settings {
   if (raw.touch === 'on' || raw.touch === 'off') s.touch = raw.touch;
   if (typeof raw.flip === 'boolean') s.flip = raw.flip;
   if (typeof raw.buzz === 'boolean') s.buzz = raw.buzz;
+  if (typeof raw.calm === 'boolean') s.calm = raw.calm;
+  if (typeof raw.lefty === 'boolean') s.lefty = raw.lefty;
   return s;
 }

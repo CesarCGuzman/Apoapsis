@@ -605,6 +605,16 @@ html, body { overscroll-behavior: none; touch-action: none; -webkit-touch-callou
 .wide .in-map .dash .panel { background: none; border: 0; width: 0; height: 0; }
 .wide .in-map .holds { left: 16.2rem; right: 11.5rem; display: flex; flex-wrap: wrap; justify-content: center; bottom: 0.4rem; }
 
+/* stick on the right */
+.lefty .hud:not(.in-map) .stick { left: auto; right: 0.4rem; }
+.lefty .hud:not(.in-map) .lever { right: auto; left: 0.4rem; }
+.tall.lefty .hud:not(.in-map) .ball { left: auto; right: 0.4rem; }
+.tall.lefty .hud:not(.in-map) .holds { left: 5.3rem; right: 9.4rem; }
+.tall.lefty .hud:not(.in-map) .bars .legs { left: auto; right: 9.5rem; }
+.tall.lefty .hud:not(.in-map) :is(.stage-btn, .ladder, .rolls) { left: 5.3rem; right: 10.9rem; }
+.wide.lefty .hud:not(.in-map) .holds { left: auto; right: 0.4rem; }
+.wide.lefty .hud:not(.in-map) :is(.stage-btn, .ladder, .rolls, .bars .legs) { right: auto; left: 5.3rem; }
+
 /* ---- hangar ---- */
 .touch .hangar-bar { top: 0.4rem; padding: 0.2rem 0.3rem; }
 .touch .tool { height: 2.7rem; min-width: 2.7rem; }

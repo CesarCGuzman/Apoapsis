@@ -18,7 +18,7 @@ Ready to paste. Lengths are within Google's limits.
 >
 > BUILD
 > • 55 parts: pods, tanks, engines, boosters, docking ports, parachutes, legs, wheels and a pot that cooks propellant out of the ground
-> • Eight ready-made ships, or start from nothing
+> • Nine ready-made ships, or start from nothing
 > • Paint them in eight colour schemes, and share them with friends as short codes
 >
 > FLY

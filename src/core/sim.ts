@@ -14,6 +14,7 @@ import { PART } from './parts';
 import { burnTime, ispAt, stageStats } from './staging';
 import { brew } from './ground';
 import { groundAt } from './terrain';
+import { wallAt } from './yard';
 import { ManeuverNode, PathEvent, nextSoiChange, nodeSize, nodeVector, orbitAxes } from './trajectory';
 import {
   Quat, V3, add, addS, clamp, cross, dot, len, neg, norm, qaxis, qbasis, qconj, qmul, qnorm, qrot, qrotInv, reject, scale, sub, symMul, v3,
@@ -153,6 +154,8 @@ export class Sim {
   ctl: Control = { pitch: 0, yaw: 0, roll: 0, throttle: 0, hold: 'stability', slide: v3() };
   speedFrame: SpeedFrame = 'auto';
   warp = 0;
+  /** Bolts nobody can hire before launch, wherever they are */
+  absent: string[] = [];
   nodes: ManeuverNode[] = [];
   target: Target | null = null;
   /** the oddity picked on the map: the picture points at it, and Land here aims for it */
@@ -213,14 +216,16 @@ export class Sim {
   }
 
   /** Put a design on the pad, resting on its lowest parts and facing east. */
-  static launch(d: Design, world: World = newWorld()): Sim {
+  /** `absent`: Bolts who are waiting to be fetched, and so cannot be hired. */
+  static launch(d: Design, world: World = newWorld(), absent: string[] = []): Sim {
     const v = vesselFromDesign(d);
     const s = new Sim(v);
     s.time = Math.ceil(world.time / DAY - 1e-9) * DAY;
     s.ids = Math.max(world.ids, 1000, ...d.parts.map((p) => p.id));
     v.id = s.nextId();
     s.fleet = world.ships.map(reviveVessel).filter((x) => !onPad(x));
-    const away = s.fleet.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts)));
+    s.absent = absent;
+    const away = [...absent, ...s.fleet.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts)))];
     if (d.crew) reseat(v.parts, d.crew, away); else seatCrew(v.parts, away, world.ids % 30);
     s.moveFleet(s.time);
     s.design = JSON.parse(JSON.stringify(d)) as Design;
@@ -349,9 +354,10 @@ export class Sim {
   }
   /** Pin something to the ground where it stands. */
   fix(v: Vessel): void { this.lock(v, BODIES[v.body], false); }
-  settleBolt(water: boolean): void {
+  /** Called in the middle of a step, once the Bolt has moved but before the clock has. */
+  settleBolt(water: boolean, dt: number): void {
     const v = this.ship;
-    this.lock(v, this.body, water);
+    this.lock(v, this.body, water, this.time + dt);
     if (!this.log.landed[v.body]) this.onLanded(this.body, water);
     else if (v.body === 'tessel' && this.log.orbited && !this.log.home) this.onLanded(this.body, water);
   }
@@ -833,6 +839,7 @@ export class Sim {
     if (v.rest) {
       const c = this.ctl;
       if (this.thrusting() || c.pitch || c.yaw || c.roll || c.lift || len(c.walk ?? v3()) > 0 || (this.puffing() && this.launched !== null)) return 'No time warp while moving';
+      if (this.debris.some((d) => d.meta && !d.rest)) return 'No time warp while a piece with somebody or something at the controls is still coming down';
       return this.auto && !this.auto.idle ? 'No time warp while the autopilot is working' : null;
     }
     if (this.body.atmo && this.altitude < this.body.atmo.top) return 'No time warp inside the atmosphere';
@@ -889,7 +896,7 @@ export class Sim {
   }
 
   private allowedWarp(): number {
-    if (this.warp === 0) return 1;
+    if (this.warp === 0) { this.wait = null; return 1; }
     if (this.warpBlock()) { this.warp = 0; this.wait = null; return 1; }
     if (this.ship.rest) {
       if (this.wait) while (this.warp > 0 && this.wait.t - this.time < WARPS[this.warp] * 1.2) this.warp--;
@@ -1429,7 +1436,9 @@ export class Sim {
 
   private nearGround(v: Vessel, b: Body, alt: number, speed: number, dt: number): boolean {
     if (alt > b.maxTerrain + v.size + 20) return false;
-    return alt - groundAt(b, toFixed(b, v.pos, this.time)).height < v.size + 8 + speed * dt * 2;
+    const at = toFixed(b, v.pos, this.time);
+    const reach = v.size + 8 + speed * dt * 2;
+    return alt - groundAt(b, at).height < reach || (wallAt(b, at)?.gap ?? Infinity) < reach;
   }
 
   private checkSoi(v: Vessel): void {
@@ -1711,6 +1720,8 @@ export class Sim {
     let wetArm = v3();
     let nPts = 0;
     const speed = len(this.surfaceVelocity(v));
+    const yard = !!wallAt(b, toFixed(b, v.pos, t));
+    let bump: V3 | null = null;
     const Iw = (x: V3): V3 => qrot(v.q, symMul(v.invInertia, qrotInv(v.q, x)));
     const keff = (arm: V3, n: V3): number => 1 / (1 / v.mass + dot(cross(Iw(cross(arm, n)), arm), n));
     const crushed = new Map<number, VPart>();
@@ -1719,6 +1730,22 @@ export class Sim {
     for (const p of v.parts) p.squash = 0;
     for (const tp of this.touchPoints(v)) {
       nPts++;
+      if (yard) {
+        const at = add(v.pos, tp.arm);
+        const w = wallAt(b, toFixed(b, at, t));
+        // Something that somehow starts deep inside a building is let out again.
+        if (w && w.gap < 3 && w.gap > -3) {
+          const n = toInertial(b, w.n, t);
+          const vn = dot(sub(add(v.vel, cross(wW, tp.arm)), surfaceVel(b, at)), n);
+          if (w.gap <= Math.max(0, -vn * dt) + 0.01) {
+            const tol = pdef(tp.part).leg && tp.part.leg < 0.9 ? 6 : pdef(tp.part).tol;
+            if (-vn > tol) { crushed.set(tp.part.id, tp.part); bump = n; }
+            const t1 = norm(Math.abs(n.y) < 0.9 ? cross(n, v3(0, 1, 0)) : cross(n, v3(1, 0, 0)));
+            const t2 = cross(n, t1);
+            cs.push({ arm: tp.arm, n, t1, t2, part: tp.part, vn0: vn, bias: w.gap > 0 ? -w.gap / dt : Math.min(1.5, ((-w.gap - 0.01) * 0.2) / dt), soft: 0, jn: 0, j1: 0, j2: 0, mn: keff(tp.arm, n), m1: keff(tp.arm, t1), m2: keff(tp.arm, t2) });
+          }
+        }
+      }
       const h = dot(tp.arm, up);
       const lat = len(reject(tp.arm, up));
       if (R + h - base > 2 + lat * 1.2 + speed * dt * 2) continue;
@@ -1765,8 +1792,8 @@ export class Sim {
       const worst = cs.reduce((m, c) => Math.max(m, -c.vn0), 0);
       // Crushing structure soaks up a little of the impact before the next part meets the ground.
       const share = lost.reduce((s, p) => s + partMass(p), 0) / v.mass;
-      v.vel = addS(v.vel, up, Math.min(worst * 0.6, 4 + 12 * share));
-      this.destroy(v, lost, wet && !cs.length ? 'hit the water too fast' : 'hit the ground too fast');
+      v.vel = addS(v.vel, bump ?? up, Math.min(worst * 0.6, 4 + 12 * share));
+      this.destroy(v, lost, bump ? 'hit a building' : wet && !cs.length ? 'hit the water too fast' : 'hit the ground too fast');
       return false;
     }
     if (cs.length) {
@@ -1857,8 +1884,8 @@ export class Sim {
     else if (this.restClock < 0) this.restClock = Math.min(0, this.restClock + dt);
   }
 
-  private lock(v: Vessel, b: Body, water: boolean): void {
-    v.rest = { pos: toFixed(b, v.pos, this.time), q: qnorm(qmul(qconj(spinQuat(b, this.time)), v.q)), water };
+  private lock(v: Vessel, b: Body, water: boolean, t = this.time): void {
+    v.rest = { pos: toFixed(b, v.pos, t), q: qnorm(qmul(qconj(spinQuat(b, t)), v.q)), water };
   }
 
   private onLanded(b: Body, water: boolean): void {

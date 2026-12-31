@@ -184,6 +184,24 @@ export function supper(): Design {
   return d;
 }
 
+/** A lander with two Stone Soup Pots: it fills up again wherever it stands, so it never has to turn back. */
+export function helping(): Design {
+  const b = new Builder('Second Helping', 'pod');
+  b.over(b.root, 'chute');
+  const sh = b.under(b.root, 'shieldS');
+  const d0 = b.under(sh, 'decS');
+  const t1 = b.under(b.under(d0, 'tankS1'), 'tankS2');
+  b.around(t1, 'soup', 2, 0.35);
+  b.around(t1, 'leg', 4, b.low(t1, 'leg', -0.4), Math.PI / 4);
+  const d1 = b.under(b.under(t1, 'spark'), 'decS');
+  const e2 = b.under(b.under(b.under(d1, 'tankMS'), 'tankM1'), 'corona');
+  const d2 = b.under(e2, 'decM');
+  const t3 = b.under(d2, 'tankL');
+  b.under(t3, 'kiln');
+  b.around(t3, 'finS', 4, b.low(t3, 'finS'), Math.PI / 4);
+  return b.d;
+}
+
 /** The ready-made ships come in different paint, so a new player sees that they can. */
 const inPaint = (make: () => Design, paint: number) => (): Design => { const d = make(); for (const p of d.parts) p.paint = paint; return d; };
 
@@ -194,6 +212,7 @@ export const STOCK: { id: string; make: () => Design; blurb: string }[] = [
   { id: 'handyman', make: inPaint(handyman, 4), blurb: 'Orbital rocket with a docking port and small thrusters, for visiting other ships.' },
   { id: 'crossroads', make: inPaint(crossroads, 5), blurb: 'The heart of a space station, with five ports for more pieces.' },
   { id: 'skitterbug', make: inPaint(skitterbug, 2), blurb: 'Lands on Cinder on its own four wheels and drives off.' },
+  { id: 'helping', make: inPaint(helping, 7), blurb: 'A lander that cooks its own propellant. Land, fill up and hop to the next moon.' },
   { id: 'farewell', make: inPaint(farewell, 6), blurb: 'Goes all the way to Marl and back, with parachutes for both ends of the trip.' },
   { id: 'supper', make: inPaint(supper, 3), blurb: 'Takes three Bolts to any world and back. Big, dear and worth it.' },
 ];

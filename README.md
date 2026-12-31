@@ -73,7 +73,7 @@ Plug one in, or pair it, and press a button. The left stick steers, walks and dr
 
 ### Phones, tablets and foldables
 
-The game switches to touch controls by itself when you use a finger, and back when you use a mouse. **Settings → Touch controls** overrides that.
+The game switches to touch controls by itself when you use a finger, and back when you use a mouse. **Settings → Touch controls** overrides that. Settings also puts the stick on the right, and can hold the game to 30 pictures a second to save battery.
 
 | Where | Touch |
 | --- | --- |
@@ -122,7 +122,7 @@ The **Go to…** button on the map works all of this out for you.
 ## What is in it
 
 - **Worlds:** Tessel (500 km radius, air to 60 km) and five worlds that circle it: Cinder (150 km), Wisp (60 km), lumpy little Crumb (15 km, where a jetpack is enough to reach orbit), hazy Fen (200 km, with its own air and seas) and red Marl (300 km, with thin air, canyons, a volcano and rings).
-- **55 parts** in five groups, eight ready-made ships, and your own designs, which can be saved and shared as codes.
+- **55 parts** in five groups, nine ready-made ships, and your own designs, which can be saved and shared as codes.
 - **Missions:** 49 goals in eight chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
 - **Where can it go?** The hangar says which worlds a rocket has the Δv to pass, land on and come back from.
 - **Pieces.** Keep a favourite upper stage, lander or booster and snap it onto any other rocket.
@@ -148,8 +148,9 @@ The **Go to…** button on the map works all of this out for you.
 ```sh
 npm install
 npm run dev        # development server
-npm test           # all tests, a few seconds
+npm test           # all tests, a minute or two
 npm run build      # type check, then write dist/index.html
+npm run demo       # the free demo, written to demo/index.html and kept out of the repository
 ```
 
 The code is split so that physics never touches the browser:
@@ -194,7 +195,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - Very small windows, such as a phone in split screen, work but have small buttons.
 - The rocket is one rigid body. It does not bend, and struts simply raise the sideways load it can survive.
 - Marl's rings are only for looking at. You fly straight through them.
-- Ships do not collide with trees, buildings, the launch tower or dropped stages.
+- The buildings and the launch tower around the pad are solid, as plain shapes. Trees, lamp posts, the tower's arms and dropped stages are not.
 - You fly one ship at a time. Anything with a crewed cabin or a probe core stays where you leave it; other dropped stages are scenery and disappear when they are far away.
 - Docked ships are perfectly rigid too.
 - In flight, time warp works only when coasting in vacuum, as designed. On the ground it works while the ship stands still. Long descents under a parachute run in real time, usually a couple of minutes.

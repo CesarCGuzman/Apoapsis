@@ -267,7 +267,11 @@ export function planHome(s: Sim): Plan {
   const guess = Math.sqrt(inf * inf + (2 * m.mu) / r0 - (2 * m.mu) / m.soi) - Math.sqrt(m.mu / r0);
   const score = (n: ManeuverNode): number => {
     const p = predict(s.state(), s.ship.body, s.time, [n], 4).find((q, i) => i > 0 && q.body === 'tessel');
-    return p ? Math.abs(p.orbit.el.rp - want) : Infinity;
+    if (!p) return Infinity;
+    // A low point behind us is no use to a ship that leaves for good, and a far detour before it is a poor way home.
+    const { e, ra, rp } = p.orbit.el;
+    if (e >= 1 && dot(p.orbit.stateAt(p.t0).r, p.orbit.stateAt(p.t0).v) > 0) return Infinity;
+    return Math.abs(rp - want) + (e < 1 ? Math.max(0, ra - R * 1.5) * 0.1 : 0);
   };
   let best: ManeuverNode | null = null;
   let c = Infinity;

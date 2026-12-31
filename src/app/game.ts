@@ -1,10 +1,11 @@
 /** Ties the screens together: modes, career, tutorial, saving and starting over. */
 import { Career, MISSIONS, Mission, NEARBY, REFUND, addNotes, beginFlight, cashedIn, fillJobs, finishJob, floorFunds, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
-import { canSteer, freeSeats, seating, untwin } from '../core/crew';
+import { canSteer, emptySeats, freeSeats, seating, untwin } from '../core/crew';
 import { Contract, dropJob, jobHome, jobMet, jobTitle, openJob } from '../core/contracts';
 import { isFlag } from '../core/crew';
 import { hangarGap } from '../core/fall';
 import { CHALLENGES, goldCount, judge, medal, parseChallenges } from '../core/challenge';
+import { DEMO, playable } from '../core/demo';
 import { Design, cloneDesign, designCost } from '../core/design';
 import { Badge, look, parseTally } from '../core/feats';
 import { flightAdvice, lessonRocket } from '../core/lesson';
@@ -148,11 +149,11 @@ export class Game {
     // Each new launch gets its own crew.
     if (design) design = { ...design, crew: undefined };
     const gift = mode === 'missions' ? topUp(this.career, this.parked()) : 0;
-    const jobs = mode === 'missions' && fillJobs(this.career);
+    const jobs = mode === 'missions' && !DEMO && fillJobs(this.career);
     if (gift || jobs) this.saveCareer();
     const sandbox = mode !== 'missions';
     if (!sandbox && !gift && this.career.funds < floorFunds(this.career)) this.app.toasts.say('Short of cogs? Fly the ship standing on Tessel, from Ships, and bring it in for its parts.', '', 9000);
-    const board = h('button', { class: 'tool word funds', title: 'Mission board', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.missions(); } }, 'Missions', h('b', null, `${this.career.done.length}/${MISSIONS.length}`));
+    const board = h('button', { class: 'tool word funds', title: 'Mission board', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.missions(); } }, 'Missions', h('b', null, `${this.career.done.length}/${MISSIONS.filter((m) => playable(m)).length}`));
     const ships = mode === 'tutorial' ? 0 : this.world().ships.filter((v) => !isFlag(v)).length;
     const fleet = h('button', { class: 'tool word funds', title: 'Ships in space', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); this.ships(); } }, 'Ships', h('b', null, String(ships)));
     const ed = new Editor(this.app, {
@@ -178,14 +179,17 @@ export class Game {
     const cost = designCost(d);
     const flight = this.mode === 'missions' ? beginFlight(this.career, cost) : 0;
     if (flight) this.saveCareer();
-    const sim = Sim.launch(d, this.mode === 'tutorial' ? newWorld() : this.world());
-    sim.flight = flight;
     // Leave room for whoever is waiting to be fetched.
-    const waiting = this.mode === 'missions' ? this.career.jobs.filter((j) => j.taken && j.kind === 'rescue') : [];
-    const left = freeSeats(sim.ship.parts, waiting.length).length;
+    const waiting = this.waiting();
+    const sim = Sim.launch(d, this.mode === 'tutorial' ? newWorld() : this.world(), waiting.map((j) => j.who));
+    sim.flight = flight;
+    freeSeats(sim.ship.parts, waiting.length);
+    const left = Math.min(waiting.length, emptySeats(sim.ship.parts));
     const f = this.fly(sim, flight);
     if (left) f.greet = `${left === 1 ? 'A seat is' : `${left} seats are`} free for ${waiting.slice(0, left).map((j) => j.who).join(' and ')}. [[Press V|Tap the link button]] to change who flies.`;
   }
+
+  private waiting(): Contract[] { return this.mode === 'missions' ? this.career.jobs.filter((j) => j.taken && j.kind === 'rescue') : []; }
 
   // ---- ships left in space
 
@@ -297,7 +301,7 @@ export class Game {
   /** The mission board. Jobs can only be taken or dropped in the hangar, when no flight holds a copy of the world. */
   missions(done?: () => void): void {
     const home = !(this.app.screen instanceof FlightScreen);
-    if (home && fillJobs(this.career)) this.saveCareer();
+    if (home && !DEMO && fillJobs(this.career)) this.saveCareer();
     showMissions(this.app, this.career, {
       done,
       pin: (id) => { this.career.pin = this.career.pin === id ? null : id; this.saveCareer(); },
@@ -468,6 +472,7 @@ export class Game {
       this.mode = q.mode;
       const why = this.catchUp(sim);
       if (why) { this.app.toasts.say(why, 'bad', 8000); return; }
+      sim.absent = this.waiting().map((j) => j.who);
       this.fly(sim, Number.isInteger(q.flight) ? q.flight : 0, Number.isInteger(q.boarded) ? q.boarded : 0);
     } catch (e) { this.app.toasts.say((e as Error).message, 'bad'); }
   }

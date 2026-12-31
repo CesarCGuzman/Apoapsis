@@ -3,7 +3,7 @@
 const PREFIX = 'apoapsis.';
 const MARK = 'just-add-thrust';
 /** Everything the player has made or done. Settings stay behind, as they suit the device. */
-export const KEYS = ['career', 'practice', 'daily', 'tally', 'roster', 'challenges', 'designs', 'pieces', 'notes.sandbox', ...['sandbox', 'missions', 'tutorial'].map((m) => `bench.${m}`),
+export const KEYS = ['career', 'practice', 'daily', 'tally', 'roster', 'homes', 'challenges', 'designs', 'pieces', 'notes.sandbox', ...['sandbox', 'missions', 'tutorial'].map((m) => `bench.${m}`),
   ...['sandbox', 'missions'].flatMap((m) => [`quick.${m}`, `auto.${m}`, `world.${m}`, `after.${m}`])];
 const memory = new Map<string, string>();
 /** When something was last saved, so the app can tell which copy is newer. */

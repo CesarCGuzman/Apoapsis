@@ -9,7 +9,7 @@ import { Vector3 } from 'three';
 import { add, addS, clamp, len, norm, scale, sub, v3 } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Deed, Hud } from '../ui/hud';
-import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock, taken } from '../core/crew';
+import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock, elsewhere } from '../core/crew';
 import { brewBlock, brewRate, brewWarp, isDark, potsOf, setPots, sunrise } from '../core/ground';
 import { NEARBY, knows, nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
@@ -64,7 +64,7 @@ export class FlightScreen implements Screen {
     this.hud = new Hud({
       hold: (h) => this.hold(h), warp: (d) => this.warp(this.sim.warp + d), warpTo: (i) => this.warp(i),
       stage: () => this.stage(), legs: () => this.sim.toggleLegs(), map: () => this.toggleMap(), save: () => this.quicksave(), load: () => this.quickload(), pause: () => this.pause(), help: () => this.help(),
-      frame: () => this.frameSwitch(), dropNode: () => { this.sim.nodes.shift(); }, warpNext: () => this.warp(WARPS.length - 1),
+      frame: () => this.frameSwitch(), dropNode: () => { this.sim.nodes.shift(); }, warpNext: () => { if (this.sim.ship.rest) app.toasts.say('That burn was planned for a ship in flight. Take off first, or remove the plan.'); else this.warp(WARPS.length - 1); },
       missions: () => this.board(),
       auto: (m) => this.auto(m), ship: () => this.shipCard(),
     }, this.pad);
@@ -407,13 +407,15 @@ export class FlightScreen implements Screen {
     if (s.over) {
       if (this.wrecked) return;
       this.wrecked = true;
-      this.game.crashed(this.aboard);
+      const safe = elsewhere(s);
+      this.game.crashed(this.aboard.filter((n) => !safe.includes(n)));
       if (this.game.mode !== 'practice') this.game.tick('lost');
       return;
     }
     // Somebody who is in no ship any more was in a cabin that broke.
-    if (s.launched !== null) { const all = taken(s); this.game.crashed(this.aboard.filter((n) => !all.includes(n) && n !== s.ship.name)); }
-    this.aboard = isBolt(s.ship) ? [s.ship.name] : crewList(s.ship.parts);
+    if (s.launched !== null) { const all = [...elsewhere(s), ...crewList(s.ship.parts)]; this.game.crashed(this.aboard.filter((n) => !all.includes(n) && n !== s.ship.name)); }
+    // Those in a piece coming down by itself still have to land.
+    this.aboard = [...(isBolt(s.ship) ? [s.ship.name] : crewList(s.ship.parts)), ...s.debris.filter((d) => d.meta).flatMap((d) => crewList(d.parts))];
   }
   private lost(): void {
     const g = this.game;

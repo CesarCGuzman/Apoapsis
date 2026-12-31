@@ -76,4 +76,23 @@ describe('planner', () => {
       expect(len(at.r)).toBeGreaterThan(0);
     }
   });
+
+  it('finds a way home from the far moons that really arrives, whenever it is asked', () => {
+    for (const id of ['fen', 'marl'] as const) for (const way of [1, -1]) for (let i = 0; i < 24; i++) {
+      const m = BODIES[id];
+      const s = starship(90_000);
+      const r = m.radius + m.atmo!.top + 3000 + (i % 3) * 20_000;
+      const v = Math.sqrt(m.mu / r) * way;
+      const a = i * 1.7;
+      s.time = 1000 + i * 7777;
+      s.ship.body = id; s.ship.rest = null; s.rails = null;
+      s.ship.pos = v3(Math.cos(a) * r, 0, -Math.sin(a) * r);
+      s.ship.vel = v3(-Math.sin(a) * v, 0, -Math.cos(a) * v);
+      const h = planHome(s);
+      if ('why' in h) throw new Error(h.why);
+      const back = predict(s.state(), id, s.time, h.nodes, 4).find((q, k) => k > 0 && q.body === 'tessel')!;
+      expect(back.orbit.el.rp - R).toBeLessThan(32_000);
+      expect((back.orbit.timeAtAnomaly(0, back.t0) - s.time) / 86_400).toBeLessThan(25);
+    }
+  });
 });

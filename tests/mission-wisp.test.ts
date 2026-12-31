@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import { toFixed, toInertial } from '../src/core/bodies';
+import { groundAt } from '../src/core/terrain';
 import { Sim } from '../src/core/sim';
 import { cinderLander } from '../src/core/stock';
 import { angleBetween } from '../src/core/vec';
@@ -21,7 +23,10 @@ test('the same lander can finish the last mission: a soft landing on Wisp', () =
   expect(s.over).toBeNull();
   expect(s.log.landed.wisp).toBe(true);
   expect(s.ship.parts.filter((p) => p.type === 'leg')).toHaveLength(4);
-  expect(angleBetween(noseOf(s), s.ship.pos)).toBeLessThan(0.25);
+  // Upright on its legs, whatever the slope it happened to come down on.
+  const slope = toInertial(s.body, groundAt(s.body, toFixed(s.body, s.ship.pos, s.time)).normal, s.time);
+  expect(angleBetween(noseOf(s), slope)).toBeLessThan(0.1);
+  expect(angleBetween(noseOf(s), s.ship.pos)).toBeLessThan(0.4);
   run(s, () => false, 5);
   expect(drift(s)).toBeLessThan(1e-6);
 });

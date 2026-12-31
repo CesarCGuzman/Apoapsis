@@ -41,10 +41,11 @@ export function showSettings(app: App, done?: () => void, safe = false): void {
     title: 'Settings', onClose: leave, cls: 'settings',
     body: [
       pick('Graphics', 'quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Lower it if the game stutters'),
+      pick('Frame rate', 'calm', [[false, 'Full'], [true, '30 a second']], 'Fewer pictures a second save battery and keep a phone cool'),
       pick('Text and panel size', 'ui', [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Huge']]),
       slide('Sound effects', 'volume'), slide('Music', 'music'), tunes(),
       pick('Touch controls', 'touch', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], 'Auto follows what you use'),
-      ...(layout.now.touch ? [pick('Stick up means', 'flip', [[false, 'Nose down'], [true, 'Nose up']])] : []),
+      ...(layout.now.touch ? [pick('Stick up means', 'flip', [[false, 'Nose down'], [true, 'Nose up']]), pick('Stick on the', 'lefty', [[false, 'Left'], [true, 'Right']], 'The throttle goes to the other side')] : []),
       ...(canFill() && !inApp() ? [h('div', { class: 'setting' }, h('b', null, 'Full screen'), h('button', { class: 'pchip', onclick: () => void toggleFull() }, 'Switch'))] : []),
       pick('Camera shake', 'shake', [[true, 'On'], [false, 'Off']]),
       ...(layout.now.touch && canBuzz() ? [pick('Vibration', 'buzz', [[true, 'On'], [false, 'Off']])] : []),

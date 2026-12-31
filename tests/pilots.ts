@@ -373,7 +373,7 @@ export function comeHome(s: Sim, each?: () => void): boolean {
   const o = s.orbit();
   coastTo(s, o.timeAtRadius(BODIES.tessel.radius + 61_000, s.time, -1) - 5);
   s.speedFrame = 'auto';
-  while (s.ship.stages.length > 1) s.stage();
+  while (!s.over && s.ship.stages.length > 1) s.stage();
   s.stage(); // arm the chute; it waits for safe conditions by itself
   return run(s, () => !!s.ship.rest, 4000, each);
 }

@@ -61,7 +61,7 @@ test.each([[farewell, true], [supper, false]] as const)('a ready-made rocket fli
   s.ctl.throttle = 0;
   expect(s.log.landed.marl).toBe(true);
   if (lean) near(spent(), goal('marl', 'land').need);
-  expect(ascend(s, 51_000, 20_000, true)).toBe(true);
+  expect(ascend(s, 53_000, 20_000, true)).toBe(true);
   plan(s, 'home');
   coastTo(s, s.time + 3e6, () => s.ship.body === 'tessel');
   correctDip(s, 26_000);

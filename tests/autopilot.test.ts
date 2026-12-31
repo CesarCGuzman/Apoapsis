@@ -5,7 +5,8 @@ import { orbitGoal } from '../src/core/pilot';
 import { DRILLS } from '../src/core/practice';
 import { placeInOrbit, shipFrom, simFor } from '../src/core/scenario';
 import { DT, Sim } from '../src/core/sim';
-import { Builder, STOCK, cinderLander, farewell, skitterbug, suborbital, supper } from '../src/core/stock';
+import { Builder, STOCK, cinderLander, farewell, helping, skitterbug, suborbital, supper } from '../src/core/stock';
+import { brewBlock, brewWarp } from '../src/core/ground';
 import { dot, norm, qrot, scale, v3 } from '../src/core/vec';
 
 /** Start a job and keep the clock running until the pilot lets go. Returns its last words. */
@@ -50,7 +51,7 @@ function there(s: Sim, id: BodyId, what: string): void {
   expect(fly(s, 'orbit'), what).toMatch(/^In orbit/);
 }
 
-test.each([['cinder', cinderLander, 40_000, 0.3], ['cinder', cinderLander, 12_000, 2.4], ['cinder', skitterbug, 25_000, 4.4], ['cinder', supper, 30_000, 0.8], ['wisp', cinderLander, 20_000, 2.4], ['wisp', farewell, 15_000, 4.4], ['crumb', cinderLander, 6000, 0.3], ['crumb', farewell, 9000, 4.4],
+test.each([['cinder', cinderLander, 40_000, 0.3], ['cinder', cinderLander, 12_000, 2.4], ['cinder', skitterbug, 25_000, 4.4], ['cinder', supper, 30_000, 0.8], ['wisp', cinderLander, 20_000, 2.4], ['wisp', farewell, 15_000, 4.4], ['wisp', helping, 15_000, 1.4], ['cinder', helping, 20_000, 3.1], ['crumb', cinderLander, 6000, 0.3], ['crumb', farewell, 9000, 4.4],
   ['fen', farewell, 60_000, 1.2], ['fen', supper, 55_000, 4.4], ['marl', farewell, 60_000, 2.4], ['marl', supper, 80_000, 0.3]] as const)('the autopilot lands on %s and flies back up (%#)', (id, make, alt, angle) => {
   there(lander(make, id, alt, angle, dropped(make)), id, `${id} ${make.name}`);
 }, 60_000);
@@ -137,3 +138,14 @@ test('the autopilot says why it cannot start', () => {
   expect(autoBlock(lander(cinderLander, 'cinder', 200_000, 0, 2), 'land')).toMatch(/lower than 150 km/);
   expect(autoBlock(lander(cinderLander, 'cinder', 20_000, 0, 2), 'orbit')).toBe('Already in orbit');
 });
+
+test('Second Helping lands, fills its tanks and goes on, again and again', () => {
+  const s = lander(helping, 'wisp', 15_000, 0.7, 2);
+  for (let i = 0; i < 3; i++) {
+    expect(fly(s, 'land')).toMatch(/^Down on Wisp/);
+    expect(s.setWarp(brewWarp(s))).toBeNull();
+    for (let k = 0; k < 40 / DT && s.warp; k++) s.tick(DT);
+    expect(brewBlock(s)).toBe('The tanks are full');
+    expect(fly(s, 'orbit')).toMatch(/^In orbit/);
+  }
+}, 60_000);

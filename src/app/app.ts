@@ -110,6 +110,7 @@ export class App {
     // Large text or a narrow window: stack things that would otherwise overlap.
     for (const k of ['tight', 'touch', 'tall', 'slim', 'roomy', 'tabletop'] as const) this.ui.classList.toggle(k, L[k]);
     this.ui.classList.toggle('wide', L.touch && !L.tall);
+    this.ui.classList.toggle('lefty', L.touch && this.settings.lefty);
     this.screen?.reshape?.();
   }
   setSize(): void {
@@ -126,7 +127,7 @@ export class App {
     if (s.t < 2) return;
     const fps = s.n / s.t;
     s.t = s.n = 0;
-    s.bad = fps < 40 ? s.bad + 1 : 0;
+    s.bad = fps < (this.settings.calm ? 25 : 40) ? s.bad + 1 : 0;
     if (s.bad < 2) return;
     s.bad = 0;
     if (s.before && fps < s.before * 1.08) { this.sharp = Math.min(1, this.sharp / 0.8); s.done = true; } else {
@@ -241,6 +242,8 @@ export class App {
 
   private loop = (t: number): void => {
     requestAnimationFrame(this.loop);
+    // A little early is fine: screens do not tick in exact milliseconds.
+    if (this.settings.calm && t - this.last < 1000 / 30 - 3) return;
     const real = (t - this.last) / 1000;
     this.last = t;
     if (real <= 0) return;

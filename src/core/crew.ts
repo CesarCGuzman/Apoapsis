@@ -1,7 +1,8 @@
 /** Who is aboard, and what a Bolt can do once it steps outside. */
-import { BODIES, airDensity, surfaceVel, toFixed } from './bodies';
+import { BODIES, airDensity, surfaceVel, toFixed, toInertial } from './bodies';
 import { PART } from './parts';
 import { groundAt } from './terrain';
+import { wallAt } from './yard';
 import { V3, add, addS, cross, dot, len, norm, qbasis, qnorm, qrot, qslerp, reject, scale, sub, v3 } from './vec';
 import type { Sim } from './sim';
 import { VPart, Vessel, makeVessel } from './vessel';
@@ -47,9 +48,11 @@ export function seatCrew(parts: VPart[], away: string[], start: number): void {
   };
   for (const p of parts) if (seats(p)) p.crew = Array.from({ length: seats(p) }, next);
 }
-/** Send up to `n` of the crew home before launch, last cabins first, as long as somebody or something can still steer. */
+export const emptySeats = (parts: VPart[]): number => parts.reduce((n, p) => n + (seats(p) ? seats(p) - crewOf(p).length : 0), 0);
+/** Leave `n` seats empty before launch by sending some of the crew home, last cabins first, as long as somebody or something can still steer. */
 export function freeSeats(parts: VPart[], n: number): string[] {
   const gone: string[] = [];
+  n -= emptySeats(parts);
   for (const p of parts.filter((x) => seats(x)).reverse()) while (gone.length < n && p.crew?.length) {
     const who = p.crew.pop()!;
     if (!parts.some(canSteer)) { p.crew.push(who); break; }
@@ -62,8 +65,11 @@ export const boarding = (s: Sim): boolean => s.launched === null && !!s.ship.res
 export function sendHome(s: Sim, name: string): void {
   if (boarding(s)) for (const p of s.ship.parts) if (p.crew) p.crew = p.crew.filter((n) => n !== name);
 }
-/** Everybody who cannot be asked: in space already, or seated in this ship. */
-export const taken = (s: Sim): string[] => [...s.fleet.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts))), ...crewList(s.ship.parts)];
+/** Everybody who cannot be asked: in space already, waiting to be fetched, or seated in this ship. */
+export const taken = (s: Sim): string[] => [...s.absent, ...inShips(s.fleet), ...crewList(s.ship.parts)];
+const inShips = (all: Vessel[]): string[] => all.flatMap((x) => (isBolt(x) ? [x.name] : crewList(x.parts)));
+/** Everybody who is out there but not in this ship, in pieces that are still falling as well. */
+export const elsewhere = (s: Sim): string[] => inShips([...s.fleet, ...s.debris]);
 /** Put somebody in a seat on the pad, in place of `old` or in an empty one. */
 export function seat(s: Sim, part: number, name: string, old?: string): boolean {
   const p = s.ship.parts.find((x) => x.id === part);
@@ -334,7 +340,7 @@ export function walk(s: Sim, dt: number): boolean {
   // The hull of a ship is solid.
   for (const t of s.fleet) {
     if (t.body !== v.body || isBolt(t) || isFlag(t) || len(sub(t.pos, v.pos)) > t.size + 1.5) continue;
-    const hit = s.nearestHull(t, v.pos);
+    const hit = s.nearestHull(t, addS(v.pos, t.vel, -dt));
     const over = 0.24 - hit.gap;
     if (over <= 0) continue;
     if (len(sub(v.vel, t.vel)) > TOUGH) { s.fail(`${v.name} flew into ${t.name}.`); return true; }
@@ -342,6 +348,15 @@ export function walk(s: Sim, dt: number): boolean {
     const into = dot(sub(v.vel, t.vel), hit.n);
     if (into < 0) v.vel = addS(v.vel, hit.n, -into);
     if (t.rest && dot(hit.n, up) > 0.6) s.standing = true;
+  }
+  // The Bolt has moved already, so the walls have to have moved with the ground as well.
+  const wall = wallAt(b, toFixed(b, v.pos, s.time + dt));
+  if (wall && wall.gap < HALF) {
+    const n = toInertial(b, wall.n, s.time + dt);
+    v.pos = addS(v.pos, n, Math.min(HALF - wall.gap, 6 * dt + 0.02));
+    const into = dot(sub(v.vel, surfaceVel(b, v.pos)), n);
+    if (into < 0) v.vel = addS(v.vel, n, -into);
+    if (dot(n, up) > 0.6) s.standing = true;
   }
   const at = norm(v.pos);
   const g2 = groundAt(b, toFixed(b, v.pos, s.time + dt));
@@ -357,7 +372,7 @@ export function walk(s: Sim, dt: number): boolean {
     // Bolts bounce a little.
     v.vel = addS(v.vel, at, (vr < -4 ? -0.25 * vr : 0) - vr);
     s.walkGround = !g2.water;
-    if (!asked && len(sub(v.vel, surfaceVel(b, v.pos))) < 0.08) { s.settleBolt(g2.water); return true; }
+    if (!asked && len(sub(v.vel, surfaceVel(b, v.pos))) < 0.08) { s.settleBolt(g2.water, dt); return true; }
   }
   const face = len(reject(want, at)) > 0.1 ? want : s.facing();
   v.q = qnorm(qslerp(v.q, stand(face, at), Math.min(1, dt * 9)));

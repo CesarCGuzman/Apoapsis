@@ -2,6 +2,7 @@
 import type { App } from '../app/app';
 import { CHAPTERS, Career, Chapter, MISSIONS, Mission, nextMission } from '../core/career';
 import { Contract, jobBrief, jobTip, jobTitle } from '../core/contracts';
+import { DEMO, playable } from '../core/demo';
 import { PART } from '../core/parts';
 import { partIcons } from '../render/icons3d';
 import type { Dialog } from './dialog';
@@ -20,7 +21,7 @@ export function showMissions(app: App, c: Career, act: BoardActions, at?: Page):
   let card: Dialog;
   const pics = partIcons(app.renderer);
   const next = nextMission(c);
-  let page: Page = at ?? next?.ch ?? 'jobs';
+  let page: Page = at ?? next?.ch ?? (DEMO ? 'round' : 'jobs');
   const list = h('div', { class: 'missions' });
   const again = (): void => { card.close(false); showMissions(app, c, act, page); };
   const small = (label: string, run: () => void): HTMLElement => h('button', { class: 'small', onclick: run }, label);
@@ -31,7 +32,7 @@ export function showMissions(app: App, c: Career, act: BoardActions, at?: Page):
       h('span', { class: 'mark-no' }, done ? icon('check', 18) as unknown as Node : String(i + 1)),
       h('div', { class: 'mission-text' }, h('b', null, m.name), h('p', null, m.brief), now ? h('p', { class: 'note' }, m.tip) : null,
         m.gift && !done ? h('p', { class: 'note' }, m.id === 'orbit' ? 'Also teaches the autopilot to fly to orbit.' : m.id === 'home' ? 'Also teaches the autopilot to come home.' : 'Also teaches the autopilot to land.') : null,
-        done || now ? null : small('Show this one while flying', () => { act.pin(m.id); again(); })),
+        !playable(m) ? h('p', { class: 'note' }, 'In the full game') : done || now ? null : small('Show this one while flying', () => { act.pin(m.id); again(); })),
       h('div', { class: 'mission-pay' }, h('b', null, `${money(m.reward)} cogs`), h('div', null, ...m.unlocks.map((u) => {
         const src = pics.get(u)!;
         const cv = h('canvas', { width: src.width, height: src.height, title: PART[u].name, role: 'img', 'aria-label': PART[u].name });
@@ -64,11 +65,11 @@ export function showMissions(app: App, c: Career, act: BoardActions, at?: Page):
   const chips = h('div', { class: 'chips' }, ...CHAPTERS.map((k) => {
     const all = MISSIONS.filter((m) => m.ch === k.id);
     return chip(k.id, `${k.name} ${all.filter((m) => c.done.includes(m.id)).length}/${all.length}`);
-  }), chip('jobs', `Odd jobs${c.jobs.some((j) => j.taken) ? ` (${c.jobs.filter((j) => j.taken).length})` : ''}`));
+  }), DEMO ? null : chip('jobs', `Odd jobs${c.jobs.some((j) => j.taken) ? ` (${c.jobs.filter((j) => j.taken).length})` : ''}`));
   turn(page);
   card = app.dialog({
     title: 'Mission board', wide: true, cls: 'board', onClose: act.done,
-    body: [h('p', null, next ? `You have ${money(c.funds)} cogs. Missions can be done in any order, and one flight can finish several.` : `Every mission is done, and there are ${money(c.funds)} cogs in the tin. Tessel is proud of you.`), chips, list],
+    body: [h('p', null, next ? `You have ${money(c.funds)} cogs. Missions can be done in any order, and one flight can finish several.` : DEMO ? 'You have done every mission in the demo. There are six more chapters in the full game, and your progress can move there with Settings, Backup.' : `Every mission is done, and there are ${money(c.funds)} cogs in the tin. Tessel is proud of you.`), chips, list],
     choices: [{ label: 'Close', primary: true, run: act.done }],
   });
 }

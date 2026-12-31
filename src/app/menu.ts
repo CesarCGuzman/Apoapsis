@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { BODIES, SUN_DIR } from '../core/bodies';
 import { MISSIONS, floorFunds } from '../core/career';
+import { DEMO, DEMO_DRILLS, playable } from '../core/demo';
 import { DRILLS } from '../core/practice';
+import { PARTS } from '../core/parts';
 import { cinderLander } from '../core/stock';
 import { Orbit } from '../core/orbit';
 import { V3, add, cross, norm, scale } from '../core/vec';
@@ -49,13 +51,13 @@ export class MenuScreen implements Screen {
       h('nav', null,
         quick ? item('Continue flight', `${quick.name}, ${last!.auto ? 'left' : 'saved'} ${ago(quick.at)}`, () => game.resume(quick)) : null,
         item('Tutorial', 'Build a rocket and fly it to orbit', () => game.tutorial(), fresh && !quick ? 'first' : ''),
-        item('Missions', fresh ? 'Start small, earn cogs and unlock parts' : `${c.done.length} of ${MISSIONS.length} done, ${money(Math.max(c.funds, floorFunds(c)))} cogs`, () => game.hangar('missions')),
-        item('Practice', `${Object.keys(game.book).length} of ${DRILLS.length} flown. Dock, land and come home`, () => game.practice()),
-        item('Flight of the day', dailyLine(game.days), () => game.daily()),
-        item('Sandbox', 'Every part, no budget', () => game.hangar('sandbox'))),
+        item('Missions', fresh ? 'Start small, earn cogs and unlock parts' : `${c.done.length} of ${MISSIONS.filter((m) => playable(m)).length} done, ${money(Math.max(c.funds, floorFunds(c)))} cogs`, () => game.hangar('missions')),
+        item('Practice', `${Object.keys(game.book).length} of ${DEMO ? DEMO_DRILLS : DRILLS.length} flown. ${DEMO ? 'One skill at a time' : 'Dock, land and come home'}`, () => game.practice()),
+        DEMO ? null : item('Flight of the day', dailyLine(game.days), () => game.daily()),
+        DEMO ? item('The full game', 'What else is in the box', () => this.more()) : item('Sandbox', 'Every part, no budget', () => game.hangar('sandbox'))),
       h('div', { class: 'menu-row' },
         h('button', { onclick: () => game.missions() }, 'Mission board'),
-        h('button', { onclick: () => game.challenges() }, 'Challenges'),
+        DEMO ? null : h('button', { onclick: () => game.challenges() }, 'Challenges'),
         h('button', { onclick: () => game.logbook() }, 'Logbook'),
         h('button', { onclick: () => game.records() }, 'Badges'),
         h('button', { onclick: () => game.settings() }, 'Settings'),
@@ -66,6 +68,14 @@ export class MenuScreen implements Screen {
     app.renderer.shadowMap.autoUpdate = true;
   }
 
+  private more(): void {
+    this.game.app.dialog({
+      title: 'The full game', body: ['This is a taste of Just Add Thrust: the tutorial, the first two chapters and a few practice flights.',
+        h('ul', { class: 'tips' }, ...[`${MISSIONS.length} missions in eight chapters, and odd jobs without end`, 'Five moons to land on, each with its own ground, air and oddities', `${PARTS.length} parts, and a sandbox with all of them from the start`, 'Docking, space stations and rovers', 'Ten building challenges and a new flight every day'].map((t) => h('li', null, t))),
+        'Your demo progress can come along: Settings, Backup.'],
+      choices: [{ label: 'Back', primary: true }],
+    });
+  }
   private reset(): void {
     this.game.app.dialog({
       title: 'Start missions over?', body: ['This clears your cogs, finished missions, unlocked parts and the mission quicksave. Saved rockets stay.'],

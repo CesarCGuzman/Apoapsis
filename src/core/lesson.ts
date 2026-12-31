@@ -91,7 +91,7 @@ export function flightAdvice(s: Sim, inMap: boolean): Advice {
   if (s.over) return a('lost', 1, 'That happens', 'Every Bolt gets rebuilt. Choose Revert to launch and try again.');
   if (s.log.orbited && s.ctl.throttle === 0) return a('done', 1, 'You are in orbit', 'Your whole path now stays above the air. You could coast like this forever.');
   if (s.launched === null) {
-    if (s.ctl.throttle < 0.9) return a('throttle', 0, 'Open the throttle', '[[Press Z for full throttle. The left arc around the ball shows it.|Slide the throttle lever on the right all the way up.]]');
+    if (s.ctl.throttle < 0.9) return a('throttle', 0, 'Open the throttle', '[[Press Z for full throttle. The left arc around the ball shows it.|Slide the throttle lever all the way up.]]');
     if (s.thrusting()) return a('climb', 0.1, 'Straight up', 'Let it climb for a few seconds before you turn.', { pitch: 90 });
     return a('light', 0.05, 'Light the engine', 'Press [[Space|Stage]] to fire the first stage.', { mark: '.stage-btn' });
   }

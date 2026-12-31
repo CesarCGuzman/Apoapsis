@@ -8,6 +8,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
+    "demo": "tsc --noEmit && vite build --mode demo --outDir demo",
     "test": "vitest run"
   },
   "dependencies": {

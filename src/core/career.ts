@@ -1,4 +1,5 @@
 /** Mission mode: objectives, money and part unlocks. Plain data in and out, so it can be tested and saved. */
+import { DEMO, playable } from './demo';
 import { BodyId, MOONS } from './bodies';
 import { Contract, freshContracts, parseContracts } from './contracts';
 import { PART, PARTS } from './parts';
@@ -295,9 +296,10 @@ export function isUnlocked(c: Career, part: string): boolean {
 }
 export function lockNote(part: string): string {
   const m = MISSIONS.find((x) => x.unlocks.includes(part));
+  if (m && !playable(m)) return `${PART[part].name} is in the full game`;
   return m ? `${PART[part].name} unlocks with the mission “${m.name}”` : '';
 }
-export const nextMission = (c: Career): Mission | null => MISSIONS.find((m) => m.id === c.pin && !c.done.includes(m.id)) ?? MISSIONS.find((m) => !c.done.includes(m.id)) ?? null;
+export const nextMission = (c: Career): Mission | null => MISSIONS.find((m) => m.id === c.pin && !c.done.includes(m.id)) ?? MISSIONS.find((m) => playable(m) && !c.done.includes(m.id)) ?? null;
 /** Write new field notes in the logbook. Returns what they earn. */
 export function addNotes(c: Career, list: Note[], bonus = 1): number {
   const fresh = list.filter((n) => !c.notes.includes(n.key));
@@ -348,8 +350,8 @@ export function undoFlight(c: Career, flight: number): boolean {
   return true;
 }
 /** Tick off whatever the flight has achieved and pay for it. */
-export function settle(c: Career, log: FlightLog): Mission[] {
-  const fresh = MISSIONS.filter((m) => !c.done.includes(m.id) && m.met(log, c.notes));
+export function settle(c: Career, log: FlightLog, demo = DEMO): Mission[] {
+  const fresh = MISSIONS.filter((m) => playable(m, demo) && !c.done.includes(m.id) && m.met(log, c.notes));
   for (const m of fresh) { c.done.push(m.id); c.funds += m.reward; }
   return fresh;
 }
