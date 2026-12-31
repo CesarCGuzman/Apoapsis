@@ -54,6 +54,7 @@ export class MenuScreen implements Screen {
       h('div', { class: 'menu-row' },
         h('button', { onclick: () => game.missions() }, 'Mission board'),
         h('button', { onclick: () => game.logbook() }, 'Logbook'),
+        h('button', { onclick: () => game.records() }, 'Badges'),
         h('button', { onclick: () => game.settings() }, 'Settings'),
         h('button', { onclick: () => game.help() }, 'Controls'),
         !fresh ? h('button', { onclick: () => this.reset() }, 'Start over') : null));

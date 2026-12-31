@@ -2,10 +2,13 @@
 import type { App } from '../app/app';
 import type { Settings } from '../app/settings';
 import { h } from './dom';
+import { canBuzz } from '../app/device';
 import { canFill, toggleFull } from './fullscreen';
 import { layout } from './layout';
+import { showBackup } from './sharecard';
 
-export function showSettings(app: App, done?: () => void): void {
+/** `safe`: no flight is running, so the saves can be swapped. */
+export function showSettings(app: App, done?: () => void, safe = false): void {
   const s = app.settings;
   const save = (): void => app.saveSettings();
   const pick = <K extends keyof Settings>(name: string, key: K, opts: [Settings[K], string][], note = ''): HTMLElement => {
@@ -32,7 +35,9 @@ export function showSettings(app: App, done?: () => void): void {
       ...(layout.now.touch ? [pick('Stick up means', 'flip', [[false, 'Nose down'], [true, 'Nose up']])] : []),
       ...(canFill() ? [h('div', { class: 'setting' }, h('b', null, 'Full screen'), h('button', { class: 'pchip', onclick: () => void toggleFull() }, 'Switch'))] : []),
       pick('Camera shake', 'shake', [[true, 'On'], [false, 'Off']]),
+      ...(layout.now.touch && canBuzz() ? [pick('Vibration', 'buzz', [[true, 'On'], [false, 'Off']])] : []),
       pick('Ask before closing the tab', 'confirmLeave', [[true, 'Yes'], [false, 'No']], 'Only while a rocket is flying'),
+      ...(safe ? [h('div', { class: 'setting' }, h('div', null, h('b', null, 'Saved games'), h('small', null, 'Keep a copy, or move to another device')), h('button', { class: 'pchip', onclick: () => showBackup(app) }, 'Backup'))] : []),
     ],
     choices: [{ label: 'Done', primary: true, run: done }],
   });

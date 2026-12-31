@@ -9,6 +9,7 @@ import { STOCK } from '../core/stock';
 import { designPicture } from '../render/icons3d';
 import type { Dialog } from './dialog';
 import { h, money, speed } from './dom';
+import { pasteCode, showCode } from './sharecard';
 
 export function showDesigns(app: App, o: { saved: Record<string, unknown>; rules: Rules; open(d: Design, name: string): void; remove(name: string): void }): void {
   let dlg: Dialog;
@@ -21,6 +22,7 @@ export function showDesigns(app: App, o: { saved: Record<string, unknown>; rules
         h('p', { class: 'note' }, `${speed(st.reduce((s, x) => s + x.dv, 0))} of Δv`, h('br', null), `${d.parts.length} parts, ${money(designCost(d))} cogs`),
         locked.size ? h('p', { class: 'lock' }, `Needs ${[...locked].slice(0, 3).join(', ')}${locked.size > 3 ? ' and more' : ''}`) : null,
         h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: open }, 'Open'),
+          own ? h('button', { class: 'btn', onclick: () => showCode(app, d) }, 'Share') : null,
           own ? h('button', { class: 'btn danger', onclick: () => { o.remove(name); el.remove(); } }, 'Delete') : null)));
     return el;
   };
@@ -38,6 +40,6 @@ export function showDesigns(app: App, o: { saved: Record<string, unknown>; rules
       h('h3', null, 'Yours'), mine.length ? h('div', { class: 'designs' }, ...mine) : h('p', { class: 'note' }, 'Rockets you save appear here.'),
       broken ? h('p', { class: 'note' }, `${broken} saved rocket${broken > 1 ? 's are' : ' is'} damaged and cannot be opened.`) : '',
     ],
-    choices: [{ label: 'Close' }],
+    choices: [{ label: 'Paste a code', stay: true, run: () => pasteCode(app, (d) => { dlg.close(); o.open(d, ''); app.toasts.say(`${d.name} is on the bench`, 'good'); }) }, { label: 'Close' }],
   });
 }

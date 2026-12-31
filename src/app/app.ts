@@ -4,6 +4,8 @@ import { Sound, UiSound } from '../audio/sound';
 import { QUALITY, WorldView } from '../render/world';
 import { Dialog, DialogSpec, closeDialogs, topDialog } from '../ui/dialog';
 import { Toasts } from '../ui/toast';
+import { setBuzz } from './device';
+import { Controller } from './gamepad';
 import { Input } from './input';
 import { foldLine, layout, layoutFor, safeArea } from '../ui/layout';
 import { Settings, fingersFirst, loadSettings } from './settings';
@@ -25,6 +27,8 @@ export interface Screen {
   /** true when closing the tab would lose something */
   busy(): boolean;
   leave(): void;
+  /** a ship is under the player's hands right now */
+  flies?(): boolean;
 }
 
 export class App {
@@ -32,6 +36,7 @@ export class App {
   readonly ui: HTMLElement;
   readonly renderer: THREE.WebGLRenderer;
   readonly input = new Input();
+  readonly pad: Controller;
   readonly world: WorldView;
   settings: Settings = loadSettings();
   screen: Screen | null = null;
@@ -59,6 +64,7 @@ export class App {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = false;
     this.world = new WorldView();
+    this.pad = new Controller(this);
     this.applySettings();
     window.addEventListener('resize', () => this.resize());
     // Folding and unfolding does not always fire a resize.
@@ -78,6 +84,7 @@ export class App {
   applySettings(): void {
     this.world.setQuality(QUALITY[this.settings.quality]);
     this.audio.setVolumes(this.settings.volume, this.settings.music);
+    setBuzz(this.settings.buzz);
     this.sharp = 1;
     this.slow = { t: 0, n: 0, bad: 0, before: 0, done: false };
     this.resize();
@@ -91,7 +98,7 @@ export class App {
 
   resize(): void {
     // A keyboard sliding up is not a new window shape.
-    const typing = document.activeElement?.tagName === 'INPUT' && (document.activeElement as HTMLInputElement).type === 'text';
+    const typing = document.activeElement?.tagName === 'TEXTAREA' || (document.activeElement?.tagName === 'INPUT' && (document.activeElement as HTMLInputElement).type === 'text');
     if (typing && window.innerWidth === this.width && window.innerHeight < this.height) return;
     this.width = Math.max(1, window.innerWidth);
     this.height = Math.max(1, window.innerHeight);
@@ -239,6 +246,7 @@ export class App {
     if (real <= 0) return;
     this.fps += (1 / real - this.fps) * 0.05;
     this.pace(real);
+    this.pad.update(Math.min(real, 0.1));
     this.renderer.info.reset();
     this.screen?.frame(Math.min(real, 0.2));
   };

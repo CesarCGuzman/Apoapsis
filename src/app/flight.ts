@@ -13,6 +13,7 @@ import type { Drill } from '../core/practice';
 import { dist, flag, h, money, span, speed, text } from '../ui/dom';
 import { fieldNote } from '../ui/logbook';
 import type { App, Screen } from './app';
+import { buzz } from './device';
 import type { Game } from './game';
 import { Curtain } from '../ui/curtain';
 import { Choice, topDialog } from '../ui/dialog';
@@ -178,6 +179,7 @@ export class FlightScreen implements Screen {
   private stage(): void {
     if (this.sim.over) return;
     if (!this.view.act(() => this.sim.stage())) this.app.toasts.say('No stages left');
+    else buzz(18);
     this.events();
   }
 
@@ -230,12 +232,12 @@ export class FlightScreen implements Screen {
     if (e.kind === 'soi') this.app.toasts.say(e.to === 'tessel' ? 'Back in Tessel’s pull' : `Entering the pull of ${BODIES[e.to].name}`);
     else if (e.kind === 'warpDown') this.app.toasts.say(`Warp stopped: ${e.why}`);
     else if (e.kind === 'note') this.app.toasts.say(e.text);
-    else if (e.kind === 'dock') this.app.toasts.say(`${e.a} and ${e.b} are docked`, 'good');
+    else if (e.kind === 'dock') { buzz(30); if (this.game.mode !== 'practice') this.game.tick('docked'); this.app.toasts.say(`${e.a} and ${e.b} are docked`, 'good'); }
     else if (e.kind === 'undock') this.app.toasts.say(`Let go of ${e.name}`);
     else if (e.kind === 'broke') this.app.toasts.say('The rocket snapped under side load', 'bad');
     else if (e.kind === 'chuteLost') this.app.toasts.say('A parachute was torn away', 'bad');
-    else if (e.kind === 'landed') { if (this.flown) this.app.toasts.say(`${e.water ? 'Splashdown' : 'Touchdown'} on ${BODIES[e.body].name}`, 'good'); this.flown = false; }
-    else if (e.kind === 'explode' && e.own && performance.now() - this.warned > 1500) { this.warned = performance.now(); this.app.toasts.say(`${e.part} destroyed: ${e.cause}`, 'bad'); }
+    else if (e.kind === 'landed') { if (this.flown) buzz(40); if (this.flown) this.app.toasts.say(`${e.water ? 'Splashdown' : 'Touchdown'} on ${BODIES[e.body].name}`, 'good'); this.flown = false; }
+    else if (e.kind === 'explode' && e.own && performance.now() - this.warned > 1500) { this.warned = performance.now(); buzz([60, 40, 90]); this.app.toasts.say(`${e.part} destroyed: ${e.cause}`, 'bad'); }
   }
 
   // ---- saving, pausing and starting over
@@ -336,6 +338,7 @@ export class FlightScreen implements Screen {
   /** The ship is gone: offer the ways to go on. */
   private lost(): void {
     const g = this.game;
+    if (g.mode !== 'practice') g.tick('lost');
     this.app.dialog({
       title: 'Flight over', cls: 'result', body: [this.sim.over ?? '', this.facts()],
       choices: [...this.ways().map((c, i) => (i === 0 ? { ...c, primary: true } : c)),
@@ -383,6 +386,7 @@ export class FlightScreen implements Screen {
     }, 2600);
   }
 
+  flies(): boolean { return !this.paused && !this.curtain; }
   key(code: string): boolean {
     const s = this.sim;
     if (this.curtain) return true;
@@ -428,36 +432,40 @@ export class FlightScreen implements Screen {
     } else if (!this.paused) {
       const c = s.ctl;
       const p = this.pad;
+      const g = this.app.pad;
       p.flip = this.app.settings.flip;
       const foot = isBolt(s.ship);
       const drives = !foot && s.canDrive();
       if (foot || drives) {
         // The stick points across the picture, whichever way the Bolt or the rover happens to face.
-        const x = clamp(k.axis('KeyD', 'KeyA') + p.sx, -1, 1);
-        const y = clamp(k.axis('KeyW', 'KeyS') + p.sz, -1, 1);
+        const x = clamp(k.axis('KeyD', 'KeyA') + p.sx + g.x, -1, 1);
+        const y = clamp(k.axis('KeyW', 'KeyS') + p.sz + g.y, -1, 1);
         const way = this.view.heading(foot && !s.walkGround && !s.ship.rest && s.groundHeight() > 30);
         const go = add(scale(way.right, x), scale(way.ahead, y));
         c.walk = len(go) > 1 ? scale(go, 1 / len(go)) : go;
-        c.lift = foot ? clamp((k.held('Space') ? 1 : 0) - (k.held('KeyC', 'ControlLeft', 'ControlRight') ? 1 : 0) + p.sy, -1, 1) : 0;
+        c.lift = foot ? clamp((k.held('Space') ? 1 : 0) - (k.held('KeyC', 'ControlLeft', 'ControlRight') ? 1 : 0) + p.sy + g.push + (g.jump ? 1 : 0), -1, 1) : 0;
         if (drives && len(go) > 0.1) this.view.chase(dt);
       } else { c.walk = undefined; c.lift = 0; }
       const hands = !foot && !drives;
-      c.pitch = hands ? clamp(k.axis('KeyS', 'KeyW') + p.pitch, -1, 1) : 0;
-      c.yaw = hands ? clamp(k.axis('KeyA', 'KeyD') + p.yaw, -1, 1) : 0;
-      c.roll = clamp(k.axis('KeyE', 'KeyQ') + p.roll, -1, 1);
-      const slide = v3(clamp(k.axis('KeyL', 'KeyJ') + (hands ? p.sx : 0), -1, 1), clamp(k.axis('KeyI', 'KeyK') + (hands ? p.sy : 0), -1, 1), clamp(k.axis('KeyU', 'KeyO') + (hands ? p.sz : 0), -1, 1));
-      if (s.auto && (c.pitch || c.yaw || c.roll || len(slide) || k.held('KeyR', 'KeyF', 'ShiftLeft', 'ControlLeft'))) { s.stopAuto(); this.app.toasts.say('You have control'); }
+      if (!hands || !s.ship.parts.some((x) => PART[x.type].rcs)) g.slide = false;
+      const turns = hands && !g.slide;
+      const flip = p.flip ? -1 : 1;
+      c.pitch = hands ? clamp(k.axis('KeyS', 'KeyW') + p.pitch - (turns ? g.y * flip : 0), -1, 1) : 0;
+      c.yaw = hands ? clamp(k.axis('KeyA', 'KeyD') + p.yaw - (turns ? g.x : 0), -1, 1) : 0;
+      c.roll = clamp(k.axis('KeyE', 'KeyQ') + p.roll + (g.slide ? 0 : g.roll), -1, 1);
+      const slide = v3(clamp(k.axis('KeyL', 'KeyJ') + (hands ? p.sx : 0) + (g.slide ? g.x : 0), -1, 1), clamp(k.axis('KeyI', 'KeyK') + (hands ? p.sy : 0) + (g.slide ? g.roll : 0), -1, 1), clamp(k.axis('KeyU', 'KeyO') + (hands ? p.sz : 0) - (g.slide ? g.y : 0), -1, 1));
+      if (s.auto && (c.pitch || c.yaw || c.roll || len(slide) || k.held('KeyR', 'KeyF', 'ShiftLeft', 'ControlLeft') || (hands && Math.abs(g.push) > 0.1))) { s.stopAuto(); this.app.toasts.say('You have control'); }
       if (!s.auto) c.slide = slide;
       if ((s.puffing() || s.puff > 0.1) && !s.warp && performance.now() - this.hiss > 210) { this.hiss = performance.now(); this.app.audio.world('puff', 1, 0.7 * Math.min(1, len(c.slide) + s.puff + 0.2)); }
       if (!s.over) {
         const up = k.held('ShiftLeft', 'ShiftRight', 'KeyR') ? 1 : 0;
         const dn = k.held('ControlLeft', 'ControlRight', 'KeyF') ? 1 : 0;
-        c.throttle = clamp(c.throttle + (up - dn) * dt * 0.55, 0, 1);
+        c.throttle = clamp(c.throttle + (up - dn + (hands ? g.push : 0)) * dt * 0.55, 0, 1);
       }
       this.view.step(dt, () => this.events());
       if ((this.check += dt) > 0.4) {
+        this.game.progress(s, this.check);
         this.check = 0;
-        this.game.progress(s);
         const m = this.game.mode === 'missions' && !this.mapOpen ? nextMission(this.game.career) : null;
         const drill = this.game.mode === 'practice' ? this.game.drill : null;
         this.hud.setGoal((drill ?? m)?.name ?? '', (drill ?? m)?.brief ?? '');

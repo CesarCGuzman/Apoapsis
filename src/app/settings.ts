@@ -11,8 +11,10 @@ export interface Settings {
   touch: 'auto' | 'on' | 'off';
   /** pull the stick down to push the nose down */
   flip: boolean;
+  /** a short buzz on touchdown, staging and trouble */
+  buzz: boolean;
 }
-export const DEFAULTS: Settings = { quality: 'medium', ui: 1, volume: 0.7, music: 0.35, shake: true, confirmLeave: true, touch: 'auto', flip: false };
+export const DEFAULTS: Settings = { quality: 'medium', ui: 1, volume: 0.7, music: 0.35, shake: true, confirmLeave: true, touch: 'auto', flip: false, buzz: true };
 
 /** Is a finger the main pointer here? */
 export const fingersFirst = (): boolean => window.matchMedia('(pointer: coarse)').matches;
@@ -32,5 +34,6 @@ export function loadSettings(): Settings {
   if (typeof raw.confirmLeave === 'boolean') s.confirmLeave = raw.confirmLeave;
   if (raw.touch === 'on' || raw.touch === 'off') s.touch = raw.touch;
   if (typeof raw.flip === 'boolean') s.flip = raw.flip;
+  if (typeof raw.buzz === 'boolean') s.buzz = raw.buzz;
   return s;
 }

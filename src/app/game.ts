@@ -3,6 +3,7 @@ import { Career, MISSIONS, Mission, addNotes, beginFlight, cashedIn, fillJobs, f
 import { Contract, dropJob, jobHome, jobMet, jobTitle, openJob } from '../core/contracts';
 import { isFlag } from '../core/crew';
 import { Design, cloneDesign, designCost } from '../core/design';
+import { Badge, look, parseTally } from '../core/feats';
 import { flightAdvice, lessonRocket } from '../core/lesson';
 import { PART } from '../core/parts';
 import { Drill, DrillBook, better, parseBook } from '../core/practice';
@@ -11,6 +12,7 @@ import { Note, cleanBook, logNotes, noteBonus, openNotes } from '../core/science
 import { parseWorld } from '../core/world';
 import { Coach } from '../ui/coach';
 import { h, money } from '../ui/dom';
+import { showFeats } from '../ui/featscard';
 import { helpBody } from '../ui/help';
 import { showLogbook } from '../ui/logbook';
 import { showMissions } from '../ui/missions';
@@ -34,10 +36,27 @@ export class Game {
   /** the practice flight in progress */
   drill: Drill | null = null;
   book: DrillBook = parseBook(store.get('practice'));
+  readonly tally = parseTally(store.get('tally'));
 
   constructor(readonly app: App) {}
 
   private saveCareer(): void { store.set('career', this.career); }
+
+  // ---- badges and records
+
+  private counted: Sim | null = null;
+  /** Look for new badges. Practice flights start halfway, so they only count as practice. */
+  private feats(sim: Sim | null): void {
+    const fresh = look(this.tally, this.mode === 'practice' ? null : sim, this.career, this.book, Math.max(this.career.notes.length, this.sandNotes.length));
+    if (!fresh.length) return;
+    this.saveTally();
+    fresh.forEach((b: Badge) => this.app.toasts.say(`New badge: ${b.name}`, 'good', 6000));
+    this.app.sound('save');
+  }
+  saveTally(): void { store.set('tally', this.tally); }
+  /** Something happened that is worth counting. */
+  tick(what: 'launches' | 'home' | 'lost' | 'docked'): void { this.tally[what]++; this.saveTally(); this.feats(null); }
+  records(): void { this.feats(null); showFeats(this.app, this.tally); }
 
   // ---- screens
 
@@ -139,7 +158,7 @@ export class Game {
   drillDone(sim: Sim): boolean {
     const r = { time: sim.time - (sim.launched ?? 0), hand: !sim.log.did.auto };
     const best = better(r, this.book[this.drill!.id]);
-    if (best) { this.book[this.drill!.id] = r; store.set('practice', this.book); }
+    if (best) { this.book[this.drill!.id] = r; store.set('practice', this.book); this.feats(null); }
     return best;
   }
 
@@ -213,7 +232,14 @@ export class Game {
     return MISSIONS.filter((m) => this.career.done.includes(m.id) && !b.done.includes(m.id));
   }
   /** Check missions against the flight log. */
-  progress(sim: Sim): void {
+  progress(sim: Sim, dt: number): void {
+    this.tally.flown += dt;
+    if (sim.launched !== null && sim !== this.counted) {
+      this.counted = sim;
+      // A flight picked up again later was counted when it began.
+      if (sim.time - sim.launched < 2 && this.mode !== 'practice') this.tick('launches');
+    }
+    this.feats(sim);
     if (this.mode !== 'missions') return;
     for (const j of this.career.jobs.filter((x) => jobMet(x, sim))) this.paid(j);
     const fresh = settle(this.career, sim.log);
@@ -227,6 +253,8 @@ export class Game {
   }
   /** Pay out for the parts that came home. Null outside mission mode. */
   recover(sim: Sim): number | null {
+    this.feats(sim);
+    if (this.mode !== 'practice') this.tick('home');
     this.commit(sim, false);
     if (this.mode !== 'missions') return null;
     for (const j of this.career.jobs.filter((x) => jobHome(x, sim))) this.paid(j);
@@ -244,6 +272,7 @@ export class Game {
   }
   /** The flight as it was when the tab was last hidden. It never touches the player's own quicksave. */
   autosave(sim: Sim, flight: number, boarded = 0): void {
+    this.saveTally();
     store.set(`auto.${this.mode}`, { mode: this.mode, flight, at: Date.now(), name: sim.ship.name, sim: sim.snapshot(), boarded } satisfies QuickSave);
   }
   /** That flight has ended or been left on purpose. */
@@ -279,7 +308,7 @@ export class Game {
   help(done?: () => void): void {
     this.app.dialog({ title: 'Controls', wide: true, body: helpBody(), onClose: done, choices: [{ label: 'Close', primary: true, run: done }] });
   }
-  settings(done?: () => void): void { showSettings(this.app, done); }
+  settings(done?: () => void): void { showSettings(this.app, done, this.app.screen instanceof MenuScreen); }
   resetCareer(): void { this.career = newCareer(); this.saveCareer(); store.remove(this.key('missions')); store.remove('auto.missions'); store.remove('bench.missions'); store.remove('world.missions'); }
 
   private hangarMenu(): void {
