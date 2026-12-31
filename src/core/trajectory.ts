@@ -114,16 +114,16 @@ export interface Patch {
   node: number;
 }
 
-/** Follow a ship forward through sphere-of-influence changes and planned burns. */
-export function predict(state: StateVec, bodyId: BodyId, t: number, nodes: ManeuverNode[], maxPatches = 6): Patch[] {
+/** Follow a ship forward through sphere-of-influence changes and planned burns. `done`: how many of the burns are behind it by then. */
+export function predict(state: StateVec, bodyId: BodyId, t: number, nodes: ManeuverNode[], maxPatches = 6, done = 0): Patch[] {
   const out: Patch[] = [];
   let body = BODIES[bodyId];
   let s = state;
   let now = t;
-  let ni = 0;
-  let nodeIdx = -1;
+  let ni = done;
+  let nodeIdx = done - 1;
   // A burn already under way continues from here.
-  if (nodes[0]?.rem && nodes[0].t <= t) {
+  if (!done && nodes[0]?.rem && nodes[0].t <= t) {
     s = { r: s.r, v: add(s.v, nodes[0].rem) };
     ni = 1;
     nodeIdx = 0;

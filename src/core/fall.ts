@@ -7,10 +7,10 @@ import { Orbit, StateVec } from './orbit';
 import { PART } from './parts';
 import { NO_ENGINE, engineAhead, meddled, rowOf, shed } from './pilot';
 import type { Sim } from './sim';
-import { falls } from './staging';
+import { BurnPhase, burnTime, falls, stageStats } from './staging';
 import { rawHeight } from './terrain';
-import { Patch, predict } from './trajectory';
-import { V3, addS, angleBetween, clamp, cross, dot, len, norm, scale, sub } from './vec';
+import { Patch, nodeVector, predict } from './trajectory';
+import { V3, add, addS, angleBetween, clamp, cross, dot, len, norm, scale, sub } from './vec';
 import { VPart, Vessel, dockLinks, makeVessel } from './vessel';
 
 /** How low the path is brought to come home from Tessel orbit. */
@@ -41,49 +41,67 @@ export function lastPiece(v: Vessel): VPart[] {
   return parts;
 }
 
-/** Drag area over mass for a ship falling tail first, m²/kg. */
-export function slowness(v: Vessel): number {
-  const parts = lastPiece(v);
+/** Drag area over mass for a ship falling tail first, m²/kg. `whole`: with everything it still carries. */
+export function slowness(v: Vessel, whole = false): number {
+  const parts = whole ? v.parts : lastPiece(v);
   const w = parts.length === v.parts.length ? v : makeVessel(0, '', parts.map((p) => ({ ...p })), [], v.body);
   return w.aero.reduce((s, a) => s + a.back, 0) / w.mass;
 }
 
+/** Gravity and drag on something falling at p with velocity w. */
+function pull(b: Body, p: V3, w: V3, slow: number): V3 {
+  const d = len(p);
+  const g = scale(p, -b.mu / d ** 3);
+  const rho = airDensity(b, d - b.radius);
+  if (rho <= 0) return g;
+  const air = sub(w, surfaceVel(b, p));
+  const s = len(air);
+  return addS(g, air, -0.5 * rho * s * slow * waveDrag(s));
+}
+/** The ground under p at time t, when p has reached it. */
+function touches(b: Body, p: V3, t: number): { at: V3; water: boolean } | null {
+  const alt = len(p) - b.radius;
+  if (alt >= b.maxTerrain) return null;
+  const at = norm(toFixed(b, p, t));
+  const h = rawHeight(b, at);
+  return alt <= Math.max(h, b.hasOcean ? 0 : -Infinity) ? { at, water: b.hasOcean && h < 0 } : null;
+}
+
+/** The way a ship takes, not turning with the world. */
+export interface Trace { pts: V3[]; t: number[] }
+const note = (w: Trace | undefined, r: V3, t: number): void => { if (w) { w.pts.push(r); w.t.push(t); } };
+function arc(w: Trace | undefined, o: Orbit, t0: number, t1: number): void {
+  if (w) for (let i = 0; i < 120; i++) { const t = t0 + ((t1 - t0) * i) / 120; note(w, o.stateAt(t).r, t); }
+}
+
 /** Follow a fall through the air to the ground. Null when it does not come down within a few passes. */
-export function fallFrom(b: Body, at: StateVec, t: number, slow: number): Spot | null {
-  const top = b.radius + (b.atmo ? b.atmo.top : 0);
+export function fallFrom(b: Body, at: StateVec, t: number, slow: number, way?: Trace): Spot | null {
+  if (!b.atmo) return fallBare(b, at, t, way);
+  const top = b.radius + b.atmo.top;
   let { r, v } = at;
   let most = 0;
-  const pull = (p: V3, w: V3): V3 => {
-    const d = len(p);
-    const air = sub(w, surfaceVel(b, p));
-    const s = len(air);
-    const rho = airDensity(b, d - b.radius);
-    return addS(scale(p, -b.mu / d ** 3), air, -0.5 * rho * s * slow * waveDrag(s));
-  };
   for (let pass = 0; pass < 5; pass++) {
     if (len(r) >= top - 1) {
       const o = new Orbit(b.mu, r, v, t);
       if (o.el.rp >= top - 500 || (o.el.ra > b.soi && dot(r, v) > 0)) return null;
       const s = o.timeAtRadius(top - 2, t, -1);
       if (Number.isNaN(s)) return null;
+      arc(way, o, t, s);
       ({ r, v } = o.stateAt(s));
       t = s;
     }
     for (let i = 0; i < 4000; i++) {
-      const alt = len(r) - b.radius;
-      if (alt >= (b.atmo?.top ?? 0)) break;
-      if (alt < b.maxTerrain) {
-        const u = norm(toFixed(b, r, t));
-        const h = rawHeight(b, u);
-        if (alt <= Math.max(h, b.hasOcean ? 0 : -Infinity)) return { at: u, t, water: b.hasOcean && h < 0, g: most };
-      }
-      const dt = alt < 12_000 ? 0.5 : 1;
-      const a1 = pull(r, v);
+      if (len(r) - b.radius >= b.atmo.top) break;
+      const hit = touches(b, r, t);
+      if (hit || i % 4 === 0) note(way, r, t);
+      if (hit) return { ...hit, t, g: most };
+      const dt = len(r) - b.radius < 12_000 ? 0.5 : 1;
+      const a1 = pull(b, r, v, slow);
       const g = len(addS(a1, r, b.mu / len(r) ** 3)) / 9.81;
       if (g > most) most = g;
       const r2 = addS(r, v, dt / 2);
       const v2 = addS(v, a1, dt / 2);
-      const a2 = pull(r2, v2);
+      const a2 = pull(b, r2, v2, slow);
       r = addS(r, v2, dt);
       v = addS(v, a2, dt);
       t += dt;
@@ -92,14 +110,168 @@ export function fallFrom(b: Body, at: StateVec, t: number, slow: number): Spot |
   return null;
 }
 
-/** Where the path the player is looking at ends, if it ends in air. */
-export function landingSpot(v: Vessel, path: Patch[]): (Spot & { body: Body; leg: number }) | null {
-  const p = path.at(-1);
-  if (!p) return null;
-  const b = BODIES[p.body];
-  if (!b.atmo || p.orbit.el.rp >= b.radius + b.atmo.top - 500) return null;
-  const s = fallFrom(b, p.orbit.stateAt(p.t0), p.t0, slowness(v));
-  return s && { ...s, body: b, leg: path.length - 1 };
+/** Without air the path itself leads to the ground, or into a hill on the way. */
+function fallBare(b: Body, at: StateVec, t: number, way?: Trace): Spot | null {
+  const o = new Orbit(b.mu, at.r, at.v, t);
+  const high = b.radius + b.maxTerrain;
+  if (o.el.rp >= high || !Number.isFinite(o.el.rp)) return null;
+  const back = !(o.el.ra > b.soi) || dot(at.r, at.v) < 0;
+  let s = t;
+  // A round orbit between the hills meets nothing new after a lap or so.
+  const last = t + (Number.isFinite(o.el.period) ? o.el.period * 2 : Infinity);
+  for (let i = 0; i < 6000 && s < last; i++) {
+    const { r, v } = o.stateAt(s);
+    if (len(r) > high + 1) {
+      // Above every hill: on to the next time it comes down.
+      if (!back) return null;
+      s = o.timeAtRadius(high, s, -1);
+      if (Number.isNaN(s)) return null;
+      s += 0.01;
+      continue;
+    }
+    const alt = len(r) - b.radius;
+    const dir = norm(toFixed(b, r, s));
+    const h = rawHeight(b, dir);
+    const gap = alt - (b.hasOcean ? Math.max(h, 0) : h);
+    if (gap <= 0) { arc(way, o, t, s); note(way, r, s); return { at: dir, water: b.hasOcean && h < 0, t: s, g: 0 }; }
+    s += clamp(clamp(gap * 0.6, 100, 3000) / len(v), 0.05, 20);
+  }
+  return null;
+}
+
+export interface Burnt { state: StateVec; t: number; /** where the ground came first */ hit: Spot | null; way: Trace; left: BurnPhase[] }
+/**
+ * A burn as it really goes: it takes time, the ship keeps falling meanwhile, and the ground may come first.
+ * The engine always points along what is left of the burn, as the maneuver hold does.
+ */
+export function burnOff(b: Body, at: StateVec, t: number, dv: V3, phases: BurnPhase[], slow: number): Burnt {
+  let { r, v } = at;
+  let rem = dv;
+  const left = phases.map((p) => ({ ...p }));
+  const way: Trace = { pts: [r], t: [t] };
+  const whole = burnTime(phases, len(dv));
+  const step = Math.max(0.25, (Number.isNaN(whole) ? phases.reduce((n, p) => n + p.time, 0) : whole) / 1500);
+  for (let i = 1; left.length && len(rem) > 1e-3 && i < 20_000; i++) {
+    const p = left[0];
+    // The last step of a tank, and of the burn itself, is as short as it has to be.
+    const need = (p.m0 * (1 - Math.exp(-len(rem) / p.veVac))) / p.mdot;
+    const dt = Math.min(step, p.time, need);
+    const m1 = p.m0 - p.mdot * dt;
+    const push = scale(rem, Math.min(1, (p.veVac * Math.log(p.m0 / m1)) / len(rem)));
+    const a1 = pull(b, r, v, slow);
+    const half = addS(addS(v, a1, dt / 2), push, 0.5);
+    r = addS(r, half, dt);
+    v = addS(addS(half, pull(b, r, half, slow), dt / 2), push, 0.5);
+    t += dt;
+    rem = sub(rem, push);
+    p.m0 = m1;
+    p.time -= dt;
+    if (p.time < 1e-6) left.shift();
+    const hit = touches(b, r, t);
+    if (hit || i % 12 === 0) note(way, r, t);
+    if (hit) return { state: { r, v }, t, hit: { ...hit, t, g: 0 }, way, left };
+    if (need <= dt) break;
+  }
+  if (way.t.at(-1)! < t) note(way, r, t);
+  return { state: { r, v }, t, hit: null, way, left };
+}
+
+/** Where the ship meets the ground. */
+export interface Landing extends Spot {
+  body: Body;
+  /** which part of the path ends there, or -1 when it is a burn that ends there */
+  leg: number;
+  way: Trace;
+  /** `now`: nothing else is planned. `burn`: once the planned burns are done. `late`: before they are. */
+  when: 'now' | 'burn' | 'late';
+}
+
+/** Where the path the player is looking at ends, if it ends on the ground. */
+export function landingSpot(v: Vessel, path: Patch[], when: Landing['when'] = 'now'): Landing | null {
+  for (let i = 0; i < path.length; i++) {
+    const p = path[i];
+    const b = BODIES[p.body];
+    if (p.orbit.el.rp >= b.radius + (b.atmo ? b.atmo.top - 500 : b.maxTerrain)) continue;
+    const at = p.orbit.stateAt(p.t0);
+    const way: Trace = { pts: [], t: [] };
+    // Already in the air, what is there is what falls. From space, the stages that are not needed go first.
+    const slow = b.atmo ? slowness(v, i === 0 && len(at.r) < b.radius + b.atmo.top) : 0;
+    const s = fallFrom(b, at, p.t0, slow, way);
+    // What comes after the ground does not count, and what comes before it does.
+    if (s && (s.t < p.t1 || (i === path.length - 1 && p.end !== 'maneuver'))) return { ...s, body: b, leg: i, way, when };
+  }
+  return null;
+}
+
+export interface Ahead {
+  patches: Patch[];
+  /** the burn under way, or the last one before the ground */
+  burn: Trace | null;
+  /** the part of the path that burn follows from, or -1 when it starts at the ship */
+  after: number;
+  spot: Landing | null;
+}
+/**
+ * Everything the map draws of the ship's future. Planned burns bend the path in one place, as the plan was made.
+ * Only when the ship comes down is it drawn with burns that take their time, because then it matters where they end.
+ */
+export function lookAhead(s: Sim, max = 7): Ahead {
+  const v = s.ship;
+  const { nodes } = s;
+  let phases = nodes.length ? stageStats(v.parts, v.stages, 1, 0, true).phases : [];
+  const engines = phases.length > 0;
+  const whole = nodes.length ? slowness(v, true) : 0;
+  let state = s.state();
+  let b = s.body;
+  let t = s.time;
+  let i = 0;
+  let burn: Trace | null = null;
+  const n = nodes[0];
+  if (n?.rem && (s.thrusting() || s.nodeStart(n) <= t + 0.5)) {
+    if (engines) {
+      const r = burnOff(b, state, t, n.rem, phases, whole);
+      burn = r.way;
+      if (r.hit) return { patches: [], burn, after: -1, spot: { ...r.hit, body: b, leg: -1, way: r.way, when: 'late' } };
+      ({ state, t, left: phases } = r);
+    // Small thrusters can still finish it. Without them it will never be done.
+    } else if (s.rcsForce() > 0) state = { r: state.r, v: add(state.v, n.rem) };
+    i = 1;
+  }
+  const plan = predict(state, b.id, t, nodes, max, i);
+  const none: Ahead = { patches: plan, burn, after: -1, spot: null };
+  let after = -1;
+  for (let path = plan; ; path = predict(state, b.id, t, nodes, max, i)) {
+    const next = nodes[i];
+    const ahead = !!next && next.t >= t;
+    const k = path.findIndex((p) => p.end === 'maneuver');
+    const spot = landingSpot(v, k < 0 ? path : path.slice(0, k + 1), ahead ? 'late' : i > 0 ? 'burn' : 'now');
+    if (spot) {
+      if (path === plan) return { patches: plan.slice(0, spot.leg + 1), burn, after, spot };
+      const head = plan.slice(0, after + 1);
+      return { patches: [...head, ...path.slice(0, spot.leg + 1)], burn, after, spot: { ...spot, leg: head.length + spot.leg } };
+    }
+    if (k < 0) return none;
+    // A long burn starts well before its place on the path, and a ship that is low may not have that long.
+    const leg = path[k];
+    b = BODIES[leg.body];
+    const dv = next.rem ?? nodeVector(next, leg.orbit.stateAt(next.t));
+    after = plan.findIndex((p) => p.end === 'maneuver' && Math.abs(p.t1 - next.t) < 0.01);
+    if (after < 0) return none;
+    if (engines) {
+      const long = burnTime(phases, len(dv));
+      const go = Math.max(leg.t0, next.t - (Number.isNaN(long) ? 0 : long / 2));
+      const r = burnOff(b, leg.orbit.stateAt(go), go, dv, phases, whole);
+      burn = r.way;
+      if (r.hit) return { patches: plan.slice(0, after + 1), burn, after, spot: { ...r.hit, body: b, leg: -1, way: r.way, when: 'late' } };
+      ({ state, t, left: phases } = r);
+    } else {
+      const at = leg.orbit.stateAt(next.t);
+      burn = null;
+      state = { r: at.r, v: add(at.v, dv) };
+      t = next.t;
+    }
+    i++;
+  }
 }
 
 /** Metres over the ground between a place on Tessel and the launch site. */

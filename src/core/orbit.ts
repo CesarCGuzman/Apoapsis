@@ -42,16 +42,26 @@ export function propagate(mu: number, r0: V3, v0: V3, dtIn: number): StateVec {
   if (alpha * r0n > 1e-6) {
     chi = sm * dt * alpha;
   } else if (alpha * r0n < -1e-6) {
-    const a = 1 / alpha;
-    const sg = Math.sign(dt);
-    const arg = (-2 * mu * alpha * dt) / (rv + sg * Math.sqrt(-mu * a) * (1 - r0n * alpha));
-    chi = arg > 1 ? sg * Math.sqrt(-a) * Math.log(arg) : (sm * dt) / r0n;
+    // Solve the hyperbola's own time equation first. Guesses made without it can be so far off that everything overflows.
+    const a = -1 / alpha;
+    const e = Math.sqrt(1 + len(cross(r0, v0)) ** 2 / (mu * a));
+    const H0 = Math.asinh(rv / Math.sqrt(mu * a) / e);
+    const M = e * Math.sinh(H0) - H0 + (sm * dt) / a ** 1.5;
+    let H = Math.asinh(M / e);
+    let far = Math.asinh((M + Math.sign(M) * (Math.abs(H) + 40)) / e);
+    for (let i = 0; i < 60; i++) {
+      const f = e * Math.sinh(H) - H - M;
+      if (f * Math.sign(M) < 0) { const n = H - f / (e * Math.cosh(H) - 1); H = Number.isFinite(n) && Math.abs(n) < Math.abs(far) ? n : (H + far) / 2; }
+      else { far = H; const n = H - f / (e * Math.cosh(H) - 1); if (!(Math.abs(n - H) > 1e-9)) break; H = n; }
+    }
+    chi = (H - H0) * Math.sqrt(a);
   } else {
     chi = (sm * dt) / r0n;
   }
 
-  let lo = -Infinity;
-  let hi = Infinity;
+  // chi has the sign of dt.
+  let lo = dt > 0 ? 0 : -Infinity;
+  let hi = dt > 0 ? Infinity : 0;
   let r = r0n;
   let psi = 0;
   let c2 = 0.5;
@@ -63,7 +73,7 @@ export function propagate(mu: number, r0: V3, v0: V3, dtIn: number): StateVec {
     ({ c2, c3 } = stumpff(psi));
     r = chi2 * c2 + k * chi * (1 - psi * c3) + r0n * (1 - psi * c2);
     const f = chi2 * chi * c3 + k * chi2 * c2 + r0n * chi * (1 - psi * c3) - sm * dt;
-    if (f > 0) hi = chi;
+    if (Number.isNaN(f) ? chi > 0 : f > 0) hi = chi;
     else lo = chi;
     let next = chi - f / r;
     if (!Number.isFinite(next) || next <= lo || next >= hi) {

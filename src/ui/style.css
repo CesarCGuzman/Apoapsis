@@ -173,6 +173,7 @@ b, .num { font-variant-numeric: tabular-nums; }
 .mark.flip span { transform: translateX(calc(-100% - 1.4rem)); }
 .mark.spot i { width: 0.8rem; height: 0.8rem; margin: -0.4rem 0 0 -0.4rem; background: transparent; border: 0.16rem solid #ffd36b; box-shadow: 0 0 0 0.1rem var(--ink); }
 .mark.spot { z-index: 3; }
+#ui.touch .mark.spot span { white-space: normal; width: max-content; max-width: 11rem; line-height: 1.2; }
 .mark.spot span { color: #ffe3a0; }
 .mark.hangar i { border-radius: 0.1rem; background: var(--cream); }
 .mark.body { font-size: 0.98rem; }

@@ -1,16 +1,17 @@
 /** The orbital map: the same worlds seen from far away, with paths, markers and burn handles drawn over them. */
 import * as THREE from 'three';
-import { BODIES, BodyId, MOONS, SITE_DIR, bodyState, toInertial } from '../core/bodies';
+import { BODIES, BodyId, MOONS, SITE_DIR, bodyState, spinAngle, toInertial } from '../core/bodies';
 import { AutoMode, trips } from '../core/auto';
 import { isBolt, isFlag } from '../core/crew';
-import { away, fromHangar, landingSpot } from '../core/fall';
+import { Ahead, Landing, away, fromHangar, lookAhead } from '../core/fall';
 import { keepOut, roundTrip, standClear } from '../core/lookout';
 import { Odd, charted } from '../core/odd';
 import { Orbit } from '../core/orbit';
+import { rawHeight } from '../core/terrain';
 import { Offer, offers } from '../core/planner';
 import { Sim, Target } from '../core/sim';
 import { ManeuverNode, Patch, closestApproach, closestPass, nodeSize, orbitAxes, predict } from '../core/trajectory';
-import { V3, add, addS, clamp, dist as gap, len, norm, scale, sub, v3 } from '../core/vec';
+import { V3, add, addS, clamp, dist as gap, len, norm, rotY, scale, sub, v3 } from '../core/vec';
 import { PathLine, Sampled, samplePath } from '../render/paths';
 import type { WorldView } from '../render/world';
 import { dist, flag, h, span, speed, text } from '../ui/dom';
@@ -109,6 +110,8 @@ export class MapView {
   private offerKey = '';
   /** path of the target ship */
   private mate = new PathLine(MATE, 1.8, false);
+  /** the burn under way */
+  private burnLine = new PathLine(PLANNED, 2.4, false, true);
   private focusBtns = new Map<Focus, HTMLButtonElement>();
   private down: { x: number; y: number } | null = null;
   private mouse: { x: number; y: number } | null = null;
@@ -173,7 +176,7 @@ export class MapView {
       return b;
     };
     this.tgt = tgt;
-    this.group.add(this.mate.group);
+    this.group.add(this.mate.group, this.burnLine.group);
     const line = (axis: Axis, name: string, glyph: string): HTMLElement => {
       const f = h('input', { type: 'text', inputmode: 'decimal', class: 'num', 'aria-label': `${name} delta-v, metres per second` });
       f.addEventListener('change', () => {
@@ -403,6 +406,7 @@ export class MapView {
     for (const l of this.legs) l.line.dispose();
     for (const l of this.moonLines) l.dispose();
     this.mate.dispose();
+    this.burnLine.dispose();
     this.layer.remove();
     this.panel.remove();
   }
@@ -533,7 +537,7 @@ export class MapView {
           const k = L > 0 ? clamp(((x - ps.x) * dx + (y - ps.y) * dy) / L, 0, 1) : 0;
           const d = Math.hypot(ps.x + dx * k - x, ps.y + dy * k - y);
           const at = t[i - 1] + (t[i] - t[i - 1]) * k;
-          if (d < near && at > this.sim.time + 1) { near = d; hit = { t: at, at: add(l.base, l.patch.orbit.stateAt(at).r) }; }
+          if (d < near && at > this.sim.time + 1) { near = d; hit = { t: at, at: this.spot && this.legs[this.spot.leg] === l ? add(l.base, addS(scale(pts[i - 1], 1 - k), pts[i], k)) : add(l.base, l.patch.orbit.stateAt(at).r) }; }
         }
         if (s) { x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); }
         ps = s;
@@ -629,10 +633,28 @@ export class MapView {
     if (label && !clash) this.placed.push(box);
   }
 
+  /** The way down, bent little by little so that it ends at the place on the ground as the world stands at time `at`. */
+  private landed(q: Landing, at: number): V3[] {
+    const { pts, t } = q.way;
+    const span = Math.max(1, Math.min(q.t - t[0], 600));
+    return pts.map((p, i) => {
+      const w = clamp(1 - (q.t - t[i]) / span, 0, 1);
+      const a = (spinAngle(q.body, at) - spinAngle(q.body, q.t)) % (Math.PI * 2);
+      return rotY(p, Math.atan2(Math.sin(a), Math.cos(a)) * w * w * (3 - 2 * w));
+    });
+  }
+
   private rebuild(): void {
     const s = this.sim;
     const flying = !s.ship.rest && !s.over && s.ship.parts.length > 0;
-    this.patches = flying ? predict(s.state(), s.ship.body, s.time, s.nodes, 7) : [];
+    const from = performance.now();
+    const sight: Ahead = flying ? isBolt(s.ship) ? { patches: predict(s.state(), s.ship.body, s.time, s.nodes, 7), burn: null, after: -1, spot: null } : lookAhead(s) : { patches: [], burn: null, after: -1, spot: null };
+    this.rebuilt = performance.now();
+    this.cost = this.rebuilt - from;
+    this.stale = false;
+    this.patches = sight.patches;
+    this.spot = sight.spot;
+    const spot = this.spot;
     while (this.legs.length) this.legs.pop()!.line.dispose();
     let left = false;
     let ghosts = 0;
@@ -643,7 +665,9 @@ export class MapView {
       const base = p.body === 'tessel' ? v3() : bodyState(BODIES[p.body], ghost ? p.t0 : s.time).r;
       const color = ghost || (left && p.body === 'tessel') ? AWAY : p.node >= 0 ? PLANNED : CURRENT;
       const line = new PathLine(color, p.node >= 0 ? 2.4 : 2.8, p.node < 0 && !left, p.node >= 0 || left);
-      const path = samplePath(p.orbit, p.t0, Math.max(p.t1, p.t0 + 0.5), p.end === 'closed' ? 256 : 180);
+      const ends = spot && spot.leg === i ? spot : null;
+      // Nothing is ahead of a ship that has landed: the line stops at the ground, and so do the places for a burn.
+      const path = ends && ends.way.pts.length > 1 ? { pts: this.landed(ends, ghost ? p.t0 : s.time), t: ends.way.t } : samplePath(p.orbit, p.t0, Math.max(p.t1, p.t0 + 0.5), p.end === 'closed' ? 256 : 180);
       line.set(path.pts, p.node >= 0 || left);
       line.resize(this.size.w, this.size.h);
       this.group.add(line.group);
@@ -655,6 +679,10 @@ export class MapView {
         g.userData.at = base;
       }
     });
+    // The burn belongs to the world where it happens, which may be one the ship has yet to reach.
+    this.burnFrom = this.legs[sight.after] ?? null;
+    this.burnLine.group.visible = !!sight.burn;
+    if (sight.burn) this.burnLine.set(spot?.leg === -1 ? this.landed(spot, this.burnFrom?.ghost ? this.burnFrom.patch.t0 : s.time) : sight.burn.pts, true);
     const t = s.targetShip();
     this.mateOrbit = t && !t.rest ? new Orbit(BODIES[t.body].mu, t.pos, t.vel, s.time) : null;
     if (t && this.mateOrbit) {
@@ -663,25 +691,25 @@ export class MapView {
       this.mate.set(samplePath(this.mateOrbit, s.time, s.time + (stay ? P : 40_000), 220).pts);
       this.mate.resize(this.size.w, this.size.h);
     }
-    // The fall through air costs more to work out than the path, so while a handle is pulled it follows a little behind.
-    const now = performance.now();
-    if (now - this.spotAt > 200 || !this.patches.length) { this.spotAt = now; this.spot = isBolt(s.ship) ? null : landingSpot(s.ship, this.patches); this.stale = false; }
     this.dash();
   }
-  private spot: ReturnType<typeof landingSpot> = null;
-  private spotAt = 0;
+  private spot: Landing | null = null;
+  /** the part of the path that the drawn burn follows from; null when it starts at the ship */
+  private burnFrom: Leg | null = null;
+  private rebuilt = 0;
+  private cost = 0;
   /** what the logbook knows, for the marks of odd things */
   book: ReadonlySet<string> = new Set();
   odds: Odd[] = [];
   private mateOrbit: Orbit | null = null;
   /** Keep dashes the same size on screen whatever the zoom. */
-  private dash(): void { for (const l of this.legs) l.line.dash(this.distNow * 0.014); }
+  private dash(): void { for (const l of [this.burnLine, ...this.legs.map((q) => q.line)]) l.dash(this.distNow * 0.014); }
 
   frame(dt: number, w: number, hgt: number, time: number, shipPos: V3, budget: number, wind: number): void {
     const s = this.sim;
     if (w !== this.size.w || hgt !== this.size.h) {
       this.size = { w, h: hgt };
-      for (const l of [...this.legs.map((q) => q.line), ...this.moonLines, this.mate]) l.resize(w, hgt);
+      for (const l of [...this.legs.map((q) => q.line), ...this.moonLines, this.mate, this.burnLine]) l.resize(w, hgt);
     }
     // Pulling a handle works like a spring: the further out, the faster the burn grows.
     if (this.pull && this.node) {
@@ -694,7 +722,8 @@ export class MapView {
     const key = `${s.nodes.map((n) => [n.t, n.pro, n.nrm, n.rad, n.rem ? 1 : 0].join()).join('|')}/${s.ship.body}/${s.target}/${s.over}/${!!s.ship.rest}`;
     if (key !== this.key) { this.key = key; this.stale = true; }
     const every = s.rails && !s.nodes[0]?.rem ? 0.5 : 0.12;
-    if (this.stale || this.clock - this.lastPredict > every) { this.lastPredict = this.clock; this.rebuild(); }
+    // While a handle is pulled it is worked out anew for each picture, or less often where that takes long.
+    if ((this.stale && performance.now() - this.rebuilt > this.cost * 3) || this.clock - this.lastPredict > every) { this.lastPredict = this.clock; this.rebuild(); }
 
     // ---- camera
     if (s.ship.body !== this.at) this.moved();
@@ -746,6 +775,7 @@ export class MapView {
       const o = sub(l.base, this.origin);
       l.line.group.position.set(o.x, o.y, o.z);
     }
+    { const o = sub(this.burnFrom?.base ?? this.abs(s.ship.body, v3(), time), this.origin); this.burnLine.group.position.set(o.x, o.y, o.z); }
     for (const l of this.moonLines) l.group.position.set(-this.origin.x, -this.origin.y, -this.origin.z);
     const T = s.targetShip();
     this.mate.group.visible = !!T && !T.rest;
@@ -779,24 +809,30 @@ export class MapView {
       const b = BODIES[p.body];
       const plan = p.node >= 0 ? ' plan' : l.ghost || this.legs[i - 1]?.ghost ? ' away' : '';
       const lab = (id: string, at: number, txt: string, cls = ''): void => this.mark(`${id}${i}`, add(l.base, o.stateAt(at).r), txt, `apsis${plan}${cls}`);
+      const ends = this.spot?.leg === i ? this.spot : null;
       const inside = (t: number): boolean => !Number.isNaN(t) && (t <= p.t1 || p.end === 'closed');
-      if (p.end === 'encounter') lab('enc', p.t1, `Meets ${BODIES[this.patches[i + 1]?.body ?? 'cinder'].name} in ${span(p.t1 - time)}`, ' event');
+      if (p.end === 'encounter' && !ends) lab('enc', p.t1, `Meets ${BODIES[this.patches[i + 1]?.body ?? 'cinder'].name} in ${span(p.t1 - time)}`, ' event');
       const ta = o.nextAp(p.t0);
-      if (inside(ta) && o.el.ra < b.soi) lab('ap', ta, `Ap ${dist(o.el.ra - b.radius)}`);
+      if (inside(ta) && (!ends || ta < ends.t) && o.el.ra < b.soi) lab('ap', ta, `Ap ${dist(o.el.ra - b.radius)}`);
       const tp = o.nextPe(p.t0);
       if (inside(tp) && o.el.rp > b.radius) lab('pe', tp, `Pe ${dist(o.el.rp - b.radius)}`);
-      if (p.end === 'escape') lab('esc', p.t1, `Leaves ${b.name} in ${span(p.t1 - time)}`, ' event');
+      if (p.end === 'escape' && !ends) lab('esc', p.t1, `Leaves ${b.name} in ${span(p.t1 - time)}`, ' event');
       if (p.end === 'impact' && !(this.spot && this.spot.leg === i)) lab('hit', p.t1, i === 0 && s.body.atmo && s.altitude < s.body.atmo.top ? 'Comes down here' : `Hits ${b.name} in ${span(p.t1 - time)}`, ' event');
       if (l.ghost) this.mark(`ghost${i}`, add(l.base, v3(0, -b.radius * 1.05, 0)), `${b.name} on arrival`, 'under');
     });
-    if (this.spot && !s.over && this.legs[this.spot.leg]) {
-      const { at, body, water } = this.spot;
-      const l = this.legs[this.spot.leg];
-      const on = (d: V3): V3 => add(l.base, toInertial(body, scale(d, body.radius * 1.002), l.ghost ? l.patch.t0 : time));
+    const q = this.spot;
+    const down = q && (q.leg < 0 ? this.burnFrom : this.legs[q.leg]);
+    if (q && !s.over && (down || q.leg < 0)) {
+      const { at, body, water } = q;
+      const base = down ? down.base : bodyState(body, time).r;
+      const on = (d: V3): V3 => add(base, toInertial(body, scale(d, body.radius), down?.ghost ? down.patch.t0 : time));
       const home = body.id === 'tessel';
       const gap = fromHangar(at);
-      this.mark('spot', on(at), `Lands here${water ? ', in the sea' : ''}${home ? `, ${away(gap)}` : ''}`, 'spot');
-      if (home && gap > 1000) this.mark('hangar', on(SITE_DIR), 'Hangar', 'hangar');
+      const lands = body.atmo ? 'Lands here' : `Hits ${body.name} in ${span(q.t - time)}`;
+      const say = lands + (q.when === 'late' ? ' before the burn is done' : q.when === 'burn' ? ' after the burn' : '');
+      const high = body.radius * 1.002 + Math.max(0, rawHeight(body, at));
+      this.mark('spot', on(scale(at, high / body.radius)), `${say}${water ? ', in the sea' : ''}${home ? `, ${away(gap)}` : ''}`, 'spot');
+      if (home && gap > 1000) this.mark('hangar', on(scale(SITE_DIR, 1.002)), 'Hangar', 'hangar');
     }
     const at = this.focus === 'next' ? this.nextLeg()?.patch.body ?? s.ship.body : s.ship.body;
     for (const o of this.odds) {

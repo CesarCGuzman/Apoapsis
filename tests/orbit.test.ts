@@ -21,6 +21,19 @@ function shipAt(r: V3, v: V3, body: 'tessel' | 'cinder' | 'wisp' = 'tessel'): Si
 }
 
 describe('Kepler propagation', () => {
+  test('fast, steep passes stay finite and keep their energy', () => {
+    let seed = 7;
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const b of [BODIES.tessel, BODIES.cinder, BODIES.wisp]) for (let i = 0; i < 6000; i++) {
+      const d = b.radius * (1 + rnd() ** 2 * 20);
+      const speed = Math.sqrt((2 * b.mu) / d) * (1.001 + rnd() * 3);
+      const a = Math.PI * (1 - rnd() ** 3 * 0.5);
+      const o = propagate(b.mu, v3(d, 0, 0), v3(Math.cos(a) * speed, Math.sin(a) * speed, 0), (3 * rnd() * d) / speed);
+      const E = speed ** 2 / 2 - b.mu / d;
+      const miss = Math.abs(len(o.v) ** 2 / 2 - b.mu / len(o.r) - E) / (E + b.mu / Math.min(d, len(o.r)));
+      expect(miss).toBeLessThan(1e-3);
+    }
+  });
   test('a circular orbit stays stable for 100 laps in the running simulation', () => {
     const c = circularState(T.mu, T.radius + 100_000);
     const s = shipAt(c.r, c.v);
