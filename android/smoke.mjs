@@ -42,12 +42,14 @@ try {
   console.log(start());
   await wait(6000);
   // A WebView that is too old gets a card first.
-  sh('uiautomator dump /sdcard/ui.xml');
-  const seen = sh('cat /sdcard/ui.xml');
+  // There is nothing to read when the game itself is showing: it never stops moving, so this tool gives up.
+  let seen = '';
+  try { sh('uiautomator dump /sdcard/ui.xml'); seen = sh('cat /sdcard/ui.xml'); } catch { /* the game is showing */ }
   shot('0-first');
-  if (seen.includes('Try anyway')) {
+  const old = /try anyway/i.test(seen);
+  if (old) {
     console.log('This WebView is too old, and the app says so.');
-    const m = /text="(?:Try anyway|TRY ANYWAY)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i.exec(seen);
+    const m = /text="try anyway"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i.exec(seen);
     sh(`input tap ${(+m[1] + +m[3]) / 2} ${(+m[2] + +m[4]) / 2}`);
     await wait(5000);
   }
@@ -97,7 +99,7 @@ try {
   await wait(1500);
   start();
   await wait(5000);
-  if (seen.includes('Try anyway')) { sh('input keyevent 61; input keyevent 61; input keyevent 66'); await wait(4000); }
+  if (old) { sh('input keyevent 61; input keyevent 61; input keyevent 66'); await wait(4000); }
   js = await page();
   await until('the game again', () => js('!!(window.game && apoapsis.screen)'), 90);
   await wait(2500);

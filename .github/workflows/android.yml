@@ -85,7 +85,9 @@ jobs:
           tail -60 emulator.log
           exit 1
       - name: Play
-        run: PATH=$ANDROID_HOME/platform-tools:$PATH node android/smoke.mjs out/apk/debug/app-debug.apk
+        run: |
+          command -v convert || sudo apt-get install -y imagemagick > /dev/null
+          PATH=$ANDROID_HOME/platform-tools:$PATH node android/smoke.mjs out/apk/debug/app-debug.apk
       - if: always()
         uses: actions/upload-artifact@v7
         with:

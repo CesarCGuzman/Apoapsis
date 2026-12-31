@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> picking;
     private String saving;
+    /** Shown in place of the game when the web view is missing or too old. */
+    private AlertDialog sorry;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -59,10 +61,10 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         PackageInfo made = WebView.getCurrentWebViewPackage();
         if (made == null) {
-            new AlertDialog.Builder(this).setTitle(R.string.old_title).setMessage(R.string.none_text).setCancelable(false)
+            sorry = new AlertDialog.Builder(this).setTitle(R.string.old_title).setMessage(R.string.none_text).setCancelable(false)
                 .setPositiveButton(R.string.close, (d, w) -> finish()).show();
         } else if (major(made.versionName) < OLDEST) {
-            new AlertDialog.Builder(this).setTitle(R.string.old_title).setMessage(R.string.old_text).setCancelable(false)
+            sorry = new AlertDialog.Builder(this).setTitle(R.string.old_title).setMessage(R.string.old_text).setCancelable(false)
                 .setPositiveButton(R.string.old_update, (d, w) -> { update(made.packageName); finish(); })
                 .setNegativeButton(R.string.old_try, (d, w) -> show()).show();
         } else show();
@@ -139,6 +141,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (sorry != null) sorry.dismiss();
         if (web != null) web.destroy();
         super.onDestroy();
     }
