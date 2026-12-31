@@ -1,7 +1,8 @@
 /** Procedural models for every part, built once per type and shared. */
 import * as THREE from 'three';
+import { COATS } from '../core/coats';
 import { PART, PartDef } from '../core/parts';
-import { C, Model, Profile, at, boltModel, vec } from './build';
+import { C, Model, Profile, at, boltModel, vec, washed } from './build';
 
 const SEG = 20;
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -311,24 +312,27 @@ function build(id: string): Model {
   return m;
 }
 
-export function partGeometry(id: string): THREE.BufferGeometry {
-  let g = cache.get(id);
+/** Look a shape up in some paint, making it the first time. */
+function kept(key: string, coat: number, make: () => Model): THREE.BufferGeometry {
+  const k = coat ? `${key}#${coat}` : key;
+  let g = cache.get(k);
   if (!g) {
-    g = build(id).build();
-    cache.set(id, g);
+    g = washed(COATS[coat]?.swap ?? {}, make).build();
+    cache.set(k, g);
   }
   return g;
 }
+export const partGeometry = (id: string, coat = 0): THREE.BufferGeometry => kept(id, coat, () => build(id));
 
-const COATS: [number, number][] = [[C.orange, C.teal], [C.teal, C.mustard], [C.mustard, C.red], [C.cream, C.orange], [C.red, C.cream], [C.steel, C.mustard]];
+const SUITS: [number, number][] = [[C.orange, C.teal], [C.teal, C.mustard], [C.mustard, C.red], [C.cream, C.orange], [C.red, C.cream], [C.steel, C.mustard]];
 /** A Bolt in its own colours, always the same for the same name. */
 export function boltGeometry(name: string): THREE.BufferGeometry {
   let n = 7;
   for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) % 9973;
-  const k = n % COATS.length;
+  const k = n % SUITS.length;
   let g = cache.get(`bolt:${k}`);
   if (!g) {
-    const m = new Model().add(boltModel(...COATS[k]), at(0, -0.32, 0));
+    const m = new Model().add(boltModel(...SUITS[k]), at(0, -0.32, 0));
     // The jetpack.
     m.box(0.12, 0.24, 0.24, C.dark, -0.2, 0.03, 0).cyl(0.05, 0.05, 0.24, C.cream, -0.25, 0.04, 0.07, 8).cyl(0.05, 0.05, 0.24, C.cream, -0.25, 0.04, -0.07, 8);
     g = m.build();
@@ -337,55 +341,37 @@ export function boltGeometry(name: string): THREE.BufferGeometry {
   return g;
 }
 /** The rolling part of a rover wheel. Turns about its own Z axis. */
-export function tyreGeometry(r: number): THREE.BufferGeometry {
-  let g = cache.get('tyre');
-  if (!g) {
+export function tyreGeometry(r: number, coat = 0): THREE.BufferGeometry {
+  return kept('tyre', coat, () => {
     const m = new Model();
     m.geo(new THREE.TorusGeometry(r - 0.09, 0.09, 8, 18), C.dark).cyl(r - 0.12, r - 0.12, 0.09, C.cream, 0, 0, 0, 12, 0, 0, Math.PI / 2).cyl(0.07, 0.07, 0.16, C.orange, 0, 0, 0, 8, 0, 0, Math.PI / 2);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; m.box(0.03, 0.05, 0.17, C.brown, Math.cos(a) * r, Math.sin(a) * r, 0, 0, a + Math.PI / 2); }
-    g = m.build();
-    cache.set('tyre', g);
-  }
-  return g;
+    return m;
+  });
 }
 
 /** Unit-length landing leg strut along +Y, stretched and aimed at the foot by the vessel view. */
-export function legGeometry(): THREE.BufferGeometry {
-  let g = cache.get('leg:strut');
-  if (!g) {
-    g = new Model().cyl(0.055, 0.075, 0.62, C.cream, 0, 0.31, 0, 8).cyl(0.04, 0.04, 0.42, C.steel, 0, 0.79, 0, 8).build();
-    cache.set('leg:strut', g);
-  }
-  return g;
+export function legGeometry(coat = 0): THREE.BufferGeometry {
+  return kept('leg:strut', coat, () => new Model().cyl(0.055, 0.075, 0.62, C.cream, 0, 0.31, 0, 8).cyl(0.04, 0.04, 0.42, C.steel, 0, 0.79, 0, 8));
 }
-export function footGeometry(): THREE.BufferGeometry {
-  let g = cache.get('leg:foot');
-  if (!g) {
-    g = new Model().lathe([[0, 0, C.dark], [0.24, 0, C.orange], [0.21, 0.07, C.dark], [0.07, 0.13, C.dark], [0, 0.14, C.dark]], 12).build();
-    cache.set('leg:foot', g);
-  }
-  return g;
+export function footGeometry(coat = 0): THREE.BufferGeometry {
+  return kept('leg:foot', coat, () => new Model().lathe([[0, 0, C.dark], [0.24, 0, C.orange], [0.21, 0.07, C.dark], [0.07, 0.13, C.dark], [0, 0.14, C.dark]], 12));
 }
 
 /** Cylindrical fairing that hides an upper-stage engine sitting on a decoupler. */
-export function shroudGeometry(r0: number, r1: number, h: number): THREE.BufferGeometry {
-  const key = `shroud:${r0}:${r1}:${h}`;
-  let g = cache.get(key);
-  if (!g) {
+export function shroudGeometry(r0: number, r1: number, h: number, coat = 0): THREE.BufferGeometry {
+  return kept(`shroud:${r0}:${r1}:${h}`, coat, () => {
     const m = new Model();
     const at2 = (k: number): number => r0 + (r1 - r0) * k;
     m.lathe([[at2(0) + 0.004, 0, C.brown], [at2(0.08) + 0.012, h * 0.08, C.ivory], [at2(0.46) + 0.012, h * 0.46, C.orange], [at2(0.54) + 0.012, h * 0.54, C.ivory], [at2(0.94) + 0.012, h * 0.94, C.brown], [at2(1) + 0.004, h, C.brown]], SEG);
     m.lathe([[at2(1) - 0.02, h, C.dark], [at2(0) - 0.02, 0, C.dark]], SEG);
-    g = m.build();
-    cache.set(key, g);
-  }
-  return g;
+    return m;
+  });
 }
 
 /** Parachute canopy of unit radius, opening downwards. */
-export function canopyGeometry(): THREE.BufferGeometry {
-  let g = cache.get('canopy');
-  if (!g) {
+export function canopyGeometry(coat = 0): THREE.BufferGeometry {
+  return kept('canopy', coat, () => {
     const p: Profile = [];
     for (let i = 0; i <= 6; i++) {
       const a = (i / 6) * (Math.PI / 2) * 0.98;
@@ -395,8 +381,6 @@ export function canopyGeometry(): THREE.BufferGeometry {
     const stripes = (i: number): number => (Math.floor(i / 2) % 2 ? C.orange : C.cream);
     m.lathe(p, 24, undefined, stripes);
     m.lathe([...p].reverse(), 24, undefined, (i) => (Math.floor(i / 2) % 2 ? C.rust : C.ivory));
-    g = m.build();
-    cache.set('canopy', g);
-  }
-  return g;
+    return m;
+  });
 }

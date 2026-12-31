@@ -27,6 +27,13 @@ export const C = {
 export type Profile = [r: number, y: number, color: number][];
 
 const tmp = new THREE.Color();
+let wash: Map<number, number> | null = null;
+/** Build something with some of the palette swapped for other colours. */
+export function washed<T>(swap: Partial<Record<keyof typeof C, number>>, make: () => T): T {
+  const was = wash;
+  wash = new Map(Object.entries(swap).map(([k, v]) => [C[k as keyof typeof C], v]));
+  try { return make(); } finally { wash = was; }
+}
 
 export class Model {
   private pos: number[] = [];
@@ -34,7 +41,7 @@ export class Model {
 
   tri(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, color: number, shade = 1): this {
     this.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-    tmp.setHex(color, THREE.SRGBColorSpace);
+    tmp.setHex(wash?.get(color) ?? color, THREE.SRGBColorSpace);
     for (let i = 0; i < 3; i++) this.col.push(tmp.r * shade, tmp.g * shade, tmp.b * shade);
     return this;
   }

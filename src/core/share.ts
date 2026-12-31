@@ -16,7 +16,8 @@ const pack = (s: string): string => {
 const unpack = (s: string): string => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
 
 /**
- * [name, custom, part names, parts, stages]. A part is [kind, parent, joint, x, y, z, yaw, twin group],
+ * [name, custom, part names, parts, stages]. A part is [kind, parent, joint, x, y, z, yaw, twin group, paint], the paint
+ * only when it is not the usual one,
  * in millimetres and ten-thousandths of a radian; the joint is 0 for the first part, 1 for the side, or 2 to 5 for the stack.
  */
 export function rocketCode(design: Design): string {
@@ -27,7 +28,7 @@ export function rocketCode(design: Design): string {
   const mm = (x: number): number => Math.round(x * 1000);
   return HEAD + pack(JSON.stringify([
     d.name, d.custom ? 1 : 0, kinds,
-    d.parts.map((p) => [kinds.indexOf(p.type), p.parent === null ? -1 : at.get(p.parent)!, joint(p), mm(p.pos.x), mm(p.pos.y), mm(p.pos.z), Math.round(p.yaw * 10_000), p.sym]),
+    d.parts.map((p) => [kinds.indexOf(p.type), p.parent === null ? -1 : at.get(p.parent)!, joint(p), mm(p.pos.x), mm(p.pos.y), mm(p.pos.z), Math.round(p.yaw * 10_000), p.sym, ...(p.paint ? [p.paint] : [])]),
     d.stages.map((s) => s.map((id) => at.get(id)!)),
   ])) + '.';
 }
@@ -50,7 +51,7 @@ export function readCode(text: string): Design | null {
         return {
           id: i + 1, type: kinds[n[0]], parent: n[1] < 0 ? null : n[1] + 1,
           joint: j === 0 ? { kind: 'root' } : j === 1 ? { kind: 'side' } : { kind: 'stack', pn: NODES[(j - 2) >> 1], cn: NODES[(j - 2) & 1] },
-          pos: v3(n[3] / 1000, n[4] / 1000, n[5] / 1000), yaw: n[6] / 10_000, sym: n[7],
+          pos: v3(n[3] / 1000, n[4] / 1000, n[5] / 1000), yaw: n[6] / 10_000, sym: n[7], paint: n[8],
         };
       }),
       stages: stages.map((s: unknown[]) => s.map((i) => Number(i) + 1)),

@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { BODIES, BodyId } from '../core/bodies';
 import {
   Design, DesignPart, Fragment, Mount, attach, autoStage, byId, canSide, checkDesign, cloneDesign, def, designCost, detach, emptyDesign,
-  freeNodes, moveToStage, nodeY, parseDesign, placeRoot, placements, shiftStage, siblings, singlePart, subtree,
+  freeNodes, moveToStage, nodeY, painted, parseDesign, placeRoot, placements, shiftStage, siblings, singlePart, subtree,
 } from '../core/design';
+import { COATS, coatOf } from '../core/coats';
 import { CATEGORIES, Category, PART, PARTS, PartDef } from '../core/parts';
 import { liteParts, stageParts, launchStats, stageStats } from '../core/staging';
 import { clamp } from '../core/vec';
 import { Hangar } from '../render/hangar';
+import { C } from '../render/build';
 import { partIcons } from '../render/icons3d';
 import { HULL, partObject } from '../render/vesselview';
 import { showDesigns } from '../ui/designlist';
@@ -119,6 +121,12 @@ export class Editor implements Screen {
   private placeBtn: HTMLButtonElement;
   private againBtn: HTMLButtonElement;
   private advice = '';
+  private potName = h('b');
+  /** the paint on the brush, or null while building */
+  private coat: number | null = null;
+  private pots: HTMLButtonElement[] = [];
+  private paintBox: HTMLElement;
+  private paintBtn: HTMLButtonElement;
 
   constructor(private app: App, private hooks: EditorHooks, start?: Design | null) {
     this.room = hangar ??= new Hangar();
@@ -144,7 +152,7 @@ export class Editor implements Screen {
     this.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.name.blur(); });
     const bar = h('div', { class: 'hangar-bar paper' }, tool('pause', 'Menu (Esc)', hooks.menu), this.name,
       word('New', 'Start with an empty hangar', () => this.blank()), word('Open', 'Open a saved rocket or a ready-made one', () => this.openList()),
-      word('Save', 'Save this rocket', () => this.save()), this.undoBtn, this.redoBtn, ...(hooks.extras ?? []), tool('help', 'Controls (H)', hooks.help));
+      word('Save', 'Save this rocket', () => this.save()), this.paintBtn = word('Paint', 'Paint the rocket (P)', () => this.brush(this.coat === null)), this.undoBtn, this.redoBtn, ...(hooks.extras ?? []), tool('help', 'Controls (H)', hooks.help));
 
     const tabs = h('div', { class: 'tabs', role: 'tablist' });
     for (const c of CATEGORIES) {
@@ -182,7 +190,12 @@ export class Editor implements Screen {
     }
     this.snapBtn = h('button', { class: 'pchip', title: 'Snap side parts to 15° steps', onclick: () => { this.snap = !this.snap; flag(this.snapBtn, 'on', this.snap); this.snapBtn.blur(); } }, 'Angle snap');
     syms.append(this.snapBtn);
-    this.root = h('div', { class: 'hangar-ui' }, bar, left, right, syms, this.hand, this.info, this.hint, this.tip);
+    const css = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
+    this.pots = COATS.map((c, i) => h('button', { class: 'pot', title: c.name, 'aria-label': `${c.name} paint`, onclick: () => { this.coat = i; this.showPots(); } },
+      ...([['cream', C.cream], ['orange', C.orange], ['teal', C.teal]] as const).map(([k, n]) => h('i', { style: `background:${css(c.swap[k] ?? n)}` }))));
+    this.paintBox = h('div', { class: 'paper paintbox hidden' }, h('div', { class: 'pots' }, ...this.pots),
+      h('div', { class: 'pot-row' }, this.potName, h('button', { class: 'pchip', onclick: () => this.paintAll() }, 'Whole rocket'), h('button', { class: 'pchip on', onclick: () => this.brush(false) }, 'Done')));
+    this.root = h('div', { class: 'hangar-ui' }, bar, left, right, syms, this.paintBox, this.hand, this.info, this.hint, this.tip);
     app.ui.append(this.root);
     app.audio.setMood('hangar');
     window.addEventListener('pointermove', this.chipMove);
@@ -283,8 +296,10 @@ export class Editor implements Screen {
   pick(type: string): void {
     if (!this.hooks.rules.unlocked(type)) { this.app.toasts.say(this.hooks.rules.lockNote(type)); this.app.sound('deny'); return; }
     if (this.held) this.restore(this.at);
+    if (this.coat !== null) this.brush(false);
     this.fromList = performance.now();
-    this.hold(singlePart(type));
+    // New parts come in the colours of the rocket they are for.
+    this.hold(singlePart(type, this.design.parts[0]?.paint));
   }
   private hold(f: Fragment | null): void {
     if (f) this.app.sound('pick');
@@ -310,6 +325,11 @@ export class Editor implements Screen {
   }
 
   private click(e: PointerEvent): void {
+    if (this.coat !== null) {
+      const p = byId(this.design, this.under());
+      if (p && e.button === 0) this.paintOn(siblings(this.design, p));
+      return;
+    }
     if (e.button === 2) {
       if (this.held) this.drop();
       else if (this.hover) this.remove(this.hover);
@@ -426,6 +446,31 @@ export class Editor implements Screen {
     this.mount = side ? (best < 26 * k ? stack : side) : best < 110 * k ? stack : null;
   }
 
+  // ---- paint
+
+  /** Take up the brush, or put it down. */
+  private brush(on: boolean): void {
+    if (on && !this.design.parts.length) { this.app.toasts.say('Nothing to paint yet'); return; }
+    if (on && this.held) this.restore(this.at);
+    if (on && layout.now.touch && !layout.now.roomy) this.openStages(false);
+    this.coat = on ? coatOf(this.design.parts[0]?.paint) : null;
+    flag(this.paintBox, 'hidden', !on);
+    flag(this.root, 'painting', on);
+    flag(this.paintBtn, 'on', on);
+    this.showPots();
+    this.drawHint();
+  }
+  private showPots(): void {
+    this.pots.forEach((b, i) => { flag(b, 'on', i === this.coat); b.setAttribute('aria-pressed', String(i === this.coat)); });
+    text(this.potName, COATS[this.coat ?? 0].name);
+  }
+  private paintOn(parts: DesignPart[]): void {
+    for (const p of parts) { delete p.paint; Object.assign(p, painted(this.coat)); }
+    this.app.sound('place');
+    this.commit();
+  }
+  private paintAll(): void { this.paintOn(this.design.parts); }
+
   // ---- pointer and keys
 
   /** Track the cursor even while it is over the panels. */
@@ -530,14 +575,15 @@ export class Editor implements Screen {
       return false;
     }
     switch (code) {
-      case 'Escape': if (this.held) this.restore(this.at); else this.hooks.menu(); return true;
+      case 'Escape': if (this.coat !== null) this.brush(false); else if (this.held) this.restore(this.at); else this.hooks.menu(); return true;
       case 'KeyQ': this.yaw += STEP; return true;
       case 'KeyE': this.yaw -= STEP; return true;
       case 'KeyC': this.setSym(SYMS[(SYMS.indexOf(this.sym) + 1) % SYMS.length]); return true;
       case 'KeyH': this.hooks.help(); return true;
+      case 'KeyP': this.brush(this.coat === null); return true;
       case 'Delete': case 'Backspace':
         if (this.held) this.drop();
-        else if (this.hover) this.remove(this.hover);
+        else if (this.hover && this.coat === null) this.remove(this.hover);
         return true;
     }
     return false;
@@ -575,6 +621,7 @@ export class Editor implements Screen {
     if (this.design.parts.length) low = Math.min(...this.design.parts.map((p) => p.pos.y - def(p).h / 2));
     // The rest of the rocket stays where it is while a piece is in hand.
     if (!this.held || !this.design.parts.length) this.lift = 0.2 - low;
+    if (this.coat !== null && !this.design.parts.length) this.brush(false);
     this.name.value = this.design.name;
     this.undoBtn.disabled = this.at <= 0;
     this.redoBtn.disabled = this.at >= this.history.length - 1;
@@ -641,7 +688,8 @@ export class Editor implements Screen {
     this.placeGhosts();
     const over = !this.held && !this.finger && !this.press?.moved && !this.carry ? this.under() : 0;
     this.hover = over;
-    const want = over ? subtree(this.design, over).flatMap((p) => siblings(this.design, p)) : [...this.lit].map((i) => byId(this.design, i)).filter((p): p is DesignPart => !!p);
+    const brush = over && this.coat !== null ? byId(this.design, over) : undefined;
+    const want = brush ? siblings(this.design, brush) : over ? subtree(this.design, over).flatMap((p) => siblings(this.design, p)) : [...this.lit].map((i) => byId(this.design, i)).filter((p): p is DesignPart => !!p);
     const ids = new Set(want.map((p) => p.id));
     for (const [id, g] of this.meshes) this.tint(g, ids.has(id) ? this.hot : HULL);
     this.drawTip(over);
@@ -731,12 +779,13 @@ export class Editor implements Screen {
     const p = id ? byId(this.design, id) : undefined;
     flag(this.tip, 'hidden', !p);
     if (!p) return;
-    const n = subtree(this.design, id).length;
+    const n = this.coat !== null ? 1 : subtree(this.design, id).length;
     text(this.tip, `${def(p).name}${n > 1 ? ` + ${n - 1} attached` : ''}`);
     this.tip.style.transform = `translate(${this.mouse.x + 16}px, ${this.mouse.y + 14}px)`;
   }
   private drawHint(): void {
     const f = this.held;
+    if (this.coat !== null) { text(this.hint, `${layout.now.touch ? 'Tap' : 'Click'} a part to paint it. Its twins on the other sides follow.`); return; }
     if (layout.now.touch) {
       text(this.hint, !f ? (this.design.parts.length ? 'Tap a part to move it. Drag to look around.' : 'Drag a command pod out of the list to begin.')
         : !this.design.parts.length ? 'Drag it where you like and let go' : 'Drag it to a glowing joint and let go');

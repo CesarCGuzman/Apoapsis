@@ -1,5 +1,6 @@
 /** Draws a rocket: hull parts plus everything that moves, burns or glows. */
 import * as THREE from 'three';
+import { coatOf } from '../core/coats';
 import type { DesignPart } from '../core/design';
 import { neighbourAt } from '../core/design';
 import { PART } from '../core/parts';
@@ -26,14 +27,14 @@ export function shroudFor(parts: AnyPart[], p: AnyPart): THREE.Mesh | null {
   if (!e.engine || e.engine.solid) return null;
   const over = neighbourAt(parts, up, 'top');
   const rTop = over ? PART[over.type].r : e.rTop;
-  const m = new THREE.Mesh(shroudGeometry(d.r, rTop, e.h), HULL);
+  const m = new THREE.Mesh(shroudGeometry(d.r, rTop, e.h, coatOf(p.paint)), HULL);
   m.position.y = d.h / 2;
   return m;
 }
 
 export function partObject(p: AnyPart, parts: AnyPart[]): THREE.Group {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(partGeometry(p.type), HULL);
+  const body = new THREE.Mesh(partGeometry(p.type, coatOf(p.paint)), HULL);
   body.castShadow = body.receiveShadow = true;
   body.name = 'hull';
   g.add(body);
@@ -44,8 +45,8 @@ export function partObject(p: AnyPart, parts: AnyPart[]): THREE.Group {
     g.add(s);
   }
   if (PART[p.type].leg) {
-    const strut = new THREE.Mesh(legGeometry(), HULL);
-    const foot = new THREE.Mesh(footGeometry(), HULL);
+    const strut = new THREE.Mesh(legGeometry(coatOf(p.paint)), HULL);
+    const foot = new THREE.Mesh(footGeometry(coatOf(p.paint)), HULL);
     strut.name = 'strut';
     foot.name = 'foot';
     strut.castShadow = foot.castShadow = true;
@@ -54,7 +55,7 @@ export function partObject(p: AnyPart, parts: AnyPart[]): THREE.Group {
   }
   const wh = PART[p.type].wheel;
   if (wh) {
-    const tyre = new THREE.Mesh(tyreGeometry(wh.r), HULL);
+    const tyre = new THREE.Mesh(tyreGeometry(wh.r, coatOf(p.paint)), HULL);
     tyre.name = 'tyre';
     tyre.rotation.order = 'YXZ';
     tyre.position.set(wh.out, wh.r - wh.drop, 0);
@@ -232,7 +233,7 @@ export class VesselView {
     }
     if (!c) {
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.DoubleSide });
-      const canopy = new THREE.Mesh(canopyGeometry(), mat);
+      const canopy = new THREE.Mesh(canopyGeometry(coatOf(p.paint)), mat);
       canopy.castShadow = true;
       const lg = new THREE.BufferGeometry();
       lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 6), 3));

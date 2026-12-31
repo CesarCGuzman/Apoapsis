@@ -1,5 +1,6 @@
 /** Rocket designs: a tree of parts plus an ordered stage list, with the editing operations the hangar uses. */
 import { LATCH_OUT, PART, PARTS, PartDef, StackNode, radiusAt, sideOffset } from './parts';
+import { coatOf } from './coats';
 import { V3, add, clone, rotY, sub, v3 } from './vec';
 
 export type Joint =
@@ -23,6 +24,8 @@ export interface DesignPart {
   yaw: number;
   /** parts sharing a non-zero group are symmetric copies */
   sym: number;
+  /** paint scheme, a place in COATS; the first when missing */
+  paint?: number;
 }
 
 export interface Design {
@@ -79,9 +82,12 @@ export function neighbourAt<T extends { id: number; parent: number | null; joint
   return parts.find((c) => c.parent === p.id && linked(c.joint) && c.joint.pn === n);
 }
 
-export const singlePart = (type: string): Fragment => ({
+/** The paint as a field to spread into a part. Left out for the usual colours, so old saves and codes look the same. */
+export const painted = (n: unknown): { paint?: number } => (coatOf(n) ? { paint: coatOf(n) } : {});
+
+export const singlePart = (type: string, paint = 0): Fragment => ({
   copies: 1,
-  parts: [{ id: 1, type, parent: null, joint: { kind: 'root' }, pos: v3(), yaw: 0, sym: 0 }],
+  parts: [{ id: 1, type, parent: null, joint: { kind: 'root' }, pos: v3(), yaw: 0, sym: 0, ...painted(paint) }],
 });
 
 /** Symmetric siblings of a part, itself first. */
@@ -143,6 +149,7 @@ export function attach(d: Design, f: Fragment, m: Mount): number[] {
         pos: add(s.pos, rotY(p.pos, s.yaw)),
         yaw: p.yaw + s.yaw,
         sym,
+        ...painted(p.paint),
       });
       if (i === 0) roots.push(id);
     });
@@ -393,7 +400,7 @@ export function parseDesign(raw: unknown): Design | null {
     if (parent !== null && !ids.has(parent)) return null; // parents are always listed first, so no cycles
     if ((parent === null) !== (parts.length === 0)) return null;
     ids.add(q.id);
-    parts.push({ id: q.id, type: q.type, parent, joint, pos: v3(pos.x, pos.y, pos.z), yaw: q.yaw, sym: num(q.sym) ? q.sym : 0 });
+    parts.push({ id: q.id, type: q.type, parent, joint, pos: v3(pos.x, pos.y, pos.z), yaw: q.yaw, sym: num(q.sym) ? q.sym : 0, ...painted(q.paint) });
   }
   const stages: number[][] = [];
   const used = new Set<number>();

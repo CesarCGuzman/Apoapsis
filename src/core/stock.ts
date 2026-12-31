@@ -131,11 +131,14 @@ export function skitterbug(): Design {
   return b.d;
 }
 
+/** The ready-made ships come in different paint, so a new player sees that they can. */
+const inPaint = (make: () => Design, paint: number) => (): Design => { const d = make(); for (const p of d.parts) p.paint = paint; return d; };
+
 export const STOCK: { id: string; make: () => Design; blurb: string }[] = [
   { id: 'suborbital', make: suborbital, blurb: 'Suborbital hopper. Up past 60 km and down on a parachute.' },
   { id: 'orbital', make: orbital, blurb: 'Two-stage orbital rocket with a heat shield for the trip home.' },
-  { id: 'lander', make: cinderLander, blurb: 'Three-stage Cinder lander that carries enough propellant to return.' },
-  { id: 'handyman', make: handyman, blurb: 'Orbital rocket with a docking port and small thrusters, for visiting other ships.' },
-  { id: 'crossroads', make: crossroads, blurb: 'The heart of a space station, with five ports for more pieces.' },
-  { id: 'skitterbug', make: skitterbug, blurb: 'Lands on Cinder on its own four wheels and drives off.' },
+  { id: 'lander', make: inPaint(cinderLander, 1), blurb: 'Three-stage Cinder lander that carries enough propellant to return.' },
+  { id: 'handyman', make: inPaint(handyman, 4), blurb: 'Orbital rocket with a docking port and small thrusters, for visiting other ships.' },
+  { id: 'crossroads', make: inPaint(crossroads, 5), blurb: 'The heart of a space station, with five ports for more pieces.' },
+  { id: 'skitterbug', make: inPaint(skitterbug, 2), blurb: 'Lands on Cinder on its own four wheels and drives off.' },
 ];

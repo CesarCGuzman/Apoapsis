@@ -1,6 +1,6 @@
 /** A vessel in flight: one rigid body assembled from parts. */
 import type { BodyId } from './bodies';
-import { Design, DockNode, Joint, components, controlPart, neighbourAt, severs } from './design';
+import { Design, DockNode, Joint, components, controlPart, neighbourAt, painted, severs } from './design';
 import { PART, PartDef } from './parts';
 import type { FlightLog } from './sim';
 import type { ManeuverNode } from './trajectory';
@@ -26,6 +26,8 @@ export interface VPart {
   leg: number;
   /** names of the Bolts sitting in it; full when missing */
   crew?: string[];
+  /** paint scheme, a place in COATS */
+  paint?: number;
   /** metres a leg's shock absorber is pushed in */
   squash: number;
   /** how the part is turned when it joined by docking; it then points some other way than the ship's nose */
@@ -266,7 +268,7 @@ export function vesselFromDesign(d: Design, id = 1): Vessel {
     const pd = PART[p.type];
     return {
       id: p.id, type: p.type, parent: p.parent, joint: { ...p.joint } as Joint, pos: { ...p.pos }, yaw: p.yaw,
-      fuel: pd.fuel, ablator: pd.ablator ?? 0, temp: 290, lit: false, chute: 'stowed', open: 0, leg: 0, squash: 0,
+      fuel: pd.fuel, ablator: pd.ablator ?? 0, temp: 290, lit: false, chute: 'stowed', open: 0, leg: 0, squash: 0, ...painted(p.paint),
     };
   });
   return makeVessel(id, d.name, parts, d.stages.map((s) => [...s]), 'tessel');
