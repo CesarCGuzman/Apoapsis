@@ -27,10 +27,12 @@ const arch = (z: number, w: number, h: number, half: number): Shape => (p) => {
 };
 
 export const TOWER = -11.2;
+export const LAMPS = Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 + 0.5; return { a, x: Math.cos(a) * 34, z: Math.sin(a) * 34 }; });
 const SHAPES: Shape[] = [
   barrel(TOWER, 0, 1.4, 29.6),
   arch(130, 17, 14.62, 20.5),
   barrel(-78, 46, 9.6, 7.4), barrel(-78, 46, 4.6, 15),
+  ...LAMPS.map(({ x, z }) => barrel(x, z, 0.16, 9.2)),
   ...[58, 73, 88].map((x) => ball(v3(x, 7, 30), 5)),
 ];
 

@@ -31,6 +31,7 @@ import { tipList } from '../ui/practicecard';
 import { goalList, streakLine } from '../ui/dailycard';
 import { showShipCard } from '../ui/shipcard';
 import { MapView } from './map';
+import { QUALITY } from '../render/world';
 
 let ball: Ball | null = null;
 
@@ -556,6 +557,7 @@ export class FlightScreen implements Screen {
       const p = this.pad;
       const g = this.app.pad;
       p.flip = this.app.settings.flip;
+      s.woods = QUALITY[this.app.settings.quality].scatter > 0;
       const foot = isBolt(s.ship);
       const drives = !foot && s.canDrive();
       if (foot || drives) {

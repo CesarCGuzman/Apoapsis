@@ -1,8 +1,9 @@
 /** The launch site on Tessel's coast, plus trees and rocks scattered near the camera. */
 import * as THREE from 'three';
 import { Body, PAD_RADIUS, PAD_TOP, SITE_DIR, SITE_HEIGHT, localFrame } from '../core/bodies';
-import { biome, dirToFace, faceDir, groundAt } from '../core/terrain';
+import { plantAt, squareAt } from '../core/plants';
 import { V3, dist, len, norm, scale, sub } from '../core/vec';
+import { LAMPS } from '../core/yard';
 import { C, Model, at, boltModel, paint, vec } from './build';
 
 /** Site-local axes: x east, y up, z south, origin on the pad centre at ground level. */
@@ -86,10 +87,7 @@ export class LaunchSite {
       m.bar(vec(x, 1, 30), vec(12, 1, 6), 0.18, C.steel, 5);
     }
     // Lamp posts around the apron.
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.5;
-      const x = Math.cos(a) * 34;
-      const z = Math.sin(a) * 34;
+    for (const { x, z, a } of LAMPS) {
       m.bar(vec(x, 0, z), vec(x, 9, z), 0.14, C.dark, 5);
       m.box(1.4, 0.4, 0.8, C.mustard, x, 9, z, -a);
     }
@@ -121,12 +119,10 @@ export class LaunchSite {
   }
 }
 
-interface Kind { geo: THREE.BufferGeometry; min: number; max: number }
-
-/** Trees and rocks on a hashed grid around the camera. Decorative only: they have no collision. */
+/** Trees and rocks around the camera. Where they stand is worked out in core/plants.ts. */
 export class Scatter {
   readonly group = new THREE.Group();
-  private kinds: Record<string, Kind[]>;
+  private kinds: Record<string, THREE.BufferGeometry[]>;
   private meshes: THREE.InstancedMesh[] = [];
   private spot: V3 | null = null;
   private body = '';
@@ -151,12 +147,12 @@ export class Scatter {
     const shard = new Model().cyl(0, 0.35, 1.5, 0xbfe0e6, 0, 0.5, 0, 5, 0, 0.25).cyl(0, 0.24, 1.0, 0xe4f0ee, 0.3, 0.3, 0.1, 5, 0, -0.4).build();
     const reed = new Model().cyl(0.03, 0.07, 2.2, 0x6b4a24, 0, 0.9, 0, 5, 0, 0.12).ball(0.22, 0xd98a2c, 0.14, 2.05, 0, 1).cyl(0.02, 0.05, 1.5, 0x7d5a2c, 0.22, 0.6, 0.1, 5, 0, -0.25).ball(0.15, 0xe8a640, 0.42, 1.4, 0.1, 1).build();
     this.kinds = {
-      fen: [{ geo: reed, min: 0.5, max: 1.6 }, { geo: rock(0x7a4a2a, 4), min: 0.2, max: 1.2 }],
-      tessel: [{ geo: pine, min: 0.8, max: 2.0 }, { geo: round, min: 0.8, max: 1.7 }, { geo: bush, min: 0.7, max: 1.5 }],
-      cinder: [{ geo: rock(0x6b5a50, 1), min: 0.2, max: 0.9 }, { geo: rock(0x4a3f3c, 2), min: 0.2, max: 1.1 }],
-      crumb: [{ geo: rock(0x8a5a30, 5), min: 0.2, max: 1.3 }, { geo: rock(0xc9a878, 6), min: 0.15, max: 0.7 }],
-      marl: [{ geo: rock(0x8a4526, 7), min: 0.2, max: 1.4 }, { geo: rock(0x4d3a38, 8), min: 0.2, max: 0.9 }],
-      wisp: [{ geo: shard, min: 0.2, max: 0.8 }, { geo: rock(0xcfe2e6, 3), min: 0.2, max: 0.8 }],
+      fen: [reed, rock(0x7a4a2a, 4)],
+      tessel: [pine, round, bush],
+      cinder: [rock(0x6b5a50, 1), rock(0x4a3f3c, 2)],
+      crumb: [rock(0x8a5a30, 5), rock(0xc9a878, 6)],
+      marl: [rock(0x8a4526, 7), rock(0x4d3a38, 8)],
+      wisp: [shard, rock(0xcfe2e6, 3)],
     };
   }
 
@@ -179,42 +175,22 @@ export class Scatter {
     this.meshes = [];
     const kinds = this.kinds[b.id];
     const mats: THREE.Matrix4[][] = kinds.map(() => []);
-    const cell = b.id === 'tessel' ? 26 : 11;
     const half = Math.round((b.id === 'tessel' ? 24 : 16) * Math.sqrt(density));
-    const G = Math.round((b.radius * Math.PI) / 2 / cell);
-    const f = dirToFace(norm(cam));
-    const ci = Math.floor(((f.s + 1) / 2) * G);
-    const cj = Math.floor(((f.t + 1) / 2) * G);
-    const hash = (i: number, j: number, k: number): number => {
-      let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k + f.face * 7, 1274126177);
-      h = Math.imul(h ^ (h >>> 13), 1103515245);
-      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-    };
+    const g = squareAt(b, norm(cam));
     const up = vec(0, 1, 0);
-    for (let j = cj - half; j <= cj + half; j++) {
-      for (let i = ci - half; i <= ci + half; i++) {
-        if (i < 0 || j < 0 || i >= G || j >= G) continue;
-        const r = hash(i, j, 0);
-        const d = faceDir(f.face, (2 * (i + 0.1 + 0.8 * hash(i, j, 1))) / G - 1, (2 * (j + 0.1 + 0.8 * hash(i, j, 2))) / G - 1);
-        if (b.id === 'tessel') {
-          // Woods follow the same biome field that tints the ground.
-          const wood = 1 - Math.min(1, Math.max(0, (biome(b, d) - 0.36) / 0.2));
-          if (r > 0.10 + 0.75 * wood) continue;
-          if (dist(d, SITE_DIR) * b.radius < 260) continue;
-        } else if (r > 0.55) continue;
-        const g = groundAt(b, d);
-        if (g.water || (b.id === 'tessel' && (g.height < 14 || g.height > 2200))) continue;
-        if (g.normal.x * d.x + g.normal.y * d.y + g.normal.z * d.z < 0.86) continue;
-        const k = Math.min(kinds.length - 1, Math.floor(hash(i, j, 3) * kinds.length));
-        const s = kinds[k].min + (kinds[k].max - kinds[k].min) * hash(i, j, 4);
-        const p = sub(scale(d, b.radius + g.height), this.spot);
-        const q = new THREE.Quaternion().setFromUnitVectors(up, vec(d.x, d.y, d.z)).multiply(new THREE.Quaternion().setFromAxisAngle(up, hash(i, j, 5) * 6.28));
-        mats[k].push(new THREE.Matrix4().compose(vec(p.x, p.y, p.z), q, vec(s, s, s)));
+    for (let j = g.j - half; j <= g.j + half; j++) {
+      for (let i = g.i - half; i <= g.i + half; i++) {
+        const t = plantAt(b, { ...g, i, j });
+        if (!t) continue;
+        const { d, size: s } = t;
+        const p = sub(scale(d, b.radius + t.height), this.spot);
+        const q = new THREE.Quaternion().setFromUnitVectors(up, vec(d.x, d.y, d.z)).multiply(new THREE.Quaternion().setFromAxisAngle(up, t.turn));
+        mats[t.kind].push(new THREE.Matrix4().compose(vec(p.x, p.y, p.z), q, vec(s, s, s)));
       }
     }
     kinds.forEach((kd, k) => {
       if (!mats[k].length) return;
-      const m = new THREE.InstancedMesh(kd.geo, this.mat, mats[k].length);
+      const m = new THREE.InstancedMesh(kd, this.mat, mats[k].length);
       mats[k].forEach((x, i) => m.setMatrixAt(i, x));
       m.instanceMatrix.needsUpdate = true;
       m.frustumCulled = false;

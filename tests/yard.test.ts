@@ -7,7 +7,8 @@ import { DT, Sim } from '../src/core/sim';
 import { Builder, STOCK } from '../src/core/stock';
 import { add, addS, dot, norm, scale, sub, v3 } from '../src/core/vec';
 import { vesselFromDesign } from '../src/core/vessel';
-import { wallAt } from '../src/core/yard';
+import { plantAt, squareAt } from '../src/core/plants';
+import { LAMPS, wallAt } from '../src/core/yard';
 
 const T = BODIES.tessel;
 const F = localFrame(SITE_DIR);
@@ -84,4 +85,53 @@ test('walls stand still for somebody walking east or west, and stopping moves no
   for (let i = 0; i < 100; i++) s.tick(DT);
   expect(s.ship.rest).toBeTruthy();
   expect(Math.abs(where(s).x - at.x)).toBeLessThan(0.4);
+});
+
+test('a lamp post stops a rover', () => {
+  const l = LAMPS[0];
+  expect(wallAt(T, spot(l.x + 1.16, 2, l.z))!.gap).toBeCloseTo(1, 2);
+  expect(wallAt(T, spot(l.x + 1.16, 12, l.z))!.gap).toBeGreaterThan(2);
+});
+
+/** A tree in the woods, and somebody four metres east of it who walks at it. */
+function walkAtTree(woods: boolean): number {
+  let g = squareAt(T, norm(spot(400, 0, 0)));
+  let tree = null;
+  for (let k = 0; k < 4000 && !tree; k++) { const p = plantAt(T, { ...g, i: g.i + (k % 60) - 30, j: g.j + Math.floor(k / 60) - 30 }); if (p && p.kind < 2) tree = p; }
+  const f = localFrame(tree!.d);
+  const s = simFor(setDown(rover(), 'tessel', norm(addS(tree!.d, f.east, 7 / T.radius))));
+  s.launched = 0;
+  s.woods = woods;
+  for (let i = 0; i < 300 && !s.ship.rest; i++) s.tick(DT);
+  expect(stepOut(s)).toBeNull();
+  const off = () => { const d = sub(norm(toFixed(T, s.ship.pos, s.time)), tree!.d); return { x: dot(d, f.east) * T.radius, y: dot(d, f.north) * T.radius }; };
+  let least = Infinity;
+  for (let i = 0; i < 12 / DT; i++) {
+    const o = off();
+    least = Math.min(least, Math.hypot(o.x, o.y));
+    s.ctl.walk = toInertial(T, norm(addS(scale(f.east, -o.x), f.north, -o.y)), s.time);
+    s.tick(DT);
+  }
+  expect(s.over).toBeNull();
+  return least - 0.22 * tree!.size;
+}
+test('a Bolt cannot walk through a tree that is drawn, but can where the graphics setting leaves trees out', () => {
+  expect(walkAtTree(true)).toBeGreaterThan(0.25);
+  expect(walkAtTree(false)).toBeLessThan(0.1);
+});
+
+test('a dropped stage that lies still is solid for a Bolt', () => {
+  const s = simFor(setDown(rover(), 'tessel', norm(spot(400, 0, 0))));
+  s.launched = 0;
+  for (let i = 0; i < 300 && !s.ship.rest; i++) s.tick(DT);
+  const d = setDown(rover(), 'tessel', norm(spot(412, 0, 0)));
+  d.id = 9001; d.debris = true; d.meta = undefined;
+  s.debris.push(d);
+  for (let i = 0; i < 300 && !d.rest; i++) s.tick(DT);
+  expect(d.rest).toBeTruthy();
+  expect(stepOut(s)).toBeNull();
+  let least = Infinity;
+  for (let i = 0; i < 10 / DT && s.debris.includes(d); i++) { s.ctl.walk = norm(sub(d.pos, s.ship.pos)); s.tick(DT); least = Math.min(least, s.gapTo(d, s.ship.pos)); }
+  expect(least).toBeGreaterThan(0.1);
+  expect(least).toBeLessThan(0.6);
 });

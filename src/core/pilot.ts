@@ -1,9 +1,9 @@
 /** The autopilot's two long jobs: flying a ship from the ground to orbit, and from orbit down to flat ground. */
-import { BODIES, Body, airPressure, localFrame, toFixed, toInertial } from './bodies';
+import { BODIES, Body, airDensity, airPressure, localFrame, toFixed, toInertial } from './bodies';
 import { AutoState, burnNode, engineForce, finish, nose } from './auto';
 import { ODDS, Odd } from './odd';
 import { Orbit } from './orbit';
-import { PART } from './parts';
+import { PART, opensIn } from './parts';
 import { DT, Sim, SimSave } from './sim';
 import { falls, stageStats } from './staging';
 import type { StageStat } from './staging';
@@ -503,7 +503,7 @@ function ride(s: Sim, a: AutoState): void {
   // A row with nothing but parachutes is meant for this landing. Any other keeps them for home. Armed, they wait
   // for a safe speed by themselves, so it is done before the engine is lit and burns what the trip home needs.
   if (row.length && row.every(isChute) && dot(vs, s.ship.pos) < 0 && (speed < 330 || h < 13_000)) s.stage();
-  const armed = s.ship.parts.some((p) => p.chute === 'armed');
+  const armed = hopeful(s);
   const open = armed || s.ship.parts.some((p) => p.chute === 'open' || p.chute === 'reefed');
   a.say = armed ? 'Waiting for the parachutes to open' : open ? 'Coming down under parachutes' : 'Slowing down in the air';
   const down = -dot(vs, norm(s.ship.pos));
@@ -519,6 +519,13 @@ function ride(s: Sim, a: AutoState): void {
     a.aim = open ? undefined : beside(s, s.ship.pos, SIDE(b));
     if (!a.aim && h < 400 && speed < 40) a.aim = pickNear(s, s.ship.pos, 160);
   }
+}
+
+/** Are there armed parachutes that will open at `room` metres above the ground, or here if that is lower? On high ground the air may be too thin. */
+function hopeful(s: Sim, room = 1200): boolean {
+  const h = s.groundHeight();
+  const air = airDensity(s.body, s.altitude - h + Math.min(h, room));
+  return s.ship.parts.some((p) => p.chute === 'armed' && air > opensIn(PART[p.type].chute!));
 }
 
 /** Steeper than this and a ship slides or topples, rad. */
@@ -568,9 +575,11 @@ function touch(s: Sim, a: AutoState): void {
   const vh = len(side);
   const h = s.groundHeight();
   const reach = Math.min(reachable(a), brakes(s) * 0.6);
-  if (!a.aim && b.atmo && s.odd && vh < 60 && h > 60) a.aim = beside(s, v.pos, SIDE(b));
+  // Not while it still falls fast: turning across the wind then costs the height it needs to stop.
+  const calm = vr > 0 || (vr * vr) / (2 * Math.max(0.2, brakes(s) * 0.6 - gravity(s))) < h * 0.5;
+  if (!a.aim && b.atmo && s.odd && vh < 60 && h > 60 && calm) a.aim = beside(s, v.pos, SIDE(b));
   // The wind may have brought it over the wall of a canyon, where nothing can stand: fly on to flatter ground.
-  const wall = h < 350 && vh < 40 && brakes(s) > gravity(s) * 1.4 && steep(s);
+  const wall = calm && h < 350 && vh < 40 && brakes(s) > gravity(s) * 1.4 && steep(s);
   if (wall && !a.aim) a.aim = pickNear(s, v.pos, SIDE(b), true);
   // Good ground on the way there will do: parachutes are hard to push along.
   else if (a.aim && h < 200 && v.parts.some((p) => p.chute === 'open') && !oddNear(s, v.pos, 2500) && !steep(s, 0.12)) a.aim = undefined;
@@ -581,7 +590,8 @@ function touch(s: Sim, a: AutoState): void {
     a.aim = beside(s, stop, 2500) ?? pickNear(s, stop, 1500);
     on = toSite(s, a.aim);
   }
-  if (b.atmo && h > 200 && len(vs) < 310 && v.parts.some((p) => p.chute === 'armed')) { a.step = 'air'; return; }
+  // Parachutes that are about to open save propellant, as long as the engine could still stop the ship without them.
+  if (b.atmo && h > 200 && len(vs) < 310 && (hopeful(s, Infinity) || (hopeful(s) && len(vs) ** 2 / (2 * Math.max(0.2, brakes(s) * 0.7 - b.g)) < h * 0.6))) { a.step = 'air'; return; }
   if (vh < 90 && !a.wait && standReady(s, a)) return;
   if (!v.legsDown && (vh < 60 || h < 1500)) s.toggleLegs();
   const T = brakes(s);

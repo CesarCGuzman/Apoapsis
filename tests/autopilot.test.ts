@@ -203,3 +203,19 @@ test('Long Goodbye lands on Marl under its parachutes, so there is propellant le
   // It used to arrive with about 50. Going home from here takes about 310.
   expect(fuel()).toBeGreaterThan(400);
 }, 60_000);
+
+test('on the high ground of Marl the air is too thin for parachutes, so the engine does not wait for them', () => {
+  for (const [make, n, alt, ang, tilt, odd] of [[farewell, 2, 84767.66846056256, 6.028474691709725, 0.41887489953957263, 'odd.marl.door'], [supper, 3, 57866.76892472672, 0.1969257507831444, 0.33606478093940056, null]] as const) {
+    const s = simFor(placeInOrbit(shipFrom(make()), 'marl', alt, ang, tilt));
+    s.time = 0;
+    for (let i = 0; i < n; i++) { s.stage(); for (let q = 0; q < 50; q++) s.tick(DT); }
+    s.events.length = 0;
+    let broken = 0;
+    s.odd = odd;
+    s.startAuto('land');
+    for (const end = s.time + 20_000; s.auto && !s.over && s.time < end;) { if (!s.warp && !s.warpBlock()) s.setWarp(5); s.tick(DT); broken += s.events.splice(0).filter((e) => e.kind === 'explode').length; }
+    expect(s.over).toBeNull();
+    expect(s.ship.rest).toBeTruthy();
+    expect(broken).toBe(0);
+  }
+});

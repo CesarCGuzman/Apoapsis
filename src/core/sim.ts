@@ -10,7 +10,7 @@ import { AutoMode, AutoState, autoBlock, runAuto, trips } from './auto';
 import { canSteer, crewList, isBolt, isFlag, reseat, seatCrew, seats, walk } from './crew';
 import { Design, severs } from './design';
 import { Orbit, StateVec } from './orbit';
-import { PART } from './parts';
+import { PART, opensIn } from './parts';
 import { burnTime, ispAt, stageStats } from './staging';
 import { brew } from './ground';
 import { groundAt } from './terrain';
@@ -151,6 +151,8 @@ export class Sim {
   time = 0;
   ship: Vessel;
   debris: Vessel[] = [];
+  /** Trees are drawn, so a Bolt cannot walk through them. Not saved: it follows the graphics setting. */
+  woods = false;
   ctl: Control = { pitch: 0, yaw: 0, roll: 0, throttle: 0, hold: 'stability', slide: v3() };
   speedFrame: SpeedFrame = 'auto';
   warp = 0;
@@ -341,7 +343,6 @@ export class Sim {
     this.fleet.push(old);
     bolt.meta = JSON.parse(JSON.stringify({ ...old.meta, nodes: [] })) as ShipMeta;
     this.adopt(bolt);
-    this.debris = this.debris.filter((d) => !d.rest);
     // Mark the way home, unless the player is already on the way to another ship.
     if (typeof this.target !== 'number') this.target = old.id;
   }
@@ -1541,7 +1542,7 @@ export class Sim {
     for (const p of v.parts) {
       const c = PART[p.type].chute;
       if (!c) continue;
-      if (p.chute === 'armed' && rho > (c.early ? 0.03 : 0.12) && speed < (c.early ? 640 : 330) && speed > 8 && this.groundHeight(v) < (c.early ? 14_000 : 3500)) {
+      if (p.chute === 'armed' && rho > opensIn(c) && speed < (c.early ? 640 : 330) && speed > 8 && this.groundHeight(v) < (c.early ? 14_000 : 3500)) {
         p.chute = 'reefed';
         p.open = 0;
         this.events.push({ kind: 'chute', pos: this.partPos(v, p), size: 1 });

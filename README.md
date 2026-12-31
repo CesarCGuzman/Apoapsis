@@ -195,7 +195,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - Very small windows, such as a phone in split screen, work but have small buttons.
 - The rocket is one rigid body. It does not bend, and struts simply raise the sideways load it can survive.
 - Marl's rings are only for looking at. You fly straight through them.
-- The buildings and the launch tower around the pad are solid, as plain shapes. Trees, lamp posts, the tower's arms and dropped stages are not.
+- The buildings, the launch tower and the lamp posts around the pad are solid, as plain shapes. The tower's arms are not. Trees and dropped stages that lie still stop a Bolt on foot, but ships pass through them: a capsule under a parachute cannot steer, and woods would break good landings at random. With graphics on Low no trees are drawn, so there is nothing to walk into.
 - You fly one ship at a time. Anything with a crewed cabin or a probe core stays where you leave it; other dropped stages are scenery and disappear when they are far away.
 - Docked ships are perfectly rigid too.
 - In flight, time warp works only when coasting in vacuum, as designed. On the ground it works while the ship stands still. Long descents under a parachute run in real time, usually a couple of minutes.

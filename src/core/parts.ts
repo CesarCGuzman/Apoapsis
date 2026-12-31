@@ -224,3 +224,6 @@ export const sideOffset = (d: PartDef): number => {
 };
 /** Distance from a radial decoupler's centre to its outer mounting face. */
 export const LATCH_OUT = 0.12;
+
+/** The thinnest air a parachute opens in, kg/m³. */
+export const opensIn = (c: { early?: boolean }): number => (c.early ? 0.03 : 0.12);

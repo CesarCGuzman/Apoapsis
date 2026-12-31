@@ -2,6 +2,7 @@
 import { BODIES, airDensity, surfaceVel, toFixed, toInertial } from './bodies';
 import { PART } from './parts';
 import { groundAt } from './terrain';
+import { trunkAt } from './plants';
 import { wallAt } from './yard';
 import { V3, add, addS, cross, dot, len, norm, qbasis, qnorm, qrot, qslerp, reject, scale, sub, v3 } from './vec';
 import type { Sim } from './sim';
@@ -173,7 +174,7 @@ export function stepOut(s: Sim, name?: string): string | null {
       const a = (i % 8) * (Math.PI / 4);
       const side = qrot(ship.q, v3(Math.cos(a), 0, Math.sin(a)));
       const p = add(door, scale(side, PART[cabin.type].r + 0.75 + Math.floor(i / 8) * 1.2));
-      const gap = Math.min(s.gapTo(ship, p), ...s.fleet.filter((t) => t.body === ship.body && len(sub(t.pos, p)) < t.size + 4).map((t) => s.gapTo(t, p)));
+      const gap = Math.min(s.gapTo(ship, p), ...[...s.fleet, ...s.debris.filter((d) => d.rest && d.parts.length)].filter((t) => t.body === ship.body && len(sub(t.pos, p)) < t.size + 4).map((t) => s.gapTo(t, p)));
       if (gap > best + 0.05) { best = gap; way = side; bolt.pos = p; }
       if (best > 0.35) break;
     }
@@ -338,8 +339,8 @@ export function walk(s: Sim, dt: number): boolean {
   v.pos = addS(v.pos, v.vel, dt);
   s.standing = false;
   // The hull of a ship is solid.
-  for (const t of s.fleet) {
-    if (t.body !== v.body || isBolt(t) || isFlag(t) || len(sub(t.pos, v.pos)) > t.size + 1.5) continue;
+  for (const t of [...s.fleet, ...s.debris.filter((d) => d.rest)]) {
+    if (t.body !== v.body || !t.parts.length || isBolt(t) || isFlag(t) || len(sub(t.pos, v.pos)) > t.size + 1.5) continue;
     const hit = s.nearestHull(t, addS(v.pos, t.vel, -dt));
     const over = 0.24 - hit.gap;
     if (over <= 0) continue;
@@ -350,8 +351,9 @@ export function walk(s: Sim, dt: number): boolean {
     if (t.rest && dot(hit.n, up) > 0.6) s.standing = true;
   }
   // The Bolt has moved already, so the walls have to have moved with the ground as well.
-  const wall = wallAt(b, toFixed(b, v.pos, s.time + dt));
-  if (wall && wall.gap < HALF) {
+  const here = toFixed(b, v.pos, s.time + dt);
+  for (const wall of [wallAt(b, here), s.woods ? trunkAt(b, here) : null]) {
+    if (!wall || wall.gap >= HALF) continue;
     const n = toInertial(b, wall.n, s.time + dt);
     v.pos = addS(v.pos, n, Math.min(HALF - wall.gap, 6 * dt + 0.02));
     const into = dot(sub(v.vel, surfaceVel(b, v.pos)), n);

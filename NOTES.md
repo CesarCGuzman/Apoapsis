@@ -1,11 +1,11 @@
-# Morning notes
+# Notes
 
-What was done overnight on the branch `claude/peaceful-babbage-o0fx56`, what needs you, and what is not finished. **The live site and `main` have not been touched.**
+What was added, what needs you, and what has not been checked. **All of it is on `main` and on the live site**, as you approved on 31 December.
 
 ## What I need from you
 
-1. **Rename the repository.** GitHub does not let me do it. Settings → General → Repository name → `Just-Add-Thrust`. The live address changes with it, and links to the old site address stop working. Tell me when it is done.
-2. **May I push all of this to `main`?** You approved the new name and logo. You have not approved last night's features, and pushing publishes them. I suggest you try the Android build or the branch first.
+1. **Rename the repository.** GitHub does not let me do it. Settings → General → Repository name → `Just-Add-Thrust`. The live address changes with it, and links to the old site address stop working. Until then the address in the README does not work. Tell me when it is done.
+2. **Try the live version** and tell me what is wrong with it.
 3. **Should the full game stay free on the web?** Right now anyone can play it, and the code is public. **I think selling at $4.99 while the same game is free one search away is a mistake.** My suggestion: make the site a free demo and make the repository private before the store launch. A private repository needs a paid GitHub plan to keep the Pages site, or the demo can move to another free host. **The demo is ready but not published:** `npm run demo` writes `demo/index.html` with the tutorial, the first two chapters (12 of 49 missions) and three practice flights. Progress in it can be moved to the full game with a backup. The code has no licence file, so nobody has permission to reuse it, but nothing technical stops them.
 4. **Paid up front, or free with an unlock?** I built it as paid up front: simplest, no billing code, and works offline. It cannot be changed from free to paid later, only the other way.
 5. **The app's permanent id** is `com.justaddthrust.game`. It can never change after the first upload. Fine?
@@ -32,7 +32,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 - **Marl**, a big red world far beyond Fen, with thin air, a canyon that goes down in steps, a volcano and rings that arch across its sky. It has its own six missions, a practice drill and field notes, and a ready-made rocket that my test pilot flies there and back.
 - **49 missions in eight chapters** (there were eight missions) and endless odd jobs. **55 parts** (there were 31) and nine ready-made ships.
 - **Propellant from the ground:** the Stone Soup Pot fills the tanks while a ship stands on any world, so a lander can hop on for ever. The new ready-made **Second Helping** does just that; my test pilot landed it on Wisp and filled it up three times running. Time can now be sped up on the ground too, and at night a button waits for sunrise.
-- **Solid buildings:** ships and Bolts bump into the hangar, mission control, the tanks and the launch tower. They used to pass straight through.
+- **Solid buildings:** ships and Bolts bump into the hangar, mission control, the tanks and the launch tower. They used to pass straight through. Lamp posts are solid too, and a Bolt on foot now has to walk round trees and fallen stages.
 - **Practice**, with thirteen short drills. **33 badges** and records.
 - **Challenges:** ten building contests with medals (cheapest, lightest, fastest and so on), so there is a reason to keep building after the missions. My test pilot wins gold in all ten, so none is impossible.
 - **Where can it go?** The hangar now says what a rocket is good for ("Enough for orbit", "Just enough for Marl and back") and how much is missing for each world. The figures stay within 7% of what my test flights to Fen and Marl used.
@@ -48,12 +48,12 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What was checked
 
-- **271 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
+- **275 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
 - **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there.
 - **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
 - **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.
 - **The processor work per frame** is small (about 1.6 ms here in a docking flight), and memory does not grow from flight to flight.
-- **Over a thousand random landings.** I let the autopilot land from random orbits on every moon and fixed what went wrong: parachutes that opened too late in front of a rising canyon rim, canyon walls so steep that the ship slid down them, ships that turned sideways in the wind and could not turn back, and weak engines in thick air (the Cinder lander crashed on Fen every time). Long Goodbye also landed on Marl without opening its small parachutes, and then had too little propellant to go home. After the last fix, 171 landings in a row on Marl, Fen and Cinder lost nothing. On a very steep canyon wall a landing can still take several minutes and a lot of propellant.
+- **Over a thousand random landings.** I let the autopilot land from random orbits on every moon and fixed what went wrong: parachutes that opened too late in front of a rising canyon rim, canyon walls so steep that the ship slid down them, ships that turned sideways in the wind and could not turn back, and weak engines in thick air (the Cinder lander crashed on Fen every time). Long Goodbye also landed on Marl without opening its small parachutes, and then had too little propellant to go home. Another round found two crashes on Marl's high plateaus, where the air is too thin for parachutes and the autopilot waited for them until it hit the ground. After that fix, 130 landings in a row, most of them on Marl, lost nothing. On a very steep canyon wall a landing can still take several minutes and a lot of propellant.
 - **Routes to far moons** were tried the same way. About one in 14 wrongly said "No good path found" because another moon was in the way; that is fixed too.
 - **Random tapping** on eight screen sizes, in the menu, the hangar, flights and practice: no errors and nothing got stuck.
 - **Six code reviews** found 49 problems, and all are fixed. The last one looked at tonight's work and found nine, such as speeding up time on the ground deleting a crewed capsule that was still coming down, and walls standing 3 metres from where they were drawn for a Bolt walking east or west. The one before found small mistakes in the Bolts' service records, such as one safe return counted twice. Another found seven rare ways in which "Come home" could lose a ship, such as a moon crossing its path; each now has a test. Two more turned up in other ways. "Head home" from Marl, the farthest moon, could once in a while plan a route that never came back. And the practice flight "Nothing but stars" forgot that it had been done, so its badge could not be won. The worst could have lost ships on Android when the app was swiped away at a bad moment.
@@ -74,4 +74,3 @@ Nothing here is half finished. These are the things I would do next, most useful
 3. **Publish the demo** instead of the full game, if you agree with point 3 at the top, and build the signed app with your key.
 4. **Other languages.** Everything is in English. A Play listing in Spanish, German or Portuguese would reach many more people, but the words should be checked by somebody who speaks the language.
 5. **Saves that follow the player between devices.** Today they move by backup file. Doing it by itself needs Google sign-in, which also changes the privacy answers.
-6. **Trees, lamp posts and dropped stages are not solid.** Buildings are.
