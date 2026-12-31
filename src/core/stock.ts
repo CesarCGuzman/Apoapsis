@@ -157,6 +157,33 @@ export function farewell(): Design {
   return d;
 }
 
+/** Three Bolts to any moon and back: the Cauldron does the long hauls, the Griddle keeps the lander low. */
+export function supper(): Design {
+  const b = new Builder('Sunday Roast', 'cabin');
+  b.over(b.root, 'chuteL');
+  const sh = b.under(b.root, 'shieldM');
+  const d0 = b.under(sh, 'decM');
+  const t1 = b.under(d0, 'tankM1');
+  const g = b.under(t1, 'griddle');
+  b.around(t1, 'legL', 4, b.low(t1, 'legL', -0.35), Math.PI / 4);
+  const c = b.around(t1, 'chuteR', 4, 0.5);
+  const d1 = b.under(g, 'decM');
+  const t2 = b.under(d1, 'tankM2');
+  const e2 = b.under(t2, 'cauldron');
+  const d2 = b.under(e2, 'decM');
+  const t3 = b.under(b.under(d2, 'tankL'), 'tankM2');
+  b.under(t3, 'kiln');
+  const latch = b.around(t3, 'decR', 6, 0.2, Math.PI / 6);
+  b.around(latch, 'srbL', 1, 0);
+  b.around(t3, 'finS', 3, b.low(t3, 'finS'));
+  const d = b.d;
+  const pair = d.parts.filter((p) => p.type === byId(d, c)!.type).map((p) => p.id);
+  d.stages = d.stages.map((r) => r.filter((id) => !pair.includes(id)));
+  d.stages.splice(3, 0, pair);
+  d.custom = true;
+  return d;
+}
+
 /** The ready-made ships come in different paint, so a new player sees that they can. */
 const inPaint = (make: () => Design, paint: number) => (): Design => { const d = make(); for (const p of d.parts) p.paint = paint; return d; };
 
@@ -168,4 +195,5 @@ export const STOCK: { id: string; make: () => Design; blurb: string }[] = [
   { id: 'crossroads', make: inPaint(crossroads, 5), blurb: 'The heart of a space station, with five ports for more pieces.' },
   { id: 'skitterbug', make: inPaint(skitterbug, 2), blurb: 'Lands on Cinder on its own four wheels and drives off.' },
   { id: 'farewell', make: inPaint(farewell, 6), blurb: 'Goes all the way to Marl and back, with parachutes for both ends of the trip.' },
+  { id: 'supper', make: inPaint(supper, 3), blurb: 'Takes three Bolts to any world and back. Big, dear and worth it.' },
 ];

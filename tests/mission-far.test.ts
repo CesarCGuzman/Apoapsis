@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest';
 import { BODIES } from '../src/core/bodies';
-import { STOCK, farewell } from '../src/core/stock';
+import { STOCK, farewell, supper } from '../src/core/stock';
 import { DT, Sim } from '../src/core/sim';
 import { SPARE, GOALS, goal, goodFor } from '../src/core/reach';
 import { launchStats, liteParts } from '../src/core/staging';
 import { len } from '../src/core/vec';
 import { offers } from '../src/core/planner';
-import { ascend, burnNode, coastTo, comeHome, correctDip, touchDown, run } from './pilots';
+import { ascend, burnNode, dropSpent, coastTo, comeHome, correctDip, touchDown, run } from './pilots';
 
 /** Use a button on the map, then fly the burns it plans. */
 function plan(s: Sim, id: string): void {
@@ -32,8 +32,9 @@ function meter(s: Sim): () => number {
   return () => dv;
 }
 
-test('Long Goodbye flies to Marl, lands and brings its Bolt home', () => {
-  const s = Sim.launch(farewell());
+test.each([[farewell, true], [supper, false]] as const)('a ready-made rocket flies to Marl, lands and brings its crew home (%#)', (make, lean) => {
+  const s = Sim.launch(make());
+  dropSpent(s);
   const spent = meter(s);
   expect(ascend(s, 90_000)).toBe(true);
   s.target = 'marl';
@@ -59,7 +60,7 @@ test('Long Goodbye flies to Marl, lands and brings its Bolt home', () => {
   expect(touchDown(s)).toBe(true);
   s.ctl.throttle = 0;
   expect(s.log.landed.marl).toBe(true);
-  near(spent(), goal('marl', 'land').need);
+  if (lean) near(spent(), goal('marl', 'land').need);
   expect(ascend(s, 51_000, 20_000, true)).toBe(true);
   plan(s, 'home');
   coastTo(s, s.time + 3e6, () => s.ship.body === 'tessel');
@@ -67,7 +68,8 @@ test('Long Goodbye flies to Marl, lands and brings its Bolt home', () => {
   expect(comeHome(s)).toBe(true);
   expect(s.over).toBeNull();
   expect(s.log.did['home.marl']).toBeGreaterThan(0);
-  near(spent(), goal('marl', 'home').need);
+  if (lean) near(spent(), goal('marl', 'home').need);
+  else expect(s.ship.parts.filter((p) => p.crew?.length).flatMap((p) => p.crew)).toHaveLength(3);
 }, 60_000);
 
 test('Long Goodbye flies to Fen, lifts off through its thick air and comes home', () => {

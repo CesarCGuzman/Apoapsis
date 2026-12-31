@@ -7,7 +7,7 @@ import { checkDesign } from '../src/core/design';
 import { placeInOrbit, shipFrom, simFor } from '../src/core/scenario';
 import { STOCK, skitterbug } from '../src/core/stock';
 import { dot, len, norm, reject, scale, sub } from '../src/core/vec';
-import { thrustAcc, touchDown, ascend, circularize, comeHome, coastTo, deorbit, burnNode, capture, correctPass, descend, planTransfer, run } from './pilots';
+import { thrustAcc, touchDown, ascend, dropSpent, circularize, comeHome, coastTo, deorbit, burnNode, capture, correctPass, descend, planTransfer, run } from './pilots';
 
 const drill = (id: string) => DRILLS.find((d) => d.id === id)!;
 const target = (s: Sim) => s.fleet.find((t) => t.id === s.target)!;
@@ -119,6 +119,7 @@ test('every ready-made rocket is sound, and those meant for orbit get there', ()
     expect(checkDesign(d).filter((w) => !/No parachute/.test(w.text)), k.id).toEqual([]);
     if (k.id === 'suborbital') continue;
     const s = Sim.launch(d);
+    dropSpent(s);
     expect(ascend(s, 100_000), k.id).toBe(true);
     expect(circularize(s), k.id).toBe(true);
     expect(s.log.orbited, k.id).toBe(true);

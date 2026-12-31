@@ -22,7 +22,8 @@ function deepSpace(make: () => ReturnType<typeof orbital>): Sim {
 }
 
 describe('rocket performance', () => {
-  test.each(STOCK.map((r) => r.id))('%s rocket: flown delta-v matches the rocket equation', (id) => {
+  // The one with side boosters burns two kinds of engine at once; the next test covers that.
+  test.each(STOCK.map((r) => r.id).filter((id) => id !== 'supper'))('%s rocket: flown delta-v matches the rocket equation', (id) => {
     const make = STOCK.find((r) => r.id === id)!.make;
     const s = deepSpace(make);
     const { stats } = stageStats(liteParts(s.design!.parts), s.design!.stages, G0, 0);

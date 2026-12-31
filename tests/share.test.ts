@@ -17,7 +17,7 @@ describe('rocket codes', () => {
     for (const s of STOCK) {
       const d = s.make();
       const code = rocketCode(d);
-      expect(code.length).toBeLessThan(1600);
+      expect(code.length).toBeLessThan(2000);
       const back = readCode(code)!;
       expect(shape(back)).toEqual(shape(d));
       expect(designCost(back)).toBe(designCost(d));

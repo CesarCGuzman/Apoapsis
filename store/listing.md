@@ -17,7 +17,7 @@ Ready to paste. Lengths are within Google's limits.
 > Just Add Thrust is a rocket-building and spaceflight game with real orbits and a friendly crew. Snap a rocket together in the hangar, fly it off the planet Tessel, and take small round robots called Bolts to four very different moons.
 >
 > BUILD
-> • 48 parts: pods, tanks, engines, boosters, docking ports, parachutes, legs and wheels
+> • 54 parts: pods, tanks, engines, boosters, docking ports, parachutes, legs and wheels
 > • Seven ready-made ships, or start from nothing
 > • Paint them in eight colour schemes, and share them with friends as short codes
 >

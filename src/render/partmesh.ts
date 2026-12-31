@@ -298,6 +298,52 @@ function build(id: string): Model {
     case 'eye':
       m.box(0.08, 0.3, 0.2, C.dark, -0.13, 0, 0).cyl(0.13, 0.11, 0.42, C.cream, 0.02, 0.03, 0, 12).cyl(0.145, 0.145, 0.05, C.orange, 0.02, 0.22, 0, 12).cyl(0.115, 0.115, 0.02, C.glass, 0.02, 0.25, 0, 12);
       break;
+    case 'seat': {
+      // Whoever sits in it is drawn apart, so the chair can be empty.
+      m.cyl(0.34, 0.36, 0.08, C.dark, 0, -h + 0.04, 0, 14).cyl(0.12, 0.16, 0.12, C.steel, -0.04, -h + 0.13, 0, 10);
+      m.box(0.44, 0.06, 0.46, C.teal, 0, -h + 0.2, 0).box(0.07, 0.56, 0.46, C.teal, -0.25, -0.02, 0, 0, 0.14).box(0.08, 0.14, 0.32, C.orange, -0.3, 0.3, 0, 0, 0.14);
+      for (const s of [-1, 1]) {
+        m.box(0.36, 0.05, 0.05, C.cream, -0.02, -0.02, 0.25 * s).bar(vec(-0.24, -h + 0.1, 0.25 * s), vec(-0.34, h, 0.18 * s), 0.024, C.cream).bar(vec(0.14, -h + 0.2, 0.25 * s), vec(0.14, -0.02, 0.25 * s), 0.02, C.steel);
+      }
+      m.bar(vec(-0.34, h, -0.18), vec(-0.34, h, 0.18), 0.024, C.cream).bar(vec(0.15, -0.02, 0.25), vec(0.2, 0.16, 0.25), 0.018, C.dark).ball(0.035, C.red, 0.2, 0.18, 0.25, 1);
+      break;
+    }
+    case 'griddle': {
+      m.lathe([[0, 0, C.dark], [1.08, 0, C.brown], [1.2, 0.08, C.mustard], [1.2, 0.18, C.dark], [1.1, h, C.dark], [0, h, C.dark]], 24, undefined, (i, k) => (k === 2 && i % 3 === 0 ? C.brown : null));
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        bell(m, 0.05, 0.05 + h, 0.09, d.engine!.exit, C.steel, Math.cos(a) * 0.6, -Math.sin(a) * 0.6);
+        m.ball(0.13, C.cream, Math.cos(a + 0.785) * 0.72, -0.04, -Math.sin(a + 0.785) * 0.72, 1);
+      }
+      m.cyl(0.16, 0.2, 0.18, C.teal, 0, -0.08, 0, 10);
+      break;
+    }
+    case 'trumpet': {
+      m.lathe([[0.3, -0.12, C.soot], [0.5, -0.12, C.brown], [0.56, 0.02, C.rust], [0.5, 0.2, C.mustard], [0.5, h, C.dark], [0, h, C.dark]], SEG);
+      m.lathe([[0, -h, C.steel], [0.05, -h + 0.02, C.steel], [0.1, -h + 0.18, C.silver], [0.2, -0.16, C.steel], [0.36, 0.02, C.dark]], SEG);
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; m.cyl(0.055, 0.075, 0.14, C.steel, Math.cos(a) * 0.42, -0.16, -Math.sin(a) * 0.42, 8); }
+      break;
+    }
+    case 'cauldron': {
+      const top = h - 0.1;
+      m.lathe([[0, 0.05, C.dark], [0.5, 0.05, C.dark], [0.86, 0.22, C.rust], [1.04, 0.52, C.orange], [1.04, 0.86, C.orange], [0.92, 1.14, C.rust], [0.98, 1.22, C.dark], [1.0, top, C.mustard], [1.0, h, C.dark], [0, h, C.dark]], 24, undefined, (i, k) => (k === 3 && i % 4 === 0 ? C.mustard : null));
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; m.ball(0.05, C.steel, Math.cos(a) * 1.05, 0.88, Math.sin(a) * 1.05, 0); }
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + 0.4;
+        const p = (r: number, y: number): THREE.Vector3 => vec(Math.cos(a) * r, y, -Math.sin(a) * r);
+        m.bar(p(0.9, 1.1), p(1.16, 0.6), 0.07, C.steel).bar(p(1.16, 0.6), p(0.95, 0.05), 0.07, C.steel).bar(p(0.95, 0.05), p(0.3, -0.25), 0.07, C.steel);
+      }
+      m.geo(new THREE.TorusGeometry(0.36, 0.07, 6, 20), C.steel, at(0, -0.2, 0, 0, 0, Math.PI / 2));
+      bell(m, 0.1, 0.1 + h, 0.2, d.engine!.exit, C.steel);
+      break;
+    }
+    case 'chuteL':
+      m.lathe([[0, -h, C.dark], [0.55, -h, C.dark], [0.58, -h + 0.08, C.cream], [0.56, 0.02, C.teal], [0.44, h - 0.14, C.cream], [0.28, h - 0.03, C.red], [0, h, C.red]], 20, undefined, (i, k) => (k === 3 ? (i % 4 < 2 ? C.teal : C.cream) : null));
+      break;
+    case 'boulder':
+      m.box(0.16, 0.5, 0.4, C.dark, -0.14, 0.04, 0).bar(vec(-0.08, 0.16, 0.13), vec(d.wheel!.out, -0.18, 0.07), 0.065, C.teal).bar(vec(-0.08, 0.16, -0.13), vec(d.wheel!.out, -0.18, -0.07), 0.065, C.teal);
+      m.bar(vec(-0.08, -0.18, 0), vec(d.wheel!.out, -0.26, 0), 0.045, C.steel).cyl(0.13, 0.13, 0.24, C.mustard, d.wheel!.out, -0.2, 0, 10);
+      break;
     case 'bolt': m.add(boltModel(), at(0, -0.32, 0)); break;
     case 'flag': {
       m.cyl(0.014, 0.018, d.h, C.steel, 0, 0, 0, 6).ball(0.03, C.mustard, 0, h, 0, 0);
@@ -342,8 +388,13 @@ export function boltGeometry(name: string): THREE.BufferGeometry {
 }
 /** The rolling part of a rover wheel. Turns about its own Z axis. */
 export function tyreGeometry(r: number, coat = 0): THREE.BufferGeometry {
-  return kept('tyre', coat, () => {
+  return kept(`tyre:${r}`, coat, () => {
     const m = new Model();
+    if (r > 0.5) {
+      m.geo(new THREE.TorusGeometry(r - 0.17, 0.17, 9, 20), C.dark).cyl(r - 0.24, r - 0.24, 0.2, C.mustard, 0, 0, 0, 14, 0, 0, Math.PI / 2).cyl(0.11, 0.11, 0.27, C.teal, 0, 0, 0, 8, 0, 0, Math.PI / 2);
+      for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; m.box(0.05, 0.09, 0.3, C.brown, Math.cos(a) * (r - 0.01), Math.sin(a) * (r - 0.01), 0, 0, a + Math.PI / 2); }
+      return m;
+    }
     m.geo(new THREE.TorusGeometry(r - 0.09, 0.09, 8, 18), C.dark).cyl(r - 0.12, r - 0.12, 0.09, C.cream, 0, 0, 0, 12, 0, 0, Math.PI / 2).cyl(0.07, 0.07, 0.16, C.orange, 0, 0, 0, 8, 0, 0, Math.PI / 2);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; m.box(0.03, 0.05, 0.17, C.brown, Math.cos(a) * r, Math.sin(a) * r, 0, 0, a + Math.PI / 2); }
     return m;

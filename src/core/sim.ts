@@ -1086,7 +1086,9 @@ export class Sim {
     }
     const up = norm(v.pos);
     if (!len(this.drive)) this.drive = reject(this.surfaceVelocity(v), up);
-    const goal = scale(reject(want, up), ROVE);
+    // Mixed wheels go at the pace of the smallest.
+    const wheel = Math.min(...v.parts.flatMap((p) => PART[p.type].wheel?.r ?? []));
+    const goal = scale(reject(want, up), ROVE * (wheel > 0.5 ? 1.5 : 1));
     const d = sub(goal, reject(this.drive, up));
     const most = clamp(this.body.g * 0.42, 0.35, 2.6) * dt * (len(want) > 0.05 ? 1 : 1.4);
     this.drive = add(reject(this.drive, up), scale(d, Math.min(1, most / Math.max(1e-6, len(d)))));

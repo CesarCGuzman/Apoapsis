@@ -155,6 +155,27 @@ describe('outside', () => {
     expect(openNotes(s, new Set()).map((n) => n.key)).toEqual([`thermo.${body}.ground`]);
   });
 
+  test('a chair on Boulder Wheels goes faster than a pod on Skate Wheels, and its Bolt can hop off and on', () => {
+    const b = new Builder('Dust Devil', 'probe');
+    const t = b.under(b.root, 'tankT');
+    b.over(b.root, 'seat');
+    b.around(t, 'boulder', 4, 0, Math.PI / 4);
+    const top = (v: Vessel): number => {
+      const s = stand(v, 'marl');
+      const east = norm(cross(v3(0, 1, 0), s.ship.pos));
+      for (let i = 0; i < 25 / DT; i++) { s.ctl.walk = east; s.tick(DT); expect(dot(qrot(s.ship.q, v3(0, 1, 0)), norm(s.ship.pos))).toBeGreaterThan(0.7); }
+      return len(s.surfaceVelocity());
+    };
+    expect(top(vesselFromDesign(b.d))).toBeGreaterThan(top(rover()) * 1.3);
+    const s = stand(vesselFromDesign(b.d), 'fen');
+    const chair = s.ship;
+    expect(stepOut(s)).toBeNull();
+    expect(crewList(chair.parts)).toHaveLength(0);
+    run(s, 3);
+    expect(climbIn(s, chair.id)).toBeNull();
+    expect(crewList(s.ship.parts)).toHaveLength(1);
+  });
+
   test('every note has something to say and pays', () => {
     expect(NOTES.length).toBeGreaterThan(50);
     expect(new Set(NOTES.map((n) => n.key)).size).toBe(NOTES.length);

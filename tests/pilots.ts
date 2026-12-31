@@ -35,6 +35,16 @@ export function coastTo(s: Sim, t: number, stopIf?: () => boolean): void {
   s.warp = 0;
 }
 
+/** Let go of side boosters as soon as they are empty, as any player would. */
+export function dropSpent(s: Sim): void {
+  const tick = s.tick.bind(s);
+  s.tick = (dt?: number): void => {
+    tick(dt);
+    const b = s.ship.parts.filter((p) => p.type === 'srbL');
+    if (b.length && b.every((p) => p.fuel <= 0)) s.stage();
+  };
+}
+
 /** Gravity-turn ascent through air to a circular orbit. `lit` when the engine that does it is burning already. */
 export function ascend(s: Sim, targetAp: number, turnEnd = 45_000, lit = false): boolean {
   const R = s.body.radius;

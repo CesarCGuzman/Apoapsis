@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { coatOf } from '../core/coats';
 import type { DesignPart } from '../core/design';
 import { neighbourAt } from '../core/design';
+import { crewOf } from '../core/crew';
 import { PART } from '../core/parts';
 import { V3, v3 } from '../core/vec';
 import { VPart, Vessel, legFoot, partRot } from '../core/vessel';
@@ -60,11 +61,20 @@ export function partObject(p: AnyPart, parts: AnyPart[]): THREE.Group {
     tyre.rotation.order = 'YXZ';
     tyre.position.set(wh.out, wh.r - wh.drop, 0);
     tyre.castShadow = tyre.receiveShadow = true;
-    const fork = new THREE.Mesh(new Model().bar(vec(0, -0.24, 0.13), vec(0, wh.r - wh.drop, 0.13), 0.03, C.steel).bar(vec(0, -0.24, -0.13), vec(0, wh.r - wh.drop, -0.13), 0.03, C.steel).box(0.09, 0.05, 0.32, C.dark, 0, -0.26, 0).build(), HULL);
+    const k = wh.r > 0.5 ? 1.7 : 1;
+    const hip = -0.24 * (k > 1 ? 1.1 : 1);
+    const fork = new THREE.Mesh(new Model().bar(vec(0, hip, 0.13 * k), vec(0, wh.r - wh.drop, 0.13 * k), 0.03 * k, C.steel).bar(vec(0, hip, -0.13 * k), vec(0, wh.r - wh.drop, -0.13 * k), 0.03 * k, C.steel).box(0.09 * k, 0.05 * k, 0.32 * k, C.dark, 0, hip - 0.02, 0).build(), HULL);
     fork.name = 'fork';
     fork.position.x = wh.out;
     fork.castShadow = true;
     g.add(tyre, fork);
+  }
+  if (p.type === 'seat') {
+    const rider = new THREE.Mesh(boltGeometry('Nib'), HULL);
+    rider.name = 'rider';
+    rider.position.set(-0.02, 0.0, 0);
+    rider.castShadow = true;
+    g.add(rider);
   }
   g.position.set(p.pos.x, p.pos.y, p.pos.z);
   g.quaternion.copy(turnOf(p));
@@ -134,7 +144,7 @@ export class VesselView {
         if (e) {
           const plume = new Plume(p.type === 'kiln' ? 0.44 : e.exit, !!e.solid, e.ispSea < 200 && !e.solid);
           plume.group.position.y = -PART[p.type].h / 2;
-          if (p.type === 'kiln') plume.spread4(0.6);
+          if (p.type === 'kiln' || p.type === 'griddle') plume.spread4(0.6);
           g.add(plume.group);
           this.plumes.set(p.id, plume);
         }
@@ -160,6 +170,12 @@ export class VesselView {
       if (!g) continue;
       const d = PART[p.type];
       const hullMesh = g.children[0] as THREE.Mesh;
+      if (p.type === 'seat') {
+        const rider = g.getObjectByName('rider') as THREE.Mesh;
+        const who = crewOf(p)[0];
+        rider.visible = !!who;
+        if (who) rider.geometry = boltGeometry(who);
+      }
       if (d.leg) poseLeg(g, p.type, p.leg, p.squash);
       if (d.wheel) {
         const tyre = g.getObjectByName('tyre')!;
@@ -245,7 +261,8 @@ export class VesselView {
       c = { canopy, lines };
       this.chutes.set(p.id, c);
     }
-    const big = PART[p.type].chute!.area > 450 ? 7.2 : 6.4;
+    const area = PART[p.type].chute!.area;
+    const big = area > 1000 ? 11.5 : area > 450 ? 7.2 : 6.4;
     const r = p.chute === 'reefed' ? 0.35 + 0.75 * p.open : 1.1 + (big - 1.1) * p.open ** 1.2;
     const L = 3 + r * 1.7;
     // Trail downwind of the mount, in the part's own frame.

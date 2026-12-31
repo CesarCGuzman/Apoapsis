@@ -114,7 +114,7 @@ export const MISSIONS: Mission[] = [
     tip: 'Set the parked ship as your target. Come down steeply over it, and keep an eye on the pink marker in the picture.', met: (l) => did(l, 'near.cinder') > 0,
   },
   {
-    id: 'dockC', ch: 'cinder', name: 'Lunch over the lava', brief: 'Dock two ships in orbit around Cinder.', reward: 24_000, unlocks: [],
+    id: 'dockC', ch: 'cinder', name: 'Lunch over the lava', brief: 'Dock two ships in orbit around Cinder.', reward: 24_000, unlocks: ['seat'],
     tip: 'Leave the way home in orbit and take only a small lander down. This saves so much propellant that everybody should do it.', met: (l) => did(l, 'dock.cinder') > 0,
   },
   {
@@ -122,7 +122,7 @@ export const MISSIONS: Mission[] = [
     tip: 'Getting there takes about 800 m/s from low orbit, hardly more than Cinder, but the trip is much longer.', met: (l) => near(l, 'wisp', 300_000),
   },
   {
-    id: 'wisp', ch: 'wisp', name: 'Walking on ice', brief: 'Land on Wisp, the far, icy moon.', reward: 40_000, unlocks: [],
+    id: 'wisp', ch: 'wisp', name: 'Walking on ice', brief: 'Land on Wisp, the far, icy moon.', reward: 40_000, unlocks: ['griddle'],
     tip: 'Wisp’s pull is so weak that you land at a crawl. Getting there takes a little more than Cinder does.', met: (l) => !!l.landed.wisp,
   },
   {
@@ -134,7 +134,7 @@ export const MISSIONS: Mission[] = [
     tip: 'Take a Ground Ear along and set down anywhere.', met: (_, n) => n.includes('ear.wisp.ground'),
   },
   {
-    id: 'homeW', ch: 'wisp', name: 'Snow in the hangar', brief: 'Land on Wisp, then come home to Tessel.', reward: 45_000, unlocks: [],
+    id: 'homeW', ch: 'wisp', name: 'Snow in the hangar', brief: 'Land on Wisp, then come home to Tessel.', reward: 45_000, unlocks: ['trumpet'],
     tip: 'Leaving Wisp takes less than 200 m/s and falling back to Tessel takes a few hundred more. You will hit the air fast, so bring a full heat shield.', met: (l) => did(l, 'home.wisp') > 0,
   },
   {
@@ -154,11 +154,11 @@ export const MISSIONS: Mission[] = [
     tip: 'The bite is the wide, pale hollow on one side. If you land outside, a Bolt can fly there with the jetpack.', met: (_, n) => n.includes('scoop.crumb.bite'),
   },
   {
-    id: 'homeC', ch: 'crumb', name: 'Crumbs in the cockpit', brief: 'Land on Crumb, then come home to Tessel.', reward: 50_000, unlocks: [],
+    id: 'homeC', ch: 'crumb', name: 'Crumbs in the cockpit', brief: 'Land on Crumb, then come home to Tessel.', reward: 50_000, unlocks: ['cauldron'],
     tip: 'A cough is enough to leave Crumb. The way home costs about 250 m/s, and you will hit the air fast.', met: (l) => did(l, 'home.crumb') > 0,
   },
   {
-    id: 'byFen', ch: 'fen', name: 'Orange blossom', brief: 'Pass within 300 km of Fen.', reward: 20_000, unlocks: [],
+    id: 'byFen', ch: 'fen', name: 'Orange blossom', brief: 'Pass within 300 km of Fen.', reward: 20_000, unlocks: ['boulder'],
     tip: 'Fen is the far moon with a thick coat of air. The trip takes days, so let the map suggest the burn and warp.', met: (l) => near(l, 'fen', 300_000),
   },
   {
@@ -174,7 +174,7 @@ export const MISSIONS: Mission[] = [
     tip: 'The seas show up as dark patches on the map. A ship with a parachute floats down gently, and floats afterwards too.', met: (l) => did(l, 'sea.fen') > 0,
   },
   {
-    id: 'homeF', ch: 'fen', name: 'Smells of lamp oil', brief: 'Land on Fen, then come home to Tessel.', reward: 60_000, unlocks: [],
+    id: 'homeF', ch: 'fen', name: 'Smells of lamp oil', brief: 'Land on Fen, then come home to Tessel.', reward: 60_000, unlocks: ['chuteL'],
     tip: 'The climb out through Fen’s thick air costs about 1,500 m/s. Engines made for space do badly near the ground there, so check the numbers under Fen in the hangar.', met: (l) => did(l, 'home.fen') > 0,
   },
   {

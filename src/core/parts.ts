@@ -88,6 +88,10 @@ export const PARTS: PartDef[] = [
     id: 'lab', name: 'Study Cabin', cat: 'command', mass: 3100, cost: 4800, r: M, h: 2.2, crew: 2, torque: 4000, side: true, tol: 12, maxTemp: 1300,
     desc: 'A workroom for two Bolts. Every field note made with one aboard pays half as much again.',
   }),
+  part({
+    id: 'seat', name: 'Deck Chair', cat: 'command', mass: 55, cost: 350, r: 0.36, h: 0.8, nodes: ['bottom'], crew: 1, command: true, torque: 400, side: true, hull: false, tol: 11, maxTemp: 800,
+    desc: 'An open seat for one Bolt, with a stick and a splendid view. Lovely on small landers and rovers. Keep it well away from hot air.',
+  }),
   // ---- tanks
   part({ id: 'tankT', name: 'Thimble Tank', cat: 'tanks', mass: 45, cost: 110, r: S, h: 0.35, fuel: 300, side: true, desc: 'A sip of propellant, 0.3 t, for small landers and rovers.' }),
   part({ id: 'tankS1', name: 'Cup Tank', cat: 'tanks', mass: 100, cost: 180, r: S, h: 0.7, fuel: 700, side: true, desc: 'Small propellant tank, 0.7 t.' }),
@@ -134,6 +138,21 @@ export const PARTS: PartDef[] = [
     desc: 'Short, light and precise. Fits between landing legs.',
   }),
   part({
+    id: 'griddle', name: 'Griddle Engine', cat: 'engines', mass: 700, cost: 2900, r: M, rTop: 1.1, h: 0.8, hull: false, tol: 9, maxTemp: 1600,
+    engine: { thrust: 130_000, ispVac: 326, ispSea: 150, gimbal: 5, exit: 0.3 },
+    desc: 'Four small bells on a flat plate. Wide landers stay short on it, so they do not fall over.',
+  }),
+  part({
+    id: 'trumpet', name: 'Trumpet Engine', cat: 'engines', mass: 880, cost: 3400, r: S, rTop: 0.5, h: 1.0, hull: false, tol: 8, maxTemp: 1800,
+    engine: { thrust: 165_000, ispVac: 322, ispSea: 298, gimbal: 0, exit: 0.42 },
+    desc: 'Built inside out, around a spike, so it runs well in thick air and in none at all. It cannot swing its nozzle: bring fins or a Spin Drum.',
+  }),
+  part({
+    id: 'cauldron', name: 'Cauldron Engine', cat: 'engines', mass: 6800, cost: 19_000, r: M, rTop: 1.0, h: 3.0, hull: false, tol: 7, maxTemp: 1700,
+    engine: { thrust: 300_000, ispVac: 655, ispSea: 165, gimbal: 2, exit: 1.0 },
+    desc: 'The Kettle’s big sister. Takes heavy ships to far places on very little propellant.',
+  }),
+  part({
     id: 'srbS', name: 'Popcorn Booster', cat: 'engines', mass: 380, cost: 420, r: 0.45, h: 2.6, fuel: 2000, side: true, tol: 8, maxTemp: 1500,
     engine: { thrust: 135_000, ispVac: 215, ispSea: 190, gimbal: 0, solid: true, exit: 0.34 },
     desc: 'Small solid booster. Once lit it burns until empty.',
@@ -161,6 +180,7 @@ export const PARTS: PartDef[] = [
   part({ id: 'chute', name: 'Puffball Chute', cat: 'utility', mass: 90, cost: 420, r: 0.38, rTop: 0.16, h: 0.42, nodes: ['bottom'], tol: 12, maxTemp: 2300, chute: { area: 520, reefed: 7 }, desc: 'Nose parachute. Reefs high up, opens fully near the ground.' }),
   part({ id: 'chuteR', name: 'Pocket Chute', cat: 'utility', mass: 80, cost: 460, r: 0.2, h: 0.6, nodes: [], side: true, hull: false, tol: 12, maxTemp: 2300, chute: { area: 420, reefed: 6 }, desc: 'Side-mounted parachute for heavier landings.' }),
   part({ id: 'drogue', name: 'Ribbon Chute', cat: 'utility', mass: 60, cost: 380, r: 0.16, h: 0.5, nodes: [], side: true, hull: false, tol: 12, maxTemp: 2400, chute: { area: 34, reefed: 12, early: true }, desc: 'Small parachute that opens high up at twice the speed of sound, so the big ones have an easier time.' }),
+  part({ id: 'chuteL', name: 'Marquee Chute', cat: 'utility', mass: 280, cost: 1300, r: 0.58, rTop: 0.28, h: 0.62, nodes: ['bottom'], tol: 12, maxTemp: 2300, chute: { area: 1650, reefed: 20 }, desc: 'Enough cloth for a circus. Lets a whole Lookout Cabin and its tank down gently, even in thin air.' }),
   part({ id: 'shieldS', name: 'Toast Shield S', cat: 'utility', mass: 60, cost: 300, r: S, h: 0.16, ablator: 120, maxTemp: 2800, tol: 10, desc: 'Ablative heat shield for narrow craft. Point it into the wind.' }),
   part({ id: 'shieldM', name: 'Toast Shield M', cat: 'utility', mass: 240, cost: 700, r: M, h: 0.2, ablator: 460, maxTemp: 2800, tol: 10, desc: 'Ablative heat shield for wide craft. Point it into the wind.' }),
   part({ id: 'wheel', name: 'Spin Drum', cat: 'utility', mass: 110, cost: 480, r: S, h: 0.4, torque: 9000, desc: 'Reaction wheel. Turns the ship without using propellant.' }),
@@ -168,6 +188,7 @@ export const PARTS: PartDef[] = [
   part({ id: 'leg', name: 'Stork Leg', cat: 'utility', mass: 45, cost: 240, r: 0.14, h: 1.3, nodes: [], side: true, hull: false, tol: 13, leg: { reach: 1.0, drop: 1.2 }, desc: 'Folding landing leg. Press G to extend or retract.' }),
   part({ id: 'legL', name: 'Heron Leg', cat: 'utility', mass: 130, cost: 520, r: 0.18, h: 1.9, nodes: [], side: true, hull: false, tol: 16, leg: { reach: 1.9, drop: 2.0 }, desc: 'Long leg with a wide stance, for tall or heavy landers.' }),
   part({ id: 'roller', name: 'Skate Wheel', cat: 'utility', mass: 55, cost: 420, r: 0.18, h: 0.7, nodes: [], side: true, hull: false, tol: 14, wheel: { out: 0.42, drop: 1.12, r: 0.34 }, desc: 'Driven wheel that swivels to roll wherever you steer. Put on four and drive.' }),
+  part({ id: 'boulder', name: 'Boulder Wheel', cat: 'utility', mass: 150, cost: 980, r: 0.24, h: 0.9, nodes: [], side: true, hull: false, tol: 17, wheel: { out: 0.68, drop: 1.42, r: 0.56 }, desc: 'Big, soft wheel for rough country and heavy rovers. Rolls half as fast again as a Skate Wheel.' }),
   part({ id: 'thermo', name: 'Toasty Thermometer', cat: 'utility', mass: 12, cost: 180, r: 0.1, h: 0.5, nodes: [], side: true, hull: false, tol: 14, gauge: 'thermo', desc: 'Says how warm it is. Works on the ground, in the air and in space.' }),
   part({ id: 'sniff', name: 'Air Sniffer', cat: 'utility', mass: 25, cost: 320, r: 0.13, h: 0.34, nodes: [], side: true, hull: false, tol: 14, gauge: 'sniff', desc: 'Tastes the air, wherever there is some.' }),
   part({ id: 'ear', name: 'Ground Ear', cat: 'utility', mass: 40, cost: 520, r: 0.16, h: 0.4, nodes: [], side: true, hull: false, tol: 14, gauge: 'ear', desc: 'Listens to a world’s insides. Needs to stand on the ground.' }),
