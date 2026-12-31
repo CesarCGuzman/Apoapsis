@@ -1,12 +1,11 @@
 /** Paid odd jobs that never run out: rescues, deliveries to orbit, visits to beacons and sightseeing trips. */
-import { BODIES, BodyId, surfaceVel, toInertial } from './bodies';
+import { BODIES, BodyId } from './bodies';
 import type { Career } from './career';
 import { NAMES, crewList, isBolt } from './crew';
-import { placeInOrbit } from './scenario';
+import { levelNear, placeInOrbit, setDown } from './scenario';
 import { Sim, World, newLog, strip } from './sim';
 import { Builder } from './stock';
-import { groundAt } from './terrain';
-import { V3, dot, len, norm, qbasis, cross, scale, sub, v3 } from './vec';
+import { V3, len, sub, v3 } from './vec';
 import { ShipMeta, Vessel, vesselFromDesign } from './vessel';
 
 export type JobKind = 'rescue' | 'orbit' | 'beacon' | 'tour';
@@ -116,35 +115,18 @@ export function openJob(w: World, j: Contract): World {
     v.at = w.time;
   } else {
     const b = new Builder('Quiet beacon', 'probe');
-    v = vesselFromDesign(b.d);
-    v.body = j.body;
-    const body = BODIES[j.body];
-    const d = levelSpot(j.body, j.id);
-    const up = norm(toInertial(body, d, w.time));
-    const east = norm(cross(v3(0, 1, 0), up));
-    v.q = qbasis(east, up, cross(east, up));
-    v.pos = scale(up, body.radius + groundAt(body, d).height + 0.45);
-    v.vel = surfaceVel(body, v.pos);
-    const s = new Sim(v);
-    s.time = w.time;
-    s.fix(v);
-    v.at = w.time;
+    v = setDown(vesselFromDesign(b.d), j.body, levelNear(j.body, spot(j.id)), w.time);
   }
   v.id = id;
   v.meta = quiet();
   j.ship = id;
   return { ...w, ids: id + v.parts.length + 1, ships: [...w.ships, strip(v)] };
 }
-/** Flat, dry ground near the equator. */
-function levelSpot(id: BodyId, seed: number): V3 {
-  const b = BODIES[id];
-  for (let i = 0; ; i++) {
-    const lon = rand(seed * 7 + i * 1.3) * Math.PI * 2;
-    const lat = (rand(seed * 5 + i * 2.1) - 0.5) * 0.7;
-    const d = v3(Math.cos(lon) * Math.cos(lat), Math.sin(lat), Math.sin(lon) * Math.cos(lat));
-    const g = groundAt(b, d);
-    if (i > 400 || (!g.water && dot(g.normal, d) > 0.998)) return d;
-  }
+/** Somewhere not too far from the equator. */
+function spot(seed: number): V3 {
+  const lon = rand(seed * 7) * Math.PI * 2;
+  const lat = (rand(seed * 5) - 0.5) * 0.7;
+  return v3(Math.cos(lon) * Math.cos(lat), Math.sin(lat), Math.sin(lon) * Math.cos(lat));
 }
 /** Give a job up, taking its wreck or beacon out of the world. */
 export function dropJob(w: World, j: Contract): World { return j.ship ? { ...w, ships: w.ships.filter((v) => v.id !== j.ship) } : w; }

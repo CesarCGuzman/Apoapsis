@@ -144,9 +144,9 @@ export class FlightFx {
     const c = DUST[sim.ship.body];
     for (const p of s.v.parts) {
       const w = PART[p.type].wheel;
-      if (!w || Math.random() > dt * sp * 1.6) continue;
+      if (!w || Math.random() > dt * sp * 0.9) continue;
       const at = add(s.at, qrot(s.q, sub(add(p.pos, partRot(p, v3(w.out, -w.drop, 0))), s.v.com)));
-      this.smoke.spawn({ p: T(at).add(jit(0.15)), v: T(scale(sim.drive, 0.35)).addScaledVector(T(up), 0.5 + Math.random()).add(jit(0.8)), life: 0.7 + Math.random() * 0.8, r0: 0.08, r1: 0.35 + Math.random() * 0.3, c0: c[0], c1: c[1], drag: 0.8, fall: sim.body.g * 0.3 });
+      this.smoke.spawn({ p: T(at).add(jit(0.15)), v: T(scale(sim.drive, 0.35)).addScaledVector(T(up), 0.5 + Math.random()).add(jit(0.8)), life: 0.4 + Math.random() * 0.4, r0: 0.05, r1: 0.12 + Math.random() * 0.14, c0: c[0], c1: c[1], drag: 0.8, fall: sim.body.g * 0.3 });
     }
   }
 

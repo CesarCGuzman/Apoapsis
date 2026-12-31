@@ -82,7 +82,7 @@ export class Pad {
   private words(): void {
     const w = this.gait === 'walk';
     text(this.rollNames[0], w ? 'down' : this.slide ? 'back' : 'roll');
-    text(this.rollNames[1], w ? 'jump' : this.slide ? 'ahead' : 'roll');
+    text(this.rollNames[1], w ? 'up' : this.slide ? 'ahead' : 'roll');
     text(this.stickWord, this.gait !== 'fly' ? 'go' : this.slide ? 'up' : 'nose down');
     this.arrows.forEach((a, i) => { flag(a[0], 'hidden', w); flag(a[1], 'hidden', !w); void i; });
   }

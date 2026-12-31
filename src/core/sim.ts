@@ -320,7 +320,8 @@ export class Sim {
     bolt.meta = JSON.parse(JSON.stringify({ ...old.meta, nodes: [] })) as ShipMeta;
     this.adopt(bolt);
     this.debris = this.debris.filter((d) => !d.rest);
-    this.target = old.id;
+    // Mark the way home, unless the player is already on the way to another ship.
+    if (typeof this.target !== 'number') this.target = old.id;
   }
   /** The Bolt is back aboard; what it did outside goes in the ship's log. */
   enter(ship: Vessel): void {
@@ -1609,7 +1610,7 @@ export class Sim {
   // ---- ground contact --------------------------------------------------------------------------
 
   /** Offsets from the centre of mass (inertial axes) of every point that can touch down. */
-  private touchPoints(v: Vessel): { arm: V3; part: VPart; foot: boolean }[] {
+  touchPoints(v: Vessel): { arm: V3; part: VPart; foot: boolean }[] {
     const out: { arm: V3; part: VPart; foot: boolean }[] = [];
     for (const a of v.aero) {
       if (a.def.leg && a.part.leg > 0.05) {

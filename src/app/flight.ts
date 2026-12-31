@@ -122,7 +122,7 @@ export class FlightScreen implements Screen {
     this.view.jump();
     this.map.follow();
     this.app.sound('pick');
-    this.app.toasts.say(`${this.sim.ship.name} steps outside. [[WASD walks, Space jumps|The stick walks]]`);
+    this.app.toasts.say(`${this.sim.ship.name} steps outside. ${this.sim.ship.rest || this.sim.groundHeight() < 30 ? '[[WASD walks, Space jumps|The stick walks]]' : '[[WASD, Space and C work the jetpack|The stick works the jetpack]]'}`);
     this.deedClock = 0;
   }
   private climbIn(id: number): void {
@@ -146,6 +146,8 @@ export class FlightScreen implements Screen {
     });
   }
   private deedClock = 0;
+  /** has it been off the ground since the last touchdown? */
+  private flown = false;
   /** What the player can do right here, besides flying. */
   private deeds(): Deed[] {
     const s = this.sim;
@@ -163,7 +165,8 @@ export class FlightScreen implements Screen {
     if (foot && s.walkGround && !s.fleet.some((f) => isFlag(f) && f.body === s.ship.body && len(sub(f.pos, s.ship.pos)) < 12)) {
       out.push({ id: 'flag', label: 'Plant a flag', key: 'P', run: () => { if (!this.no(plantFlag(s))) this.events(); } });
     }
-    if (!foot && !lesson && s.ship.rest && !stepOutBlock(s)) out.push({ id: 'out', label: 'Step outside', key: 'B', run: () => this.stepOut() });
+    const beside = !s.ship.rest && !s.thrusting() && s.fleet.some((t) => t.body === s.ship.body && !isFlag(t) && len(sub(t.pos, s.ship.pos)) < 80);
+    if (!foot && !lesson && (s.ship.rest || beside) && !stepOutBlock(s)) out.push({ id: 'out', label: 'Step outside', key: 'B', run: () => this.stepOut() });
     return out;
   }
   private deed(...ids: string[]): boolean {
@@ -231,7 +234,7 @@ export class FlightScreen implements Screen {
     else if (e.kind === 'undock') this.app.toasts.say(`Let go of ${e.name}`);
     else if (e.kind === 'broke') this.app.toasts.say('The rocket snapped under side load', 'bad');
     else if (e.kind === 'chuteLost') this.app.toasts.say('A parachute was torn away', 'bad');
-    else if (e.kind === 'landed') this.app.toasts.say(`${e.water ? 'Splashdown' : 'Touchdown'} on ${BODIES[e.body].name}`, 'good');
+    else if (e.kind === 'landed') { if (this.flown) this.app.toasts.say(`${e.water ? 'Splashdown' : 'Touchdown'} on ${BODIES[e.body].name}`, 'good'); this.flown = false; }
     else if (e.kind === 'explode' && e.own && performance.now() - this.warned > 1500) { this.warned = performance.now(); this.app.toasts.say(`${e.part} destroyed: ${e.cause}`, 'bad'); }
   }
 
@@ -471,7 +474,7 @@ export class FlightScreen implements Screen {
     const free = this.hud.covered(this.mapOpen);
     this.view.back = layout.now.touch ? standBack(W, H, free, 0.62) : 1;
     w.camera.setViewOffset(W, H, (free.right - free.left) / 2, (free.bottom - free.top) / 2, W, H);
-    if ((this.deedClock -= dt) <= 0) { this.deedClock = 0.25; this.hud.setDeeds(this.paused || this.curtain ? [] : this.deeds()); }
+    if ((this.deedClock -= dt) <= 0) { this.deedClock = 0.25; this.hud.setDeeds(this.paused || this.curtain ? [] : this.deeds()); if (!s.ship.rest && s.groundHeight() > 5) this.flown = true; }
     if (this.mapOpen) {
       this.view.interpolate(dt);
       this.map.frame(dt, this.app.width, this.app.height, this.view.time, this.view.origin, 4, this.view.wind);

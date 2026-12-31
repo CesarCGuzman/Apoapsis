@@ -143,7 +143,7 @@ export class Editor implements Screen {
     this.name.addEventListener('change', () => { this.design.name = this.name.value.trim().slice(0, 40) || 'Untitled Rocket'; this.name.value = this.design.name; this.commit(); });
     this.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.name.blur(); });
     const bar = h('div', { class: 'hangar-bar paper' }, tool('pause', 'Menu (Esc)', hooks.menu), this.name,
-      word('New', 'Start with an empty hangar', () => this.blank()), word('Open', 'Open a saved rocket or one of the three ready-made ones', () => this.openList()),
+      word('New', 'Start with an empty hangar', () => this.blank()), word('Open', 'Open a saved rocket or a ready-made one', () => this.openList()),
       word('Save', 'Save this rocket', () => this.save()), this.undoBtn, this.redoBtn, ...(hooks.extras ?? []), tool('help', 'Controls (H)', hooks.help));
 
     const tabs = h('div', { class: 'tabs', role: 'tablist' });

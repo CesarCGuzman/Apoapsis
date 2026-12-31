@@ -1,11 +1,11 @@
 /** Short flights that start in the middle of things, for practising one skill at a time. */
-import { BODIES, BodyId } from './bodies';
+import { BODIES, BodyId, toFixed } from './bodies';
 import type { Design } from './design';
-import { placeInOrbit, shipFrom, simFor, tugDesign } from './scenario';
+import { levelNear, placeInOrbit, setDown, shipFrom, simFor, tugDesign } from './scenario';
 import type { Sim } from './sim';
 import { Builder } from './stock';
-import { add, cross, norm, qbasis, scale } from './vec';
-import type { Vessel } from './vessel';
+import { V3, add, cross, len, norm, qbasis, scale, sub, v3 } from './vec';
+import { Vessel, vesselFromDesign } from './vessel';
 
 export interface Drill {
   id: string;
@@ -66,6 +66,16 @@ function landing(body: BodyId, name: string, alt: number, fuel = 1): () => Sim {
     return s;
   };
 }
+
+export function roverDesign(name = 'Skitter'): Design {
+  const b = new Builder(name, 'pod');
+  const t = b.under(b.root, 'tankT');
+  b.around(t, 'roller', 4, 0, Math.PI / 4);
+  return b.d;
+}
+/** A spot on Cinder where it is day at the start, `a` radians round and `y` toward the north. */
+const sunny = (a: number, y: number): V3 => toFixed(BODIES.cinder, norm(v3(Math.cos(a), y, -Math.sin(a))), 0);
+function beacon(name: string): Vessel { return vesselFromDesign(new Builder(name, 'probe').d); }
 
 export const DRILLS: Drill[] = [
   {
@@ -135,6 +145,56 @@ export const DRILLS: Drill[] = [
       const el = s.orbit().el;
       return el.e < 1 && el.ra < c.soi && el.rp > c.radius + c.maxTerrain;
     },
+  },
+  {
+    id: 'step', name: 'Nothing but stars', brief: 'Cross 40 metres of space on foot and climb into the other ship.',
+    tips: ['Your tanks are dry, but Lantern Station waits right beside you. Press “Step outside”.', 'Outside, [[WASD pushes|the stick pushes]] you around the way the picture faces, and [[Space and C|the up and down buttons]] lift and lower you.', 'Push once and drift. Push the other way before you arrive, then press the button to climb in. If you drift off, there is enough in the jetpack to come back.'],
+    make: () => {
+      const d = tugDesign('Dry Goods');
+      const v = face(placeInOrbit(shipFrom(d), 'tessel', 120_000, 2.3));
+      for (const p of v.parts) p.fuel = 0;
+      const s = simFor(v);
+      const st = face(placeInOrbit(shipFrom(stationDesign()), 'tessel', 120_000, 2.3), -1);
+      for (const p of st.parts) if (p.type === 'cabin') p.crew = ['Mabel'];
+      st.pos = add(st.pos, scale(norm(st.vel), 40));
+      st.vel = { ...v.vel };
+      park(s, st);
+      s.target = st.id;
+      return s;
+    },
+    won: (s) => (s.log.did.board ?? 0) > 0 && s.ship.parts.some((p) => p.type === 'cabin'),
+  },
+  {
+    id: 'drive', name: 'Sunday drive', brief: 'Drive the rover to the beacon 600 metres away.',
+    tips: ['[[WASD drives|The stick drives]], always the way the picture faces. Drag to look round.', 'Let go to roll to a stop. The pink marker shows where the beacon stands.', 'Everything here weighs a sixth of what it does at home, so expect some air over the bumps.'],
+    make: () => {
+      const at = levelNear('cinder', sunny(3.7, 0.12));
+      const s = simFor(setDown(vesselFromDesign(roverDesign()), 'cinder', at));
+      s.log.landed.cinder = true;
+      let b = beacon('Lost beacon');
+      for (let k = 0; k < 24; k++) {
+        const d = levelNear('cinder', norm(add(at, scale(v3(Math.sin(k), Math.cos(k), 0.2), 0.0035))));
+        b = setDown(b, 'cinder', d);
+        const far = len(sub(b.pos, s.ship.pos));
+        if (far > 500 && far < 750) break;
+      }
+      park(s, b);
+      s.target = b.id;
+      return s;
+    },
+    won: (s) => s.fleet.some((t) => t.id === s.target && len(sub(t.pos, s.ship.pos)) < 30),
+  },
+  {
+    id: 'near', name: 'Good neighbours', brief: 'Land within a kilometre of the base on Cinder.',
+    tips: ['Ash Base is your target, a little way ahead along your path.', 'The map shows where your path meets the ground. Burn retrograde until that spot lies just past the base.', 'Fall toward it, then use small burns near the ground to shift the landing spot.'],
+    make: () => {
+      const s = landing('cinder', 'Ash Hopper', 18_000)();
+      const b = setDown(beacon('Ash Base'), 'cinder', levelNear('cinder', sunny(3.7, 0)));
+      park(s, b);
+      s.target = b.id;
+      return s;
+    },
+    won: (s) => !!s.ship.rest && s.fleet.some((t) => t.id === s.target && len(sub(t.pos, s.ship.pos)) < 1000),
   },
 ];
 

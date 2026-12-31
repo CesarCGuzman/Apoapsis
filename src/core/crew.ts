@@ -2,7 +2,7 @@
 import { BODIES, airDensity, surfaceVel, toFixed } from './bodies';
 import { PART } from './parts';
 import { groundAt } from './terrain';
-import { V3, add, addS, cross, dot, len, norm, qbasis, qnorm, qslerp, reject, scale, sub, v3 } from './vec';
+import { V3, add, addS, cross, dot, len, norm, qbasis, qnorm, qrot, qslerp, reject, scale, sub, v3 } from './vec';
 import type { Sim } from './sim';
 import { VPart, Vessel, makeVessel } from './vessel';
 
@@ -97,8 +97,19 @@ export function stepOut(s: Sim, name?: string): string | null {
     }
     bolt.vel = surfaceVel(b, bolt.pos);
   } else {
-    bolt.pos = add(door, scale(out, PART[cabin.type].r + 0.75));
-    bolt.vel = addS(ship.vel, out, 0.25);
+    // Out through the side of the cabin, wherever nothing is in the way.
+    let best = -1;
+    let way = out;
+    for (let i = 0; i < 24; i++) {
+      const a = (i % 8) * (Math.PI / 4);
+      const side = qrot(ship.q, v3(Math.cos(a), 0, Math.sin(a)));
+      const p = add(door, scale(side, PART[cabin.type].r + 0.75 + Math.floor(i / 8) * 1.2));
+      const gap = Math.min(s.gapTo(ship, p), ...s.fleet.filter((t) => t.body === ship.body && len(sub(t.pos, p)) < t.size + 4).map((t) => s.gapTo(t, p)));
+      if (gap > best + 0.05) { best = gap; way = side; bolt.pos = p; }
+      if (best > 0.35) break;
+    }
+    if (best < 0) bolt.pos = add(door, scale(out, ship.size * 2 + 1));
+    bolt.vel = addS(ship.vel, way, 0.25);
   }
   bolt.q = stand(sub(bolt.pos, door), norm(bolt.pos));
   cabin.crew = crewOf(cabin).filter((n) => n !== who);

@@ -1,3 +1,4 @@
+import { PART } from '../src/core/parts';
 /** Scripted pilots. They fly with the same controls the player has: throttle, staging, attitude and nodes. */
 import { BODIES, BodyId, localFrame, surfaceVel, toFixed } from '../src/core/bodies';
 import { DT, Sim, WARPS } from '../src/core/sim';
@@ -56,7 +57,7 @@ export function ascend(s: Sim, targetAp: number, turnEnd = 45_000): boolean {
   };
   const ok = run(s, () => s.orbit().el.ra > R + targetAp, 900, () => {
     steer();
-    if (lowOn(s) && s.ship.stages.length > 1) s.stage();
+    if (lowOn(s) && (s.ship.stages.length > 1 || s.ship.stages[0]?.some((id) => PART[s.ship.parts.find((p) => p.id === id)?.type ?? 'nose'].engine))) s.stage();
   });
   if (!ok) return false;
   s.ctl.throttle = 0;

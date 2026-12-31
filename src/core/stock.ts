@@ -78,8 +78,64 @@ export function cinderLander(): Design {
   return b.d;
 }
 
+/** Porch Light with a port on its nose and small thrusters: carries a Bolt up to meet other ships and home again. */
+export function handyman(): Design {
+  const b = new Builder('Handyman', 'pod');
+  b.over(b.root, 'port');
+  b.around(b.root, 'chuteR', 2, 0.1, Math.PI / 2);
+  const sh = b.under(b.root, 'shieldS');
+  const d1 = b.under(sh, 'decS');
+  const t1 = b.under(d1, 'tankS2');
+  b.around(t1, 'rcs', 4, 0.5, Math.PI / 4);
+  const e1 = b.under(b.under(t1, 'tankS1'), 'halo');
+  const d2 = b.under(e1, 'decS');
+  const t3 = b.under(b.under(d2, 'tankMS'), 'tankM1');
+  b.under(t3, 'kiln');
+  b.around(t3, 'finS', 4, b.low(t3, 'finS'), Math.PI / 4);
+  return b.d;
+}
+
+/** The middle of a station: a cabin and a hub with ports all round, on a rocket that puts it in orbit. */
+export function crossroads(): Design {
+  const b = new Builder('Crossroads', 'cabin');
+  b.over(b.root, 'port');
+  const hub = b.under(b.root, 'hub');
+  b.around(hub, 'portR', 4, 0);
+  const t1 = b.under(hub, 'tankM1');
+  const e1 = b.under(t1, 'corona');
+  const d2 = b.under(e1, 'decM');
+  const t2 = b.under(d2, 'tankM2');
+  const t3 = b.under(t2, 'tankM1');
+  b.under(t3, 'kiln');
+  b.around(t3, 'finS', 4, b.low(t3, 'finS'), Math.PI / 4);
+  return b.d;
+}
+
+/** Long Walk with wheels where the legs were: it lands on them and drives away. */
+export function skitterbug(): Design {
+  const b = new Builder('Skitterbug', 'pod');
+  b.over(b.root, 'chute');
+  const t1 = b.under(b.root, 'tankS2');
+  b.around(t1, 'roller', 4, b.low(t1, 'roller', -0.35), Math.PI / 4);
+  b.around(t1, 'thermo', 1, 0.5);
+  b.around(t1, 'ear', 1, 0.4, Math.PI);
+  const w = b.under(t1, 'wick');
+  const d1 = b.under(w, 'decS');
+  const t2 = b.under(d1, 'tankMS');
+  const t2b = b.under(t2, 'tankM1');
+  const e2 = b.under(t2b, 'corona');
+  const d2 = b.under(e2, 'decM');
+  const t3 = b.under(d2, 'tankM2');
+  b.under(t3, 'kiln');
+  b.around(t3, 'finS', 4, b.low(t3, 'finS'), Math.PI / 4);
+  return b.d;
+}
+
 export const STOCK: { id: string; make: () => Design; blurb: string }[] = [
   { id: 'suborbital', make: suborbital, blurb: 'Suborbital hopper. Up past 60 km and down on a parachute.' },
   { id: 'orbital', make: orbital, blurb: 'Two-stage orbital rocket with a heat shield for the trip home.' },
   { id: 'lander', make: cinderLander, blurb: 'Three-stage Cinder lander that carries enough propellant to return.' },
+  { id: 'handyman', make: handyman, blurb: 'Orbital rocket with a docking port and small thrusters, for visiting other ships.' },
+  { id: 'crossroads', make: crossroads, blurb: 'The heart of a space station, with five ports for more pieces.' },
+  { id: 'skitterbug', make: skitterbug, blurb: 'Lands on Cinder on its own four wheels and drives off.' },
 ];
