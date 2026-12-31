@@ -80,7 +80,7 @@ export class MapView {
   private targetBtns = new Map<Target | 'none', HTMLButtonElement>();
   private focusRow = h('div', { class: 'chips' });
   private targetRow = h('div', { class: 'chips' });
-  private shipsKey = '';
+  private shipsKey = '?';
   private offerRow = h('div', { class: 'chips offers' });
   private offerKey = '';
   /** path of the target ship */
