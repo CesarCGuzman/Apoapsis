@@ -16,8 +16,8 @@ export interface Settings {
 }
 export const DEFAULTS: Settings = { quality: 'medium', ui: 1, volume: 0.7, music: 0.35, shake: true, confirmLeave: true, touch: 'auto', flip: false, buzz: true };
 
-/** Is a finger the main pointer here? */
-export const fingersFirst = (): boolean => window.matchMedia('(pointer: coarse)').matches;
+/** Is a finger the main pointer here? The Android app always starts with touch controls, whatever the device says about itself. */
+export const fingersFirst = (): boolean => window.matchMedia('(pointer: coarse)').matches || 'JustAddThrust' in window;
 
 export function loadSettings(): Settings {
   const raw = store.get<Partial<Settings>>('settings') ?? {};

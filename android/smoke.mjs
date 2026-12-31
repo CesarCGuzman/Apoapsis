@@ -93,14 +93,26 @@ try {
   sh('input keyevent 4');
   await wait(800);
 
-  // Turn the phone, then go away and come back.
+  // What the game itself has drawn, apart from what the emulator makes of it: the share of a 16 by 10 grid that is not blank.
+  const drawn = await js(`new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const c = Object.assign(document.createElement('canvas'), { width: 16, height: 10 }), x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(apoapsis.canvas, 0, 0, 16, 10);
+    const d = x.getImageData(0, 0, 16, 10).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 90) n++;
+    ok(n / 160);
+  })))`);
+  check('the game draws the whole view', drawn > 0.7, `${Math.round(drawn * 100)}%`);
+
+  // Turn it, then go away and come back. A phone starts upright, a tablet on its side.
+  const upright = await js('innerWidth < innerHeight');
   sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
   const turning = Date.now();
-  await until('the page to turn', () => js('innerWidth > innerHeight'), 30);
+  await until('the page to turn', async () => (await js('innerWidth < innerHeight')) !== upright, 30);
   console.log(`The page turned after ${Date.now() - turning} ms`);
   await wait(3000);
   shot('5-turned');
-  check('turning keeps the flight', await js('innerWidth > innerHeight && !!apoapsis.screen.sim'), await js('document.getElementById("ui").className'));
+  check('turning keeps the flight', (await js('innerWidth < innerHeight')) !== upright && await js('!!apoapsis.screen.sim'), await js('document.getElementById("ui").className'));
   sh('settings put system user_rotation 0');
   await wait(2500);
   // Swiped away at once: the web view has not written anything to disk by then.

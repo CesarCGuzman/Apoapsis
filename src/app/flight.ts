@@ -455,15 +455,15 @@ export class FlightScreen implements Screen {
   }
 
   /** Phones can close a game without a word, so the flight is written down now and then, not only on the way out. */
-  private unsaved = 15;
+  private saved = performance.now() - 16_000;
   private safe = false;
-  private keepSafe(dt: number): void {
+  private keepSafe(): void {
     if (this.game.mode === 'practice') return;
     if (this.sim.over && this.safe) { this.game.forgetAuto(); this.safe = false; }
     if (!this.busy()) return;
-    this.unsaved += dt;
-    if (this.unsaved < 20) return;
-    this.unsaved = 0;
+    // By the clock on the wall: a slow device runs behind it.
+    if (performance.now() - this.saved < 20_000) return;
+    this.saved = performance.now();
     this.safe = true;
     this.game.autosave(this.sim, this.flight, this.boarded);
   }
@@ -483,7 +483,7 @@ export class FlightScreen implements Screen {
         if (this.greet) this.app.toasts.say(this.greet, 'good', 7000);
       }
     } else if (!this.paused) {
-      this.keepSafe(dt);
+      this.keepSafe();
       const c = s.ctl;
       const p = this.pad;
       const g = this.app.pad;
