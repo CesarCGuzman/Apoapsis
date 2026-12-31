@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Body } from '../core/bodies';
 import { CHUNK_RES, FACES, biome, faceDir, rawHeight } from '../core/terrain';
 import { V3, len } from '../core/vec';
-import { AIR_GLSL, AirUniforms, airUniforms } from './atmosphere';
+import { airGlsl, AirUniforms, airUniforms } from './atmosphere';
 import { detailTexture } from './textures';
 
 const N = CHUNK_RES;
@@ -56,6 +56,11 @@ const INDEX = (() => {
 
 const PALETTE: Record<string, string> = {
   tessel: /* glsl */ `
+    #define DEEP vec3(0.012, 0.105, 0.135)
+    #define SHAL vec3(0.10, 0.44, 0.41)
+    #define FOAM vec3(0.85, 0.86, 0.8)
+    #define GLOW vec3(0.14, 0.26, 0.28)
+    #define AMB vec3(0.22, 0.28, 0.30)
     vec3 ground(float h, float b, float slope, vec2 n, float lat) {
       vec3 sand = vec3(0.72, 0.52, 0.27);
       vec3 grass = mix(vec3(0.285, 0.335, 0.105), vec3(0.50, 0.36, 0.11), smoothstep(0.46, 0.68, b + (n.x - 0.5) * 0.12));
@@ -70,7 +75,29 @@ const PALETTE: Record<string, string> = {
       float sn = smoothstep(2900.0, 3300.0, h + (n.y - 0.5) * 700.0 + cold * 3600.0 - slope * 1400.0);
       return mix(c, snow, sn);
     }`,
+  fen: /* glsl */ `
+    #define DEEP vec3(0.035, 0.022, 0.016)
+    #define SHAL vec3(0.16, 0.085, 0.035)
+    #define FOAM vec3(0.42, 0.30, 0.17)
+    #define GLOW vec3(0.36, 0.20, 0.08)
+    #define AMB vec3(0.34, 0.24, 0.14)
+    vec3 ground(float h, float b, float slope, vec2 n, float lat) {
+      vec3 sand = vec3(0.60, 0.36, 0.13);
+      vec3 moss = vec3(0.20, 0.23, 0.10);
+      vec3 clay = vec3(0.36, 0.145, 0.07);
+      vec3 pale = vec3(0.72, 0.55, 0.32);
+      vec3 c = mix(sand, moss, smoothstep(0.52, 0.36, b + (n.x - 0.5) * 0.18));
+      c = mix(c, pale, smoothstep(0.64, 0.82, b + (n.y - 0.5) * 0.15) * 0.7);
+      c = mix(c, clay, smoothstep(0.16, 0.36, slope + (n.y - 0.5) * 0.1));
+      c = mix(vec3(0.11, 0.075, 0.045), c, smoothstep(2.0, 22.0, h + (n.x - 0.5) * 18.0));
+      return c * (0.85 + 0.3 * n.y);
+    }`,
   cinder: /* glsl */ `
+    #define DEEP vec3(0.0)
+    #define SHAL vec3(0.0)
+    #define FOAM vec3(0.0)
+    #define GLOW vec3(0.0)
+    #define AMB vec3(0.0)
     vec3 ground(float h, float b, float slope, vec2 n, float lat) {
       vec3 dark = vec3(0.085, 0.066, 0.064);
       vec3 mid = vec3(0.26, 0.185, 0.145);
@@ -82,6 +109,11 @@ const PALETTE: Record<string, string> = {
       return c * (0.86 + 0.28 * n.y);
     }`,
   wisp: /* glsl */ `
+    #define DEEP vec3(0.0)
+    #define SHAL vec3(0.0)
+    #define FOAM vec3(0.0)
+    #define GLOW vec3(0.0)
+    #define AMB vec3(0.0)
     vec3 ground(float h, float b, float slope, vec2 n, float lat) {
       vec3 ice = vec3(0.43, 0.55, 0.60);
       vec3 cream = vec3(0.60, 0.55, 0.47);
@@ -121,7 +153,7 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
       #include <common>
       #include <shadowmap_pars_vertex>
       #include <logdepthbuf_pars_vertex>
-      ${AIR_GLSL}
+      ${airGlsl(b)}
       void main() {
         vec3 transformedNormal = normalMatrix * normal;
         vec4 worldPosition = modelMatrix * vec4(position, 1.0);
@@ -167,7 +199,7 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
       #include <shadowmap_pars_fragment>
       #include <shadowmask_pars_fragment>
       #include <logdepthbuf_pars_fragment>
-      ${AIR_GLSL}
+      ${airGlsl(b)}
       ${PALETTE[b.id]}
       void main() {
         #include <logdepthbuf_fragment>
@@ -199,15 +231,15 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
           alb *= 0.78 + 0.20 * d1.x + 0.12 * d2.y + 0.12 * d3.y;
           float nl = max(0.0, dot(n, uSun)) * smoothstep(-0.02, 0.04, sunUp + 0.02);
           col = alb * (vec3(1.42, 1.32, 1.14) * nl * shadow * vSun);
-          vec3 amb = uAir > 0.5 ? mix(vec3(0.040, 0.056, 0.092), vec3(0.22, 0.28, 0.30), day) : vec3(0.052, 0.056, 0.070);
+          vec3 amb = uAir > 0.5 ? mix(vec3(0.040, 0.056, 0.092), AMB, day) : vec3(0.052, 0.056, 0.070);
           col += alb * amb * (0.75 + 0.25 * dot(n, up));
           #ifdef SHORE
           col = mix(vec3(0.93, 0.9, 0.82) * (0.25 + 1.6 * nl * shadow) , col, smoothstep(0.0, 2.2, vData.x + d1.y * 1.2));
           #endif
         } else {
           float depth = -vData.x;
-          vec3 deep = vec3(0.012, 0.105, 0.135);
-          vec3 shal = vec3(0.10, 0.44, 0.41);
+          vec3 deep = DEEP;
+          vec3 shal = SHAL;
           vec3 water = mix(shal, deep, smoothstep(0.0, 260.0, depth + (d3.x - 0.5) * 60.0));
           vec2 w1 = texture2D(uDetail, vData.zw / 40.0 + vec2(uTime * 0.012, uTime * 0.007)).rg - 0.5;
           vec2 w2 = texture2D(uDetail, vData.zw / 11.0 - vec2(uTime * 0.02, -uTime * 0.013)).rg - 0.5;
@@ -218,11 +250,11 @@ export function terrainMaterial(b: Body, air: AirUniforms): THREE.ShaderMaterial
           float fres = pow(1.0 - max(0.0, dot(-dv, wn)), 4.0);
           vec3 hv = normalize(uSun - dv);
           float spec = pow(max(0.0, dot(wn, hv)), 220.0) * 1.6 + pow(max(0.0, dot(up, hv)), 60.0) * 0.16;
-          col = water * (vec3(1.25, 1.2, 1.05) * nl * vSun * shadow + mix(vec3(0.05, 0.075, 0.13), vec3(0.24, 0.30, 0.32), day));
-          col += fres * mix(vec3(0.004), vec3(0.14, 0.26, 0.28), day);
+          col = water * (vec3(1.25, 1.2, 1.05) * nl * vSun * shadow + mix(vec3(0.05, 0.075, 0.13), AMB * 1.08, day));
+          col += fres * mix(vec3(0.004), GLOW, day);
           col += spec * vSun * smoothstep(-0.02, 0.05, sunUp) * vec3(1.0, 0.88, 0.7) * shadow;
           float foam = smoothstep(3.2, 0.0, depth + d1.x * 2.6 - 0.6);
-          col = mix(col, vec3(0.85, 0.86, 0.8) * (0.12 + 0.85 * nl), foam * 0.7);
+          col = mix(col, FOAM * (0.12 + 0.85 * nl), foam * 0.7);
         }
         // The ship's landing lamps: a warm pool on dark ground.
         if (uLamp.w > 0.0) {

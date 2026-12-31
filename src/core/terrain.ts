@@ -80,10 +80,28 @@ function wispHeight(x: number, y: number, z: number, fine: number): number {
   return h;
 }
 
+/** Low, rounded country with dunes, broad valleys and shallow tar seas. */
+function fenHeight(x: number, y: number, z: number, fine: number): number {
+  const wx = noise3(x * 2.4, y * 2.4, z * 2.4, 91) * 0.4;
+  const c = fbm(x * 1.9 + wx, y * 1.9 - wx, z * 1.9, 6, 92, 0.5, fine / 1.9) + 0.06;
+  if (c < 0) return Math.max(-160, c * 1300);
+  const land = smoothstep(0, 0.1, c);
+  const mesa = smoothstep(0.02, 0.09, fbm(x * 7, y * 7, z * 7, 4, 93, 0.5, fine / 7)) * 520 * smoothstep(0.08, 0.2, c);
+  let h = c * 1900 + mesa + land * (0.25 + fbm(x * 40, y * 40, z * 40, 5, 94, 0.5, fine / 40)) * 160;
+  if (fine > 300) {
+    // Dunes line up with the wind, which blows along the parallels.
+    const n = noise3(x * 60, y * 60, z * 60, 95);
+    h += (1 - Math.abs(Math.sin((y * 420 + n * 2.6)))) ** 2 * 34 * land * smoothstep(0.02, -0.06, fbm(x * 5, y * 5, z * 5, 3, 96));
+  }
+  if (fine > 1200) h += fbm(x * 1200, y * 1200, z * 1200, 5, 97, 0.5, fine / 1200) * 9 * land;
+  return h;
+}
+
 const HEIGHT: Record<BodyId, (x: number, y: number, z: number, fine: number) => number> = {
   tessel: tesselHeight,
   cinder: cinderHeight,
   wisp: wispHeight,
+  fen: fenHeight,
 };
 
 /**
@@ -96,7 +114,7 @@ export const rawHeight = (b: Body, dir: V3, cell = 0): number =>
 
 /** Large-scale tint variation used only for colouring, 0..1. */
 export function biome(b: Body, d: V3): number {
-  const s = b.id === 'tessel' ? 201 : b.id === 'cinder' ? 211 : 221;
+  const s = b.id === 'tessel' ? 201 : b.id === 'cinder' ? 211 : b.id === 'wisp' ? 221 : 241;
   const f = b.id === 'tessel' ? 3.3 : 2.4;
   let v = 0.5 + fbm(d.x * f, d.y * f, d.z * f, 5, s) * 1.25;
   if (b.id === 'tessel') {
@@ -150,7 +168,7 @@ export function dirToFace(d: V3): { face: number; s: number; t: number } {
 /** Number of finest grid cells along a cube face edge. */
 export const gridSize = (b: Body): number => CHUNK_RES * 2 ** b.maxLevel;
 
-const caches: Record<BodyId, Map<number, number>> = { tessel: new Map(), cinder: new Map(), wisp: new Map() };
+const caches: Record<BodyId, Map<number, number>> = { tessel: new Map(), cinder: new Map(), wisp: new Map(), fen: new Map() };
 
 /** Terrain height at a finest-grid vertex. Shared by mesh building and collision. */
 export function gridHeight(b: Body, face: number, i: number, j: number): number {

@@ -1,7 +1,7 @@
 /** The flight screen: controls, clock, dashboard and the view of the rocket. */
 import { carry } from '../audio/sound';
 import type { AutoMode } from '../core/auto';
-import { BODIES, airDensity } from '../core/bodies';
+import { BODIES, MOONS, airDensity } from '../core/bodies';
 import { Hold, Sim, SimEvent, WARPS } from '../core/sim';
 import { Vector3 } from 'three';
 import { clamp, len, sub, v3 } from '../core/vec';
@@ -261,7 +261,7 @@ export class FlightScreen implements Screen {
     const s = this.sim;
     const L = s.log;
     const row = (a: string, b: string): HTMLElement[] => [h('dt', null, a), h('dd', null, b)];
-    const moons = (['cinder', 'wisp'] as const).filter((m) => L.passed[m] !== undefined);
+    const moons = MOONS.map((m) => m.id).filter((m) => L.passed[m] !== undefined);
     const far = moons.map((m) => (L.landed[m] ? `Landed on ${BODIES[m].name}` : `Passed ${BODIES[m].name} at ${dist(L.passed[m]!)}`));
     return h('dl', { class: 'facts' }, ...row('Flight time', span(s.time - (s.launched ?? s.time))), ...row('Highest point over Tessel', dist(L.maxAlt)),
       ...row('Top speed', speed(L.maxSpeed)), ...row('Hardest push', `${L.maxG.toFixed(1)} g`),

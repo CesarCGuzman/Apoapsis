@@ -7,7 +7,7 @@ import { V3, add, dot, len, qrot, scale, sub, v3 } from '../core/vec';
 import { Vessel, partUp } from '../core/vessel';
 import { Flashes, Puffs, ReentryGlow } from '../render/effects';
 
-const DUST: Record<string, [number, number]> = { tessel: [0xd9cdb8, 0xb9ab92], cinder: [0xa07a64, 0x6d5145], wisp: [0xeef4f4, 0xc3d6dc] };
+const DUST: Record<string, [number, number]> = { tessel: [0xd9cdb8, 0xb9ab92], cinder: [0xa07a64, 0x6d5145], wisp: [0xeef4f4, 0xc3d6dc], fen: [0xc98c48, 0x8a5a2e] };
 const T = (a: V3): THREE.Vector3 => new THREE.Vector3(a.x, a.y, a.z);
 const jit = (k: number): THREE.Vector3 => new THREE.Vector3((Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
 

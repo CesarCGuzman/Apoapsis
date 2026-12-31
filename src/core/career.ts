@@ -33,7 +33,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'flyby', name: 'A wave at Cinder', brief: 'Pass within 500 km of Cinder.', reward: 14_000, unlocks: ['wick', 'leg'],
-    tip: 'In low orbit, set Cinder as your target on the map and pull a prograde burn of about 990 m/s around the orbit until the paths meet.', met: (l) => (l.passed.cinder ?? Infinity) <= 500_000 || !!l.landed.cinder,
+    tip: 'In low orbit, set Cinder as your target on the map and pull a prograde burn of about 750 m/s around the orbit until the paths meet.', met: (l) => (l.passed.cinder ?? Infinity) <= 500_000 || !!l.landed.cinder,
   },
   {
     id: 'cinder', name: 'Ash on your boots', brief: 'Land softly on Cinder.', reward: 25_000, unlocks: ['cabin'],

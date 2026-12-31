@@ -1,9 +1,14 @@
 /** Single-scattering atmosphere shared by the sky dome, terrain haze and clouds. */
 import * as THREE from 'three';
-import { BODIES, SUN_DIR } from '../core/bodies';
+import { Atmosphere, BODIES, Body, SUN_DIR } from '../core/bodies';
 
-const A = BODIES.tessel.atmo!;
-const R = BODIES.tessel.radius;
+/** Optical depth of one vertical column of air and of haze. The first sets the colour of the sky. */
+const TINT: Record<string, { air: string; haze: string; gain: string }> = {
+  // teal, going peach at the horizon
+  tessel: { air: '0.022, 0.092, 0.150', haze: '0.026, 0.019, 0.011', gain: '1.75' },
+  // amber fog, with a cold blue sun behind it
+  fen: { air: '0.270, 0.135, 0.040', haze: '0.050, 0.060, 0.085', gain: '1.35' },
+};
 
 export interface AirUniforms { [k: string]: THREE.IUniform; uCenter: THREE.IUniform<THREE.Vector3>; uSun: THREE.IUniform<THREE.Vector3>; uAir: THREE.IUniform<number> }
 
@@ -14,16 +19,21 @@ export const airUniforms = (hasAir: boolean): AirUniforms => ({
   uAir: { value: hasAir ? 1 : 0 },
 });
 
-export const AIR_GLSL = /* glsl */ `
+export function airGlsl(b: Body): string {
+  // Airless worlds share the code but never run it.
+  const id = b.atmo ? b.id : 'tessel';
+  const R = BODIES[id].radius;
+  const A = BODIES[id].atmo as Atmosphere;
+  const t = TINT[id];
+  return /* glsl */ `
 uniform vec3 uCenter;
 uniform vec3 uSun;
 uniform float uAir;
 const float AR = ${R.toFixed(1)};
 const float ATOP = ${((R + A.top) / R).toFixed(6)};
 const float AX = ${(R / A.H).toFixed(4)};
-// Optical depth of one vertical column, tuned to a teal sky that goes peach at the horizon.
-const vec3 TAU = vec3(0.022, 0.092, 0.150);
-const vec3 TAUM = vec3(0.026, 0.019, 0.011);
+const vec3 TAU = vec3(${t.air});
+const vec3 TAUM = vec3(${t.haze});
 
 float chapman(float h, float c) {
   float X = AX;
@@ -75,16 +85,17 @@ void airMarch(vec3 ro, vec3 rd, float tmax, int steps, out vec3 inl, out vec3 tr
     inl += exp(-(od + step1 * 0.5)) * rho * (lit * (TAU * ray + TAUM * mie) + TAU * 0.07 * day);
     od += step1;
   }
-  inl *= 1.75;
+  inl *= ${t.gain};
   trans = exp(-od);
 }
 `;
+}
 
 /** The glowing shell seen as sky from below and as a rim of light from space. */
 export class Sky {
   readonly mesh: THREE.Mesh;
   readonly uniforms = airUniforms(true);
-  constructor() {
+  constructor(b: Body) {
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       side: THREE.BackSide,
@@ -107,7 +118,7 @@ export class Sky {
         #include <common>
         #include <logdepthbuf_pars_fragment>
         varying vec3 vP;
-        ${AIR_GLSL}
+        ${airGlsl(b)}
         void main() {
           vec3 ro = (cameraPosition - uCenter) / AR;
           vec3 rd = normalize(vP);
@@ -121,7 +132,7 @@ export class Sky {
           #include <colorspace_fragment>
         }`,
     });
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(R + A.top, 96, 48), mat);
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(b.radius + b.atmo!.top, 96, 48), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
   }

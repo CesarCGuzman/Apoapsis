@@ -21,7 +21,7 @@ const CURRENT = 0x63cfc0;
 const PLANNED = 0xffb14a;
 const AWAY = 0xff8d6b;
 const MATE = 0xff9db5;
-const MOON_LINE: Record<string, number> = { cinder: 0xb08a78, wisp: 0x8fb3bd };
+const MOON_LINE: Record<string, number> = { cinder: 0xb08a78, wisp: 0x8fb3bd, fen: 0xc98f4a };
 const DEG = Math.PI / 180;
 const MAX_NODES = 4;
 

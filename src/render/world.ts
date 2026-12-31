@@ -1,6 +1,6 @@
 /** Everything natural: planets, sky, sun, stars, clouds and the lights they imply. */
 import * as THREE from 'three';
-import { BODIES, BODY_LIST, Body, BodyId, SUN_DIR, bodyState, spinAngle, toFixed } from '../core/bodies';
+import { BODY_LIST, Body, BodyId, SUN_DIR, bodyState, spinAngle, toFixed } from '../core/bodies';
 import { roughHeight } from '../core/terrain';
 import { V3, add, dot, len, norm, sub } from '../core/vec';
 import { Sky } from './atmosphere';
@@ -24,7 +24,7 @@ export class WorldView {
   readonly fill = new THREE.HemisphereLight(0xcfe4e4, 0x8a6a4a, 1);
   readonly site = new LaunchSite();
   readonly scatter = new Scatter();
-  private sky = new Sky();
+  private skies = new Map(BODY_LIST.filter((b) => b.atmo).map((b) => [b.id, new Sky(b)]));
   private clouds = new Clouds();
   private sunDisc = new Sun();
   private stars = makeStars();
@@ -33,7 +33,7 @@ export class WorldView {
   sunlit = 1;
 
   constructor() {
-    this.planets = { tessel: new PlanetMesh(BODIES.tessel), cinder: new PlanetMesh(BODIES.cinder), wisp: new PlanetMesh(BODIES.wisp) };
+    this.planets = Object.fromEntries(BODY_LIST.map((b) => [b.id, new PlanetMesh(b)])) as Record<BodyId, PlanetMesh>;
     for (const p of Object.values(this.planets)) this.scene.add(p.group);
     this.sun.castShadow = true;
     const c = this.sun.shadow.camera;
@@ -42,7 +42,7 @@ export class WorldView {
     this.setShadow(2048, 22);
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.bias = -0.0004;
-    this.scene.add(this.stars, this.sunDisc.group, this.sky.mesh, this.clouds.mesh, this.sun, this.sun.target, this.fill);
+    this.scene.add(this.stars, this.sunDisc.group, ...[...this.skies.values()].map((s) => s.mesh), this.clouds.mesh, this.sun, this.sun.target, this.fill);
     this.planets.tessel.group.add(this.site.group);
     this.scene.add(this.scatter.group);
   }
@@ -107,10 +107,11 @@ export class WorldView {
       const lamp = b === ref && !map ? this.lampPower * (1 - this.sunlit) : 0;
       p.material.uniforms.uLamp.value.set(-camW.x, -camW.y, -camW.z, lamp);
       p.material.uniforms.uLampR.value = this.lampReach;
+      const sky = this.skies.get(b.id);
+      sky?.mesh.position.set(center.x, center.y, center.z);
+      sky?.uniforms.uCenter.value.set(center.x, center.y, center.z);
       if (b.id === 'tessel') {
-        this.sky.mesh.position.set(center.x, center.y, center.z);
-        this.sky.uniforms.uCenter.value.set(center.x, center.y, center.z);
-        this.clouds.mesh.position.copy(this.sky.mesh.position);
+        this.clouds.mesh.position.set(center.x, center.y, center.z);
         this.clouds.mesh.rotation.y = spinAngle(b, time);
         this.clouds.uniforms.uCenter.value.set(center.x, center.y, center.z);
         this.clouds.update(len(cf) - b.radius, time);
@@ -143,7 +144,10 @@ export class WorldView {
     const alt = r - ref.radius;
     const air = ref.atmo ? Math.exp(-Math.max(0, alt) / ref.atmo.H) : 0;
     const path = air / Math.max(0.06, cosS + 0.05);
-    this.sun.color.setRGB(Math.exp(-0.06 * path), Math.exp(-0.13 * path) * 0.95, Math.exp(-0.2 * path) * 0.87);
+    const haze = ref.id === 'fen';
+    if (haze) this.sun.color.setRGB(Math.exp(-0.2 * path), Math.exp(-0.15 * path) * 0.95, Math.exp(-0.09 * path) * 0.87);
+    else this.sun.color.setRGB(Math.exp(-0.06 * path), Math.exp(-0.13 * path) * 0.95, Math.exp(-0.2 * path) * 0.87);
+    this.fill.color.setHex(haze && air > 0.1 ? 0xf0c890 : 0xcfe4e4);
     this.sun.intensity = 3.1 * lit;
     this.sun.position.set(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).multiplyScalar(120);
     this.fill.position.set(up.x, up.y, up.z);

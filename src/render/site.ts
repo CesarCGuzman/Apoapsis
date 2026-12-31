@@ -149,7 +149,9 @@ export class Scatter {
       return new Model().geo(g, col).build();
     };
     const shard = new Model().cyl(0, 0.35, 1.5, 0xbfe0e6, 0, 0.5, 0, 5, 0, 0.25).cyl(0, 0.24, 1.0, 0xe4f0ee, 0.3, 0.3, 0.1, 5, 0, -0.4).build();
+    const reed = new Model().cyl(0.03, 0.07, 2.2, 0x6b4a24, 0, 0.9, 0, 5, 0, 0.12).ball(0.22, 0xd98a2c, 0.14, 2.05, 0, 1).cyl(0.02, 0.05, 1.5, 0x7d5a2c, 0.22, 0.6, 0.1, 5, 0, -0.25).ball(0.15, 0xe8a640, 0.42, 1.4, 0.1, 1).build();
     this.kinds = {
+      fen: [{ geo: reed, min: 0.5, max: 1.6 }, { geo: rock(0x7a4a2a, 4), min: 0.2, max: 1.2 }],
       tessel: [{ geo: pine, min: 0.8, max: 2.0 }, { geo: round, min: 0.8, max: 1.7 }, { geo: bush, min: 0.7, max: 1.5 }],
       cinder: [{ geo: rock(0x6b5a50, 1), min: 0.2, max: 0.9 }, { geo: rock(0x4a3f3c, 2), min: 0.2, max: 1.1 }],
       wisp: [{ geo: shard, min: 0.2, max: 0.8 }, { geo: rock(0xcfe2e6, 3), min: 0.2, max: 0.8 }],

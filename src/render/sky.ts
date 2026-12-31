@@ -1,7 +1,7 @@
 /** Stars, sun and clouds. */
 import * as THREE from 'three';
 import { BODIES, SUN_DIR } from '../core/bodies';
-import { AIR_GLSL, airUniforms } from './atmosphere';
+import { airGlsl, airUniforms } from './atmosphere';
 import { cloudTexture, detailTexture, glowTexture } from './textures';
 
 export function makeStars(count = 2600): THREE.Points {
@@ -101,7 +101,7 @@ export class Clouds {
         varying vec3 vTr;
         varying vec3 vSun;
         varying vec3 vRel;
-        ${AIR_GLSL}
+        ${airGlsl(BODIES.tessel)}
         void main() {
           vD = normalize(position);
           vec4 w = modelMatrix * vec4(position, 1.0);
@@ -128,7 +128,7 @@ export class Clouds {
         varying vec3 vTr;
         varying vec3 vSun;
         varying vec3 vRel;
-        ${AIR_GLSL}
+        ${airGlsl(BODIES.tessel)}
         void main() {
           vec3 rd = normalize(vRel);
           if (behindGround((cameraPosition - uCenter) / AR, rd)) {
