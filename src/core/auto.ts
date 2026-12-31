@@ -2,8 +2,9 @@
 import { DT, Sim } from './sim';
 import { PART } from './parts';
 import { groundAt } from './terrain';
-import { BODIES, toFixed } from './bodies';
+import { BODIES, airPressure, toFixed } from './bodies';
 import { Quat, V3, add, addS, angleBetween, anyPerp, clamp, cross, dot, len, neg, norm, qbasis, qrot, qrotInv, reject, scale, sub, v3 } from './vec';
+import { ispAt } from './staging';
 import { DockFace, Vessel, dockFaces } from './vessel';
 import { isBolt } from './crew';
 import { flyHome, homeBlock, homeWords } from './fall';
@@ -40,6 +41,8 @@ export interface AutoState {
   idle?: boolean;
   /** what the landing engine can do, m/s² */
   acc?: number;
+  /** the same at the bottom of the air, where engines are weaker, m/s² */
+  low?: number;
 }
 /** The jobs that take a ship up or down by themselves, start to finish. */
 export const trips = (m: AutoMode | undefined): boolean => m === 'orbit' || m === 'land' || m === 'home';
@@ -49,12 +52,13 @@ const CREEP = 0.35;
 
 export const nose = (v: Vessel): V3 => qrot(v.q, v3(0, 1, 0));
 
-/** Thrust the lit engines could give right now, newtons in vacuum. */
+/** Thrust the lit engines could give right now, newtons. Air takes some of it away. */
 export function engineForce(s: Sim): number {
   let T = 0;
+  const air = airPressure(s.body, s.altitude);
   for (const p of s.ship.parts) {
     const e = PART[p.type].engine;
-    if (e && !e.solid && p.lit && !p.off && s.hasFuel(s.ship, p)) T += e.thrust;
+    if (e && !e.solid && p.lit && !p.off && s.hasFuel(s.ship, p)) T += e.thrust * (air > 0 ? ispAt(p.type, air) / ispAt(p.type, 0) : 1);
   }
   return T;
 }

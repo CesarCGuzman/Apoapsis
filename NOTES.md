@@ -21,7 +21,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What is new
 
-- **An autopilot that can fly a whole climb to orbit and a whole landing.** Players earn each in missions by doing it once by hand; in Sandbox and Practice it is always there. In 96 random starts over five worlds it landed upright and got back to orbit every time.
+- **An autopilot that can fly a whole climb to orbit and a whole landing.** Players earn each in missions by doing it once by hand; in Sandbox and Practice it is always there. It has been tried on over a thousand random landings (see below).
 - **Come home and a landing forecast:** the map now shows where a ship will come down, air included, and the autopilot can bring it home from orbit, beside the hangar when the orbit allows. Landing close to the hangar pays more. Players earn it by coming home once by hand.
 - **Oddities:** thirteen strange things to find, at least two on each world, with a rumour about each in the logbook. Photograph a world from low orbit and they show on the map; pick one and the autopilot lands beside it. Two new badges.
 - **Flight of the day:** a new short flight every day with three stars to earn and a count of days in a row. It works without internet. My test pilots flew 370 days of them, and every one can be done.
@@ -48,12 +48,13 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What was checked
 
-- **269 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
+- **271 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
 - **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there.
 - **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
 - **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.
 - **The processor work per frame** is small (about 1.6 ms here in a docking flight), and memory does not grow from flight to flight.
-- **Hundreds of random flights.** The autopilot landed from more than 900 random orbits. Two of the first 176 failed on Marl, and so did four of the next 402: parachutes that opened too late in front of a rising canyon rim, and canyon walls so steep that the ship slid down them until its tanks were dry. It now looks ahead along its path and flies on to flatter ground, and another 376 new landings all went well. Routes to far moons were tried the same way. About one in 14 wrongly said "No good path found" because another moon was in the way; that is fixed too.
+- **Over a thousand random landings.** I let the autopilot land from random orbits on every moon and fixed what went wrong: parachutes that opened too late in front of a rising canyon rim, canyon walls so steep that the ship slid down them, ships that turned sideways in the wind and could not turn back, and weak engines in thick air (the Cinder lander crashed on Fen every time). Long Goodbye also landed on Marl without opening its small parachutes, and then had too little propellant to go home. After the last fix, 171 landings in a row on Marl, Fen and Cinder lost nothing. On a very steep canyon wall a landing can still take several minutes and a lot of propellant.
+- **Routes to far moons** were tried the same way. About one in 14 wrongly said "No good path found" because another moon was in the way; that is fixed too.
 - **Random tapping** on eight screen sizes, in the menu, the hangar, flights and practice: no errors and nothing got stuck.
 - **Six code reviews** found 49 problems, and all are fixed. The last one looked at tonight's work and found nine, such as speeding up time on the ground deleting a crewed capsule that was still coming down, and walls standing 3 metres from where they were drawn for a Bolt walking east or west. The one before found small mistakes in the Bolts' service records, such as one safe return counted twice. Another found seven rare ways in which "Come home" could lose a ship, such as a moon crossing its path; each now has a test. Two more turned up in other ways. "Head home" from Marl, the farthest moon, could once in a while plan a route that never came back. And the practice flight "Nothing but stars" forgot that it had been done, so its badge could not be won. The worst could have lost ships on Android when the app was swiped away at a bad moment.
 

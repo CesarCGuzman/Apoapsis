@@ -171,3 +171,35 @@ test('parachutes that open late, or over the wall of a canyon, still end in a sa
     expect(lost, `${alt}`).toEqual([]);
   }
 }, 60_000);
+
+test('without parachutes the autopilot comes down tail first, and knows that thick air weakens an engine', () => {
+  const cases: [() => ReturnType<typeof supper>, BodyId, number, number, number][] = [
+    // Turned sideways to the wind these could not get round again in time.
+    [helping, 'marl', 147176.65983301017, 0.346531436269419, 2.6191730464432266],
+    [helping, 'fen', 97500.56789799852, 0.3981936860076123, 1.4212644651165531],
+    // A vacuum engine that gives far less at the bottom of Fen's air.
+    [cinderLander, 'fen', 52224.89618646952, 2.5893724853682207, 0.2642874487975088],
+    [cinderLander, 'fen', 64311.90739841079, 0.47842016374618757, 0.08725235303270275],
+  ];
+  for (const [make, id, alt, angle, tilt] of cases) {
+    const s = simFor(placeInOrbit(shipFrom(make()), id, alt, angle, tilt));
+    s.time = 0;
+    for (let i = 0; i < 2; i++) { s.stage(); for (let k = 0; k < 50; k++) s.tick(DT); }
+    s.events.length = 0;
+    const lost: string[] = [];
+    const tick = s.tick.bind(s);
+    s.tick = (dt) => { tick(dt); for (const e of s.events) if (e.kind === 'explode' && e.own !== false) lost.push(e.part); };
+    expect(fly(s, 'land'), `${id} ${alt}`).toMatch(/^Down on/);
+    expect(lost, `${id} ${alt}`).toEqual([]);
+  }
+}, 60_000);
+
+test('Long Goodbye lands on Marl under its parachutes, so there is propellant left for the way home', () => {
+  const s = lander(farewell, 'marl', 90_000, 1, 2);
+  const fuel = (): number => s.ship.parts.reduce((n, p) => n + p.fuel, 0);
+  expect(fly(s, 'land')).toMatch(/^Down on Marl/);
+  expect(fuel()).toBeGreaterThan(2000);
+  expect(fly(s, 'orbit')).toMatch(/^In orbit around Marl/);
+  // It used to arrive with about 50. Going home from here takes about 310.
+  expect(fuel()).toBeGreaterThan(400);
+}, 60_000);
