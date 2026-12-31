@@ -114,6 +114,8 @@ export class WorldView {
       sky?.uniforms.uCenter.value.set(center.x, center.y, center.z);
       if (b.id === 'marl') {
         this.rings.mesh.position.set(center.x, center.y, center.z);
+        // Seen from under another world's sky, the rings lie behind it.
+        this.rings.mesh.renderOrder = ref !== b && ref.atmo && !map ? 4.5 : 5.5;
         this.rings.uniforms.uCenter.value.set(center.x, center.y, center.z);
       }
       if (b.id === 'tessel') {

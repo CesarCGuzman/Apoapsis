@@ -1,10 +1,11 @@
-/** The "Open" card: saved rockets plus the three that come with the game. */
+/** The "Open" card: saved rockets plus the ones that come with the game. */
 import type { App } from '../app/app';
 import type { Rules } from '../app/editor';
 import { BODIES } from '../core/bodies';
 import { Design, designCost, parseDesign } from '../core/design';
 import { PART } from '../core/parts';
 import { launchStats, liteParts } from '../core/staging';
+import { goodFor } from '../core/reach';
 import { STOCK } from '../core/stock';
 import { designPicture } from '../render/icons3d';
 import type { Dialog } from './dialog';
@@ -15,11 +16,12 @@ export function showDesigns(app: App, o: { saved: Record<string, unknown>; rules
   let dlg: Dialog;
   const card = (d: Design, blurb: string, name: string, own: boolean): HTMLElement => {
     const st = launchStats(liteParts(d.parts), d.stages, BODIES.tessel.g);
+    const dv = st.reduce((s, x) => s + x.dv, 0);
     const locked = new Set(d.parts.filter((p) => !o.rules.unlocked(p.type)).map((p) => PART[p.type].name));
     const open = (): void => { dlg.close(); o.open(d, own ? name : ''); };
     const el = h('div', { class: 'design', onclick: (e: Event) => { if (!(e.target as HTMLElement).closest('button')) open(); } }, designPicture(app.renderer, d),
       h('div', { class: 'design-text' }, h('b', null, d.name), blurb ? h('p', null, blurb) : null,
-        h('p', { class: 'note' }, `${speed(st.reduce((s, x) => s + x.dv, 0))} of Δv`, h('br', null), `${d.parts.length} parts, ${money(designCost(d))} cogs`),
+        h('p', { class: 'note' }, `${speed(dv)} of Δv`, h('br', null), goodFor(dv), h('br', null), `${d.parts.length} parts, ${money(designCost(d))} cogs`),
         locked.size ? h('p', { class: 'lock' }, `Needs ${[...locked].slice(0, 3).join(', ')}${locked.size > 3 ? ' and more' : ''}`) : null,
         h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: open }, 'Open'),
           own ? h('button', { class: 'btn', onclick: () => showCode(app, d) }, 'Share') : null,

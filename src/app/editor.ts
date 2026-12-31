@@ -1,6 +1,6 @@
 /** The hangar: pick parts, snap them together, order the stages and send the result to the pad. */
 import * as THREE from 'three';
-import { BODIES, BodyId } from '../core/bodies';
+import { airPressure, BODIES, BodyId } from '../core/bodies';
 import {
   Design, DesignPart, Fragment, Mount, attach, autoStage, byId, canSide, checkDesign, cloneDesign, def, designCost, detach, emptyDesign,
   freeNodes, moveToStage, nodeY, painted, parseDesign, placeRoot, placements, shiftStage, siblings, singlePart, subtree,
@@ -14,6 +14,8 @@ import { C } from '../render/build';
 import { partIcons } from '../render/icons3d';
 import { HULL, partObject } from '../render/vesselview';
 import { showDesigns } from '../ui/designlist';
+import { showReach } from '../ui/reachcard';
+import { goodFor } from '../core/reach';
 import { flag, h, mass, money, span, speed, text } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { Edges, fovFor, layout, plus, standBack } from '../ui/layout';
@@ -27,8 +29,8 @@ type Env = 'launch' | 'vac' | 'cinder' | 'wisp' | 'crumb' | 'fen' | 'marl';
 const ENVS: { id: Env; name: string; body: BodyId; tip: string }[] = [
   { id: 'launch', name: 'Launch', body: 'tessel', tip: 'First stage at sea level, the rest in vacuum' }, { id: 'vac', name: 'Vacuum', body: 'tessel', tip: 'Every stage in vacuum, against Tessel’s gravity' },
   { id: 'cinder', name: 'Cinder', body: 'cinder', tip: 'Every stage in vacuum, against Cinder’s gravity' }, { id: 'wisp', name: 'Wisp', body: 'wisp', tip: 'Every stage in vacuum, against Wisp’s gravity' },
-  { id: 'crumb', name: 'Crumb', body: 'crumb', tip: 'Every stage in vacuum, against Crumb’s gravity' }, { id: 'fen', name: 'Fen', body: 'fen', tip: 'Every stage in thin air, against Fen’s gravity' },
-  { id: 'marl', name: 'Marl', body: 'marl', tip: 'Every stage in Marl’s thin air, against its gravity' },
+  { id: 'crumb', name: 'Crumb', body: 'crumb', tip: 'Every stage in vacuum, against Crumb’s gravity' }, { id: 'fen', name: 'Fen', body: 'fen', tip: 'Every stage at the bottom of Fen’s thick air, against its gravity' },
+  { id: 'marl', name: 'Marl', body: 'marl', tip: 'Every stage at the bottom of Marl’s thin air, against its gravity' },
 ];
 
 let hangar: Hangar | null = null;
@@ -98,6 +100,8 @@ export class Editor implements Screen {
   private info = h('div', { class: 'part-info hidden' });
   private stagesEl = h('div', { class: 'stages' });
   private totals = h('div', { class: 'totals' });
+  private trips = h('button', { class: 'reach-line hidden', title: 'Where can it go?', onclick: () => { this.trips.blur(); showReach(this.app, this.dv); } });
+  private dv = 0;
   private issues = h('div', { class: 'issues' });
   private symBtns = new Map<number, HTMLButtonElement>();
   private envBtns = new Map<Env, HTMLButtonElement>();
@@ -174,7 +178,7 @@ export class Editor implements Screen {
     this.launchBtn = h('button', { class: 'launch', onclick: () => this.launch() }, 'Launch');
     const right = this.side = h('aside', { class: `paper staging${layout.now.roomy ? ' open' : ''}` },
       h('div', { class: 'staging-head' }, h('h3', null, 'Stages'), this.autoBtn), envs,
-      this.stagesEl, this.totals, this.issues, this.sum, this.launchBtn);
+      this.stagesEl, this.totals, this.trips, this.issues, this.sum, this.launchBtn);
     // What the keyboard and the right button do elsewhere.
     const act = (label: string, name: string, ic: string, fn: () => void): HTMLButtonElement => h('button', { class: 'act', 'aria-label': name, onclick: fn }, icon(ic, 20) as unknown as Node, h('span', null, label));
     this.hand = h('div', { class: 'paper hand hidden' },
@@ -806,7 +810,8 @@ export class Editor implements Screen {
     const env = ENVS.find((e) => e.id === this.env)!;
     for (const [k, b] of this.envBtns) flag(b, 'on', k === this.env);
     const lite = liteParts(d.parts);
-    const stats = this.env === 'launch' ? launchStats(lite, d.stages, BODIES.tessel.g) : stageStats(lite, d.stages, BODIES[env.body].g, 0).stats;
+    const vac = this.env === 'vac' || !BODIES[env.body].atmo;
+    const stats = this.env === 'launch' ? launchStats(lite, d.stages, BODIES.tessel.g) : stageStats(lite, d.stages, BODIES[env.body].g, vac ? 0 : airPressure(BODIES[env.body], 0)).stats.map((x) => (vac ? x : { ...x, dv: x.dvAt }));
     const first = stats.findIndex((x) => x.burn > 0);
     const groups = stageParts(lite, d.stages);
     const rows: HTMLElement[] = [h('div', { class: 'gap', 'data-gap': String(d.stages.length) }, 'Drop here for a new last stage')];
@@ -842,6 +847,9 @@ export class Editor implements Screen {
     const funds = this.hooks.rules.funds();
     const fact = (a: string, b: string, cls = ''): HTMLElement => h('div', { class: cls }, h('span', null, a), h('b', null, b));
     this.totals.replaceChildren(fact('Total Δv', speed(dv)), fact('Mass', mass(wet)), fact('Cost', money(cost), funds !== null && cost > funds ? 'over' : ''), fact(funds === null ? 'Parts' : 'You have', funds === null ? String(d.parts.length) : money(funds)));
+    this.dv = this.env === 'launch' ? dv : launchStats(lite, d.stages, BODIES.tessel.g).reduce((s, x) => s + x.dv, 0);
+    flag(this.trips, 'hidden', this.dv < 1);
+    this.trips.replaceChildren(h('span', null, goodFor(this.dv)), h('b', null, 'More'));
     this.issues.replaceChildren(...checkDesign(d).map((i) => h('p', { class: i.level }, i.text)));
     this.sum.replaceChildren(h('b', null, speed(dv)), h('span', null, `${mass(wet)}, ${money(cost)} cogs`), icon('up', 16) as unknown as Node);
     this.launchBtn.disabled = !d.parts.length || !!this.held;

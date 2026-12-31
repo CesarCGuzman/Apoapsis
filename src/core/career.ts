@@ -175,7 +175,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'homeF', ch: 'fen', name: 'Smells of lamp oil', brief: 'Land on Fen, then come home to Tessel.', reward: 60_000, unlocks: [],
-    tip: 'The climb out through Fen’s air costs about 1,100 m/s. Engines made for space do badly near the ground there, so check the numbers for thin air.', met: (l) => did(l, 'home.fen') > 0,
+    tip: 'The climb out through Fen’s thick air costs about 1,500 m/s. Engines made for space do badly near the ground there, so check the numbers under Fen in the hangar.', met: (l) => did(l, 'home.fen') > 0,
   },
   {
     id: 'byMarl', ch: 'marl', name: 'The far red dot', brief: 'Pass within 1,500 km of Marl.', reward: 30_000, unlocks: [],

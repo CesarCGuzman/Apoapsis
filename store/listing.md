@@ -55,7 +55,7 @@ Ready to paste. Lengths are within Google's limits.
 | --- | --- |
 | `icon-512.png` | App icon |
 | `feature-1024x500.png` | Feature graphic |
-| `screenshots/phone-*.jpg` | Phone screenshots (Play takes up to 8, so leave one out) |
+| `screenshots/phone-*.jpg` | Phone screenshots, eight of them, the most Play takes |
 | `screenshots/tablet-*.jpg` | 7-inch and 10-inch tablet screenshots (up to 8 each) |
 
 `node store/shots.cjs` and `node store/art.cjs` take them again from the current build. They are real pictures of the game. For the action shots the script places the ship just before the interesting moment.

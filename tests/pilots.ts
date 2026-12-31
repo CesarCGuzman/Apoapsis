@@ -188,7 +188,7 @@ export function capture(s: Sim): boolean {
   return burnNode(s);
 }
 
-const thrustAcc = (s: Sim): number => {
+export const thrustAcc = (s: Sim): number => {
   const lit = s.ship.parts.filter((p) => p.lit);
   const T = lit.reduce((a, p) => a + (PART[p.type].engine?.thrust ?? 0), 0);
   return T / s.ship.mass;

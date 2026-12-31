@@ -28,9 +28,26 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 - **48 missions in eight chapters** (there were eight missions) and endless odd jobs. **48 parts** (there were 31) and seven ready-made ships.
 - **Practice**, with thirteen short drills. **27 badges** and records.
 - **Challenges:** ten building contests with medals (cheapest, lightest, fastest and so on), so there is a reason to keep building after the missions. My test pilot wins gold in all ten, so none is impossible.
+- **Where can it go?** The hangar now says what a rocket is good for ("Enough for orbit", "Just enough for Marl and back") and how much is missing for each world. The figures stay within 7% of what my test flights to Fen and Marl used.
 - **Paint** in eight schemes, and a **photo mode** with postcards to save or send.
 - **Choose the crew** on the launch pad, and send a drifting Bolt across to a ship with one button.
 - **Rocket codes** to share, and **backup** of all progress to a file.
 - **Game controllers** and **vibration**.
 - **An Android app** that GitHub builds by itself.
 
+
+## What was checked
+
+- **159 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
+- **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there.
+- **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
+- **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.
+- **The processor work per frame** is small (about 1.6 ms here in a docking flight), and memory does not grow from flight to flight.
+- **Two code reviews** found 18 problems. All are fixed. The worst could have lost ships on Android when the app was swiped away at a bad moment.
+
+## What was not checked
+
+- **Any real phone.** That includes speed on a phone's graphics chip, heat, battery, vibration and real fingers. The game lowers its sharpness by itself when it runs slowly, but only a real phone can tell whether that is enough.
+- **Safari and iPhones.** The relative of Safari that I tried is not the same program.
+- **A real game controller.** Only simulated ones.
+- **The app signed with your key** and installed from Google Play.

@@ -123,6 +123,7 @@ The **Go to…** button on the map works all of this out for you.
 - **Worlds:** Tessel (500 km radius, air to 60 km) and five worlds that circle it: Cinder (150 km), Wisp (60 km), lumpy little Crumb (15 km, where a jetpack is enough to reach orbit), hazy Fen (200 km, with its own air and seas) and red Marl (300 km, with thin air, canyons, a volcano and rings).
 - **48 parts** in five groups, seven ready-made ships, and your own designs, which can be saved and shared as codes.
 - **Missions:** 48 goals in eight chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
+- **Where can it go?** The hangar says which worlds a rocket has the Δv to pass, land on and come back from.
 - **Sandbox**, with everything unlocked, and **Practice**, thirteen short drills with best times.
 - **Docking and stations.** Ships you leave behind stay where they are. Fly back to them, dock, pass fuel across, swap crew and build bigger.
 - **Autopilot, if you want it:** planning a trip, flying a burn, matching speed, closing in and docking.

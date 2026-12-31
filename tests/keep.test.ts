@@ -42,6 +42,25 @@ it('leaves newer saves alone, writes by itself after a moment and shrugs off a d
   expect(store.get('career')).toEqual({ funds: 5 });
 });
 
+it('keeps what a lost flight left behind, and never brings an old one back', () => {
+  store.set('world.sandbox', { ships: [] });
+  store.flush();
+  let old = new Map(disk);
+  const die = (): void => { store.flush(); disk.clear(); for (const [k, v] of old) disk.set(k, v); expect(store.wake()).toBe(true); };
+  vi.advanceTimersByTime(5000);
+  store.set('after.sandbox', { ships: ['Anna'] });
+  die();
+  expect(store.get('after.sandbox')).toEqual({ ships: ['Anna'] });
+  old = new Map(disk);
+  vi.advanceTimersByTime(5000);
+  // Taken back, and another ship parked since.
+  store.remove('after.sandbox');
+  store.set('world.sandbox', { ships: ['Bert'] });
+  die();
+  expect(store.get('after.sandbox')).toBeNull();
+  expect(store.get('world.sandbox')).toEqual({ ships: ['Bert'] });
+});
+
 it('does nothing in a browser', () => {
   vi.stubGlobal('JustAddThrust', undefined);
   store.set('career', { funds: 5 });

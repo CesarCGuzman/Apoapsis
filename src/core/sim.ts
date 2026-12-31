@@ -245,7 +245,13 @@ export class Sim {
 
   /** The world as it is now, with the ship being flown parked among the others. */
   world(keepShip = true): World {
-    const ships = [...this.fleet, ...this.debris.filter((d) => d.meta && d.body === this.ship.body && this.height(d) < 40).map((d) => { if (!d.rest) this.lock(d, BODIES[d.body], false); return Object.assign(d, { debris: false, at: this.time, w: v3() }); })].map(strip);
+    // Set copies down, so that looking at the world does not change the flight.
+    const near = this.debris.filter((d) => d.meta && d.body === this.ship.body && this.height(d) < 40).map((d) => {
+      const c = reviveVessel(JSON.parse(JSON.stringify(strip(d))));
+      if (!c.rest) this.lock(c, BODIES[c.body], false);
+      return Object.assign(c, { debris: false, at: this.time, w: v3() });
+    });
+    const ships = [...this.fleet, ...near].map(strip);
     if (keepShip && this.ship.parts.length && !this.over && !this.unsafe()) ships.push({ ...strip(this.ship), at: this.time, w: v3(), meta: this.meta() });
     return JSON.parse(JSON.stringify({ time: this.time, ships, ids: this.ids })) as World;
   }
@@ -269,6 +275,7 @@ export class Sim {
     this.warp = 0;
     this.rails = null;
     this.stop = null;
+    this.side = null;
     this.speedFrame = 'auto';
     this.steering = false;
     this.grounded = false;

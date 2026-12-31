@@ -7,7 +7,7 @@ import { checkDesign } from '../src/core/design';
 import { placeInOrbit, shipFrom, simFor } from '../src/core/scenario';
 import { STOCK, skitterbug } from '../src/core/stock';
 import { dot, len, norm, reject, scale, sub } from '../src/core/vec';
-import { ascend, circularize, comeHome, coastTo, deorbit, burnNode, capture, correctPass, descend, planTransfer, run } from './pilots';
+import { thrustAcc, touchDown, ascend, circularize, comeHome, coastTo, deorbit, burnNode, capture, correctPass, descend, planTransfer, run } from './pilots';
 
 const drill = (id: string) => DRILLS.find((d) => d.id === id)!;
 const target = (s: Sim) => s.fleet.find((t) => t.id === s.target)!;
@@ -159,7 +159,7 @@ test('the base in Good neighbours lies under the path', () => {
   expect(best).toBeLessThan(9000);
 });
 
-test('Fen can be landed on under a parachute, and lifted off from again', () => {
+test('Fen can be landed on under a parachute', () => {
   const d = drill('fen');
   const s = d.make();
   const R = BODIES.fen.radius;
@@ -196,4 +196,25 @@ test('Marl can be landed on with its thin air, a parachute and a last short burn
   expect(run(s, () => !!s.ship.rest || !!s.over, 300, () => { s.ctl.throttle = -dot(s.surfaceVelocity(), norm(s.ship.pos)) > 3 ? 0.6 : 0; })).toBe(true);
   expect(s.over).toBeFalsy();
   expect(d.won(s)).toBe(true);
+});
+
+test('the landing beside the base on Cinder can be done', () => {
+  const d = drill('near');
+  const s = d.make();
+  const up = () => norm(s.ship.pos);
+  const flat = () => reject(s.surfaceVelocity(), up());
+  const ahead = () => dot(reject(sub(target(s).pos, s.ship.pos), up()), norm(flat()));
+  s.speedFrame = 'surface';
+  s.ship.legsDown = true;
+  s.setHold('retrograde');
+  // How hard to brake to stop right above the base, as a share of full throttle.
+  const need = () => dot(flat(), flat()) / (2 * Math.max(50, ahead() - 100)) / thrustAcc(s);
+  // Coast until stopping takes just as far as the base is away, then stop above it.
+  expect(run(s, () => ahead() > 0 && need() > 0.85, 4000)).toBe(true);
+  run(s, () => len(flat()) < 4, 200, () => { s.ctl.throttle = Math.min(1, need()); });
+  s.ctl.throttle = 0;
+  s.setHold('custom');
+  expect(touchDown(s)).toBe(true);
+  expect(s.over).toBeFalsy();
+  expect(d.won(s), `${len(sub(target(s).pos, s.ship.pos))} m away`).toBe(true);
 });

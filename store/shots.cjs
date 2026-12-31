@@ -5,8 +5,9 @@ const GAME = 'file://' + path.resolve(__dirname, '../dist/index.html');
 const SIZES = { phone: [800, 450, 2.4, true], tablet: [1280, 720, 1.5, true] };
 const S = 'apoapsis.screen';
 
+// Play shows the first few before anyone scrolls, and takes eight at most.
+const ORDER = ['climb', 'marl', 'dock', 'hangar', 'map', 'walk', 'fen', 'home'];
 const SCENES = {
-  async menu() {},
   async hangar(p) {
     await p.evaluate(() => game.hangar('sandbox'));
     await p.locator('.tool.word', { hasText: 'Open' }).click();
@@ -48,21 +49,6 @@ const SCENES = {
     await p.evaluate(() => { apoapsis.screen.map.zoom(4.6); });
     await p.waitForTimeout(2500);
   },
-  async land(p) {
-    await drill(p, 'near');
-    await p.evaluate(() => {
-      const f = apoapsis.screen, s = f.sim, b = s.fleet[0], v = s.ship;
-      const L = Math.hypot(b.pos.x, b.pos.y, b.pos.z), u = { x: b.pos.x / L, y: b.pos.y / L, z: b.pos.z / L }, e = { x: u.z, y: 0, z: -u.x };
-      v.pos = { x: b.pos.x + u.x * 26 + e.x * 22, y: b.pos.y + u.y * 26, z: b.pos.z + u.z * 26 + e.z * 22 };
-      const w = s.body.spin; v.vel = { x: w * v.pos.z - u.x * 4, y: -u.y * 4, z: -w * v.pos.x - u.z * 4 };
-      // Stand it upright: turn +Y onto the local vertical.
-      const c = 1 + u.y, n = Math.sqrt(2 * c); v.q = { x: u.z * 1 / n, y: 0, z: -u.x / n, w: c / n }; v.w = { x: 0, y: 0, z: 0 };
-      s.rails = null; s.setHold('stability'); s.toggleLegs(); s.ctl.throttle = 0.33;
-      f.key('Space');
-      f.view.jump(); f.view.dist = 17; f.view.el = 0.1;
-    });
-    await p.waitForTimeout(2600);
-  },
   async walk(p) {
     await drill(p, 'drive');
     await p.evaluate(() => { apoapsis.screen.deed('out'); });
@@ -73,6 +59,22 @@ const SCENES = {
     await p.keyboard.down('KeyS'); await p.waitForTimeout(900); await p.keyboard.up('KeyS');
     await p.evaluate(() => { const f = apoapsis.screen; f.view.dist = 9; f.view.el = 0.16; });
     await p.waitForTimeout(5200);
+  },
+  async marl(p) {
+    await drill(p, 'marl');
+    await p.evaluate(() => {
+      const f = apoapsis.screen, s = f.sim, v = s.ship, w = s.body.spin;
+      const t = apoapsis.world.planets.marl.group.rotation.y, d = { x: 0.62, y: -0.12, z: 0.5 }, n = Math.hypot(d.x, d.y, d.z);
+      const u = { x: (d.x * Math.cos(t) + d.z * Math.sin(t)) / n, y: d.y / n, z: (d.z * Math.cos(t) - d.x * Math.sin(t)) / n };
+      const put = (r) => { v.pos = { x: u.x * r, y: u.y * r, z: u.z * r }; };
+      put(312000); const g = 312000 - s.groundHeight(); put(g + 900);
+      v.vel = { x: w * v.pos.z - u.x * 45, y: -u.y * 45, z: -w * v.pos.x - u.z * 45 };
+      const c = 1 + u.y, q = Math.sqrt(2 * c); v.q = { x: u.z / q, y: 0, z: -u.x / q, w: c / q }; v.w = { x: 0, y: 0, z: 0 };
+      s.rails = null; s.setHold('stability'); s.toggleLegs(); f.view.jump();
+      while (s.ship.stages.length) f.key('Space');
+      f.view.dist = 17; f.view.el = -0.24; f.view.az = 3;
+    });
+    await p.waitForTimeout(5500);
   },
   async fen(p) {
     await drill(p, 'fen');
@@ -112,7 +114,7 @@ async function drill(p, id) {
   const want = process.argv.slice(2).filter((a) => SCENES[a]);
   const sizes = Object.keys(SIZES).filter((s) => process.argv.includes(s));
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  for (const size of sizes.length ? sizes : Object.keys(SIZES)) for (const name of want.length ? want : Object.keys(SCENES)) {
+  for (const size of sizes.length ? sizes : Object.keys(SIZES)) for (const name of want.length ? want : ORDER) {
     const [width, height, deviceScaleFactor, touch] = SIZES[size];
     const c = await b.newContext({ viewport: { width, height }, deviceScaleFactor, hasTouch: touch, isMobile: touch });
     await c.addInitScript(() => localStorage.setItem('apoapsis.settings', JSON.stringify({ quality: 'high', touch: 'on' })));
@@ -125,7 +127,7 @@ async function drill(p, id) {
       // The game lowers its sharpness on slow machines. These should show it at its best.
       await p.evaluate(() => { apoapsis.sharp = 1; apoapsis.slow.done = true; apoapsis.setSize(); document.querySelectorAll('.toast').forEach((t) => t.remove()); });
       await p.waitForTimeout(1200);
-      await p.screenshot({ path: path.join(__dirname, 'screenshots', `${size}-${Object.keys(SCENES).indexOf(name) + 1}-${name}.jpg`), type: 'jpeg', quality: 91 });
+      await p.screenshot({ path: path.join(__dirname, 'screenshots', `${size}-${ORDER.indexOf(name) + 1}-${name}.jpg`), type: 'jpeg', quality: 91 });
       console.log(size, name);
     } catch (e) { console.log('FAILED', size, name, String(e).slice(0, 300)); }
     await c.close();

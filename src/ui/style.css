@@ -279,6 +279,17 @@ b, .num { font-variant-numeric: tabular-nums; }
 .totals span { font-size: 0.8rem; color: #7b5b45; font-weight: 500; }
 .totals b { font-size: 1.12rem; }
 .totals .over b { color: #b02a08; }
+.reach-line { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; text-align: left; background: var(--paper2); color: var(--ink); border-radius: 0.5rem; padding: 0.25rem 0.6rem 0.3rem; font-size: 0.9rem; font-weight: 600; line-height: 1.2; }
+.reach-line:hover { background: #f0dcb4; }
+.reach-line b { color: #0f6b66; }
+.touch .reach-line { min-height: 2.5rem; }
+.reach { width: 100%; border-collapse: collapse; margin: 0.5rem 0 0.6rem; font-variant-numeric: tabular-nums; }
+.reach th, .reach td { padding: 0.28rem 0.3rem 0.34rem; border-bottom: 0.06rem solid #dcc394; text-align: right; font-weight: 600; }
+.reach thead th { font-size: 0.84rem; color: #7b5b45; }
+.reach tbody th { text-align: left; }
+.reach .yes { color: #0f6b66; }
+.reach .tight { color: #8a5a12; }
+.reach .no { color: #7b5b45; font-weight: 500; }
 .issues p { margin: 0 0 0.15rem; font-size: 0.88rem; font-weight: 600; line-height: 1.25; color: #8a5a12; }
 .issues p.error { color: #b02a08; }
 .launch { background: var(--orange); color: #fff6e6; font-weight: 700; font-size: 1.35rem; border-radius: 0.7rem; padding: 0.5rem 0 0.65rem; box-shadow: inset 0 -0.24rem 0 var(--rust); }

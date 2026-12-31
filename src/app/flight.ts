@@ -449,6 +449,7 @@ export class FlightScreen implements Screen {
 
   /** The tab is going away, perhaps for good: keep the flight, and wait for the player on a phone. */
   hidden(): void {
+    if (this.closed) this.game.aftermath(this.sim);
     if (!this.busy()) return;
     if (this.game.mode !== 'practice') this.game.autosave(this.sim, this.flight, this.boarded);
     if (layout.now.touch && !this.paused && !this.curtain && !topDialog()) this.pause();
@@ -463,6 +464,11 @@ export class FlightScreen implements Screen {
       this.closed = !this.closed;
       if (this.closed) this.game.forgetAuto();
       this.game.aftermath(this.closed ? this.sim : null);
+      this.saved = performance.now();
+    } else if (this.closed && performance.now() - this.saved > 4000) {
+      // Pieces may still be on their way down.
+      this.saved = performance.now();
+      this.game.aftermath(this.sim);
     }
     if (!this.busy()) return;
     // By the clock on the wall: a slow device runs behind it.

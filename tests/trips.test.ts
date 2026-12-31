@@ -3,7 +3,7 @@ import { BODIES, BodyId } from '../src/core/bodies';
 import { offers } from '../src/core/planner';
 import { Sim, WARPS } from '../src/core/sim';
 import { placeInOrbit, shipFrom, simFor, tugDesign } from '../src/core/scenario';
-import { scale } from '../src/core/vec';
+import { norm, scale } from '../src/core/vec';
 import { starship } from './fly';
 
 /** Press the button with this id on the map, as a player would. */
@@ -82,5 +82,27 @@ describe('nothing is missed at the fastest warp', () => {
     const miss = wide('marl', 250_000, 20_000_000); // crosses at 2.9 and 4.7 radii, outside them
     lap(miss);
     expect(miss.log.did['ring.marl']).toBeUndefined();
+  });  it('changing ships is not a pass through the rings', () => {
+    const s = wide('marl', 250_000, 260_000);
+    const o = s.orbit();
+    const other = shipFrom(tugDesign(), ['halo']);
+    const far = o.stateAt(s.time + o.el.period / 2);
+    Object.assign(other, { id: 950, body: 'marl', pos: far.r, vel: far.v, rest: null, at: s.time });
+    s.fleet.push(other);
+    s.tick(0.05);
+    expect(s.switchTo(950)).toBeNull();
+    for (let i = 0; i < 5; i++) s.tick(0.05);
+    expect(s.log.did['ring.marl']).toBeUndefined();
+  });
+  it('looking at the world does not hold falling pieces in the air', () => {
+    const s = simFor(placeInOrbit(shipFrom(tugDesign(), ['halo']), 'cinder', 20_000));
+    const pod = shipFrom(tugDesign());
+    const u = norm(s.ship.pos);
+    const ground = 20_000 - s.groundHeight();
+    Object.assign(pod, { id: 951, body: 'cinder', pos: scale(u, BODIES.cinder.radius + ground + 30), vel: s.ship.vel, debris: true, meta: { log: s.log, launched: 0, flight: 1, nodes: [] } });
+    s.debris.push(pod);
+    expect(s.world().ships.some((v) => v.id === 951)).toBe(true);
+    expect(pod.rest).toBeNull();
+    expect(pod.debris).toBe(true);
   });
 });
