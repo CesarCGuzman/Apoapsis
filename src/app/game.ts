@@ -8,6 +8,8 @@ import { Design, cloneDesign, designCost } from '../core/design';
 import { Badge, look, parseTally } from '../core/feats';
 import { flightAdvice, lessonRocket } from '../core/lesson';
 import { PART } from '../core/parts';
+import { DailyBook, dayOf, isDaily, noteDaily, parseDaily } from '../core/daily';
+import { goalList, showDaily } from '../ui/dailycard';
 import { Drill, DrillBook, better, parseBook } from '../core/practice';
 import { Sim, World, newWorld } from '../core/sim';
 import { Note, cleanBook, logNotes, noteBonus, openNotes } from '../core/science';
@@ -41,6 +43,8 @@ export class Game {
   /** the practice flight in progress */
   drill: Drill | null = null;
   book: DrillBook = parseBook(store.get('practice'));
+  /** the flights of the day */
+  readonly days: DailyBook = parseDaily(store.get('daily'));
   readonly tally = parseTally(store.get('tally'));
 
   constructor(readonly app: App) {
@@ -219,18 +223,30 @@ export class Game {
 
   // ---- practice flights
 
+  daily(): void { showDaily(this.app, this.days, (d) => this.startDrill(d)); }
   practice(): void { showPractice(this.app, this.book, (d) => this.startDrill(d)); }
   /** Start a practice flight, with its briefing the first time round. */
   startDrill(d: Drill, brief = true): void {
     this.mode = 'practice';
     this.drill = d;
     this.fly(d.make(), 0);
-    if (brief) (this.app.screen as FlightScreen).brief(d.name, [d.brief, tipList(d)]);
+    if (brief) (this.app.screen as FlightScreen).brief(d.name, [d.brief, ...(isDaily(d) ? [goalList(d)] : []), tipList(d)]);
   }
   /** Write the result down. True when it is the best so far. */
   drillDone(sim: Sim): boolean {
-    const r = { time: sim.time - (sim.launched ?? 0), hand: !sim.log.did.auto };
-    const best = better(r, this.book[this.drill!.id]);
+    const d = this.drill!;
+    const today = dayOf(new Date());
+    if (isDaily(d)) {
+      const best = noteDaily(this.days, d.day, d.stars(sim).filter(Boolean).length, today);
+      store.set('daily', this.days);
+      this.tally.run = Math.max(this.tally.run, this.days.best);
+      this.saveTally();
+      this.feats(null);
+      return best;
+    }
+    // Practice flights start at zero. The ship's own clock starts again when a Bolt climbs into another one.
+    const r = { time: sim.time, hand: !sim.log.did.auto };
+    const best = better(r, this.book[d.id]);
     if (best) { this.book[this.drill!.id] = r; store.set('practice', this.book); this.feats(null); }
     return best;
   }

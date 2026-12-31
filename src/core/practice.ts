@@ -27,7 +27,7 @@ export function stationDesign(name = 'Lantern Station'): Design {
   b.around(t, 'portR', 2, 0);
   return b.d;
 }
-function landerDesign(name: string): Design {
+export function landerDesign(name: string): Design {
   const b = new Builder(name, 'pod');
   b.over(b.root, 'chute');
   const t = b.under(b.root, 'tankS2');
@@ -35,7 +35,7 @@ function landerDesign(name: string): Design {
   b.around(t, 'leg', 4, b.low(t, 'leg', -0.1), Math.PI / 4);
   return b.d;
 }
-function capsuleDesign(): Design {
+export function capsuleDesign(): Design {
   const b = new Builder('Porch Light', 'pod');
   b.over(b.root, 'chute');
   const sh = b.under(b.root, 'shieldS');
@@ -46,14 +46,14 @@ function capsuleDesign(): Design {
 }
 
 /** Point a ship along its path, with its belly toward the ground. */
-function face(v: Vessel, dir: 1 | -1 = 1): Vessel {
+export function face(v: Vessel, dir: 1 | -1 = 1): Vessel {
   const y = scale(norm(v.vel), dir);
   const up = norm(v.pos);
   const x = norm(cross(y, up));
   v.q = qbasis(x, y, cross(x, y));
   return v;
 }
-function park(s: Sim, v: Vessel): Vessel {
+export function park(s: Sim, v: Vessel): Vessel {
   v.id = s.nextId();
   s.fleet.push(v);
   return v;
@@ -75,8 +75,8 @@ export function roverDesign(name = 'Skitter'): Design {
   return b.d;
 }
 /** A spot on a moon where it is day at the start, `a` radians round and `y` toward the north. */
-const sunny = (a: number, y: number, m: BodyId = 'cinder'): V3 => toFixed(BODIES[m], norm(v3(Math.cos(a), y, -Math.sin(a))), 0);
-function beacon(name: string): Vessel { return vesselFromDesign(new Builder(name, 'probe').d); }
+export const sunny = (a: number, y: number, m: BodyId = 'cinder'): V3 => toFixed(BODIES[m], norm(v3(Math.cos(a), y, -Math.sin(a))), 0);
+export function beacon(name: string): Vessel { return vesselFromDesign(new Builder(name, 'probe').d); }
 
 export const DRILLS: Drill[] = [
   {
@@ -223,7 +223,7 @@ export const DRILLS: Drill[] = [
 ];
 
 /** Upper stage still attached: its engine burns, the split ring and the parachute are left to fire. */
-function lit(v: Vessel, engine: string): Vessel {
+export function lit(v: Vessel, engine: string): Vessel {
   for (const p of v.parts) if (p.type === engine) p.lit = true;
   v.stages = v.stages.map((s) => s.filter((id) => v.parts.find((p) => p.id === id)?.type !== engine)).filter((s) => s.length);
   return v;

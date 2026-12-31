@@ -36,11 +36,12 @@ Ready to paste. Lengths are within Google's limits.
 >
 > PLAY YOUR WAY
 > • A tutorial that takes you from the hangar to orbit
+> • A new short flight every day, with three stars to earn
 > • 48 missions in eight chapters, plus an endless supply of odd jobs
 > • Ten building challenges with bronze, silver and gold medals
 > • Practice drills for docking, landing and coming home
 > • A sandbox with everything unlocked
-> • 27 badges to earn
+> • 28 badges to earn
 >
 > FAIR AND SIMPLE
 > • Pay once. No ads, no in-app purchases, no account

@@ -127,6 +127,7 @@ The **Go to…** button on the map works all of this out for you.
 - **Where can it go?** The hangar says which worlds a rocket has the Δv to pass, land on and come back from.
 - **Pieces.** Keep a favourite upper stage, lander or booster and snap it onto any other rocket.
 - **Sandbox**, with everything unlocked, and **Practice**, thirteen short drills with best times.
+- **Flight of the day.** A new short flight every day, the same for everybody, with three stars to earn: a landing, a docking, a beacon run, a walk through space or a trip home. It is made up from the date, so it needs no internet. The last seven days stay open. Test pilots flew all of a year's worth in advance, so none is impossible.
 - **Docking and stations.** Ships you leave behind stay where they are. Fly back to them, dock, pass fuel across, swap crew and build bigger.
 - **Autopilot, if you want it:** planning a trip, flying a burn, matching speed, closing in and docking. **Fly to orbit** flies the whole climb from any world,
   dropping empty stages on the way, and **Land here** picks flat ground under a low orbit and sets the ship down on it. In missions it learns each of these when you have done it yourself once.
@@ -135,7 +136,7 @@ The **Go to…** button on the map works all of this out for you.
 - **Challenges:** ten building contests with bronze, silver and gold medals, such as the cheapest, lightest or fastest rocket to orbit. Medal limits are fixed and compare you with nobody but yourself. A test flies a gold-winning rocket for each of them.
 - **Paint:** eight schemes, for the whole rocket or part by part. Shared codes carry them.
 - **Photo mode:** pause and choose **Take a picture**. Three lenses, an optional postcard frame, then save it or send it.
-- **Field notes** to collect with instruments all over the six worlds, and **27 badges**.
+- **Field notes** to collect with instruments all over the six worlds, and **28 badges**.
 - Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound and music.
 
 ## Building and testing
@@ -161,7 +162,7 @@ The code is split so that physics never touches the browser:
 
 The tests cover, among others: a circular orbit held for 100 laps; continuous position and velocity through
 sphere-of-influence changes; measured Δv within 1% of the rocket equation; scripted flights from the pad to a stable orbit and home, to a soft
-landing on Cinder and home, and to soft landings on Wisp and Fen; round trips to every world with nothing but the map buttons; the ready-made Long Goodbye all the way from the launch pad to the ground on Marl and home, and on Fen and home; Sunday Roast to Marl and home with three on board; the autopilot flying every ready-made orbital rocket to orbit, and landing on all five moons and taking off again; a Bolt that jumps into orbit around Crumb and lands again; docking by hand and by autopilot; saves that restore the same flight; ships resting without sliding; collision
+landing on Cinder and home, and to soft landings on Wisp and Fen; round trips to every world with nothing but the map buttons; the ready-made Long Goodbye all the way from the launch pad to the ground on Marl and home, and on Fen and home; Sunday Roast to Marl and home with three on board; the autopilot flying every ready-made orbital rocket to orbit, and landing on all five moons and taking off again; a Bolt that jumps into orbit around Crumb and lands again; docking by hand and by autopilot; a month of flights of the day; saves that restore the same flight; ships resting without sliding; collision
 height matching the visible terrain; the mission economy never getting stuck; and a scripted student who follows the tutorial word for word and reaches orbit.
 
 ## Choices made along the way

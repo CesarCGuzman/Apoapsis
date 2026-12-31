@@ -22,13 +22,14 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 ## What is new
 
 - **An autopilot that can fly a whole climb to orbit and a whole landing.** Players earn each in missions by doing it once by hand; in Sandbox and Practice it is always there. In 96 random starts over five worlds it landed upright and got back to orbit every time.
+- **Flight of the day:** a new short flight every day with three stars to earn and a count of days in a row. It works without internet. My test pilots flew 370 days of them, and every one can be done.
 - **Pieces:** keep part of a rocket, such as a favourite lander, and snap it onto any other rocket.
 - **Docking, space stations and ships that stay where you leave them**, with fuel transfer, crew swaps, a trip planner and an optional autopilot.
 - **Fen**, a moon with thick orange air, and **Crumb**, a tiny lump of a moon where a jetpack is enough to reach orbit.
 - **Going outside:** walking, a jetpack, flags, wheels and rovers, instruments and field notes.
 - **Marl**, a big red world far beyond Fen, with thin air, a canyon that goes down in steps, a volcano and rings that arch across its sky. It has its own six missions, a practice drill and field notes, and a ready-made rocket that my test pilot flies there and back.
 - **48 missions in eight chapters** (there were eight missions) and endless odd jobs. **54 parts** (there were 31) and eight ready-made ships.
-- **Practice**, with thirteen short drills. **27 badges** and records.
+- **Practice**, with thirteen short drills. **28 badges** and records.
 - **Challenges:** ten building contests with medals (cheapest, lightest, fastest and so on), so there is a reason to keep building after the missions. My test pilot wins gold in all ten, so none is impossible.
 - **Where can it go?** The hangar now says what a rocket is good for ("Enough for orbit", "Just enough for Marl and back") and how much is missing for each world. The figures stay within 7% of what my test flights to Fen and Marl used.
 - **Rewards all the way through.** New parts used to stop after mission 17 of 48. Six new ones now come later: Deck Chair (an open seat), Griddle, Trumpet and Cauldron engines, Boulder Wheel and Marquee Chute. The new ready-made **Sunday Roast** takes three Bolts to any world and back; my test pilot flew it to Marl and home.
@@ -41,12 +42,12 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What was checked
 
-- **181 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
+- **187 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
 - **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there.
 - **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
 - **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.
 - **The processor work per frame** is small (about 1.6 ms here in a docking flight), and memory does not grow from flight to flight.
-- **Two code reviews** found 18 problems. All are fixed. The worst could have lost ships on Android when the app was swiped away at a bad moment.
+- **Two code reviews** found 18 problems. All are fixed. One more turned up later: the practice flight "Nothing but stars" forgot that it had been done, so its badge could not be won. The worst could have lost ships on Android when the app was swiped away at a bad moment.
 
 ## What was not checked
 

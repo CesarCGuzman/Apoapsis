@@ -11,6 +11,7 @@ import { Deed, Hud } from '../ui/hud';
 import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock } from '../core/crew';
 import { knows, nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
+import { isDaily } from '../core/daily';
 import { dist, flag, h, money, span, speed, text } from '../ui/dom';
 import { fieldNote } from '../ui/logbook';
 import type { App, Screen } from './app';
@@ -24,6 +25,7 @@ import { PART } from '../core/parts';
 import { FlightView } from './flightview';
 import { Photo } from './photo';
 import { tipList } from '../ui/practicecard';
+import { goalList, streakLine } from '../ui/dailycard';
 import { showShipCard } from '../ui/shipcard';
 import { MapView } from './map';
 
@@ -282,7 +284,7 @@ export class FlightScreen implements Screen {
   private ways(): Choice[] {
     const g = this.game;
     const drill = g.mode === 'practice' ? g.drill : null;
-    if (drill) return [{ label: 'Start over', hint: drill.name, run: () => g.startDrill(drill, false) }, { label: 'How to do it', stay: true, run: () => this.app.dialog({ title: drill.name, body: [drill.brief, tipList(drill)], choices: [{ label: 'Got it', primary: true }] }) }, { label: 'Pick another', run: () => { g.menu(); g.practice(); } }];
+    if (drill) return [{ label: 'Start over', hint: drill.name, run: () => g.startDrill(drill, false) }, { label: 'How to do it', stay: true, run: () => this.app.dialog({ title: drill.name, body: [drill.brief, ...(isDaily(drill) ? [goalList(drill)] : []), tipList(drill)], choices: [{ label: 'Got it', primary: true }] }) }, { label: 'Pick another', run: () => { g.menu(); if (isDaily(drill)) g.daily(); else g.practice(); } }];
     const d = this.sim.design;
     const lost = g.missionsThisFlight(this.flight).length;
     const undo = !!d && !this.boarded && g.undoable(this.flight);
@@ -411,8 +413,10 @@ export class FlightScreen implements Screen {
   private won = false;
   private winDrill(d: Drill): void {
     this.won = true;
+    const done = this.sim.time;
     const best = this.game.drillDone(this.sim);
     const r = this.game.book[d.id];
+    const day = isDaily(d) ? { got: d.stars(this.sim), tell: d.tell(this.sim) } : null;
     this.app.sound('mission');
     this.app.toasts.banner(d.name, 'Well flown.');
     // Leave a moment to enjoy it.
@@ -420,9 +424,14 @@ export class FlightScreen implements Screen {
       if (this.app.screen !== this || topDialog()) return;
       const go = this.freeze();
       const row = (a: string, b: string): HTMLElement[] => [h('dt', null, a), h('dd', null, b)];
+      if (day && isDaily(d)) {
+        this.app.dialog({ title: 'Well flown', cls: 'result', onClose: go, body: [goalList(d, day.got), h('p', null, `This time: ${day.tell}. ${streakLine(this.game.days)}`)],
+          choices: [{ label: 'Done', primary: true, run: () => { this.game.menu(); } }, { label: 'Fly it again', run: () => this.game.startDrill(d, false) }, { label: 'Stay a while', run: go }] });
+        return;
+      }
       this.app.dialog({
         title: 'Well flown', cls: 'result', onClose: go,
-        body: [best ? 'That is your best so far.' : 'Done again.', h('dl', { class: 'facts' }, ...row('This time', span(this.sim.time - (this.sim.launched ?? 0))), ...row('Your best', `${span(r.time)}, ${r.hand ? 'by hand' : 'with the autopilot'}`))],
+        body: [best ? 'That is your best so far.' : 'Done again.', h('dl', { class: 'facts' }, ...row('This time', span(done)), ...row('Your best', `${span(r.time)}, ${r.hand ? 'by hand' : 'with the autopilot'}`))],
         choices: [{ label: 'Pick another', primary: true, run: () => { this.game.menu(); this.game.practice(); } }, { label: 'Fly it again', run: () => this.game.startDrill(d, false) }, { label: 'Stay a while', run: go }],
       });
     }, 2600);

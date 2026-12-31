@@ -711,10 +711,15 @@ html, body { overscroll-behavior: none; touch-action: none; -webkit-touch-callou
 .tall .menu-row { justify-content: center; }
 .tall .menu-row button { min-height: 38px; }
 .touch .menu-row button { padding: 0.6rem 0.9rem 0.68rem; }
-.wide .menu { left: 1.4rem; width: 23rem; max-width: 52%; overflow-y: auto; pointer-events: auto; touch-action: pan-y; }
+.wide .menu { left: 1.4rem; width: 26rem; max-width: 52%; overflow-y: auto; pointer-events: auto; touch-action: pan-y; }
 .wide .menu h1 { margin-bottom: 0.7rem; }
 .wide .menu h1 svg { width: 15rem; }
+.wide .menu { justify-content: safe center; }
 .wide .menu nav { gap: 0.35rem; }
+.wide.roomy .menu-item { padding: 0.42rem 1rem 0.55rem; }
+.wide:not(.roomy) .menu { width: 28rem; max-width: 60%; }
+.wide:not(.roomy) .menu nav { display: grid; grid-template-columns: 1fr 1fr; }
+.wide:not(.roomy) .menu-item:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 .wide:not(.roomy) .menu-item { padding: 0.3rem 0.9rem 0.45rem; }
 .wide:not(.roomy) .menu-item b { font-size: 1.1rem; }
 .wide:not(.roomy) .menu-item span { font-size: 0.82rem; }
@@ -837,3 +842,15 @@ textarea.code { width: 100%; box-sizing: border-box; resize: none; font: 0.86rem
 #ui:has(.veil) .toasts { top: calc(0.6rem + env(safe-area-inset-top)); bottom: auto; }
 .wide .map-panel .chips { flex-wrap: wrap; overflow: visible; }
 .toast.banner { pointer-events: auto; cursor: pointer; }
+
+/* ---- flight of the day ---- */
+.stars { flex: none; white-space: nowrap; font-size: 1.1rem; }
+.stars i, .goals i { font-style: normal; color: #d3b47e; }
+.stars i.got, .goals .got i { color: var(--orange); }
+.today { background: #f6e7c8; border-radius: 0.8rem; padding: 0.7rem 0.9rem 0.9rem; }
+.today h3 { margin: 0; }
+.today p { margin: 0.2rem 0 0.5rem; }
+.today .btn { width: 100%; }
+.goals { list-style: none; margin: 0 0 0.7rem; padding: 0; display: grid; gap: 0.25rem; }
+.goals li { display: flex; gap: 0.55rem; align-items: baseline; }
+.goals li span { flex: 1; }

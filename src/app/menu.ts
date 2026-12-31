@@ -7,6 +7,7 @@ import { cinderLander } from '../core/stock';
 import { Orbit } from '../core/orbit';
 import { V3, add, cross, norm, scale } from '../core/vec';
 import { partObject } from '../render/vesselview';
+import { dailyLine } from '../ui/dailycard';
 import { h, money } from '../ui/dom';
 import { fovFor, layout } from '../ui/layout';
 import { LOGO } from '../ui/logo';
@@ -47,9 +48,10 @@ export class MenuScreen implements Screen {
       h('h1', { html: LOGO }),
       h('nav', null,
         quick ? item('Continue flight', `${quick.name}, ${last!.auto ? 'left' : 'saved'} ${ago(quick.at)}`, () => game.resume(quick)) : null,
-        item('Tutorial', 'Build a rocket and fly it to orbit, about ten minutes', () => game.tutorial(), fresh && !quick ? 'first' : ''),
+        item('Tutorial', 'Build a rocket and fly it to orbit', () => game.tutorial(), fresh && !quick ? 'first' : ''),
         item('Missions', fresh ? 'Start small, earn cogs and unlock parts' : `${c.done.length} of ${MISSIONS.length} done, ${money(Math.max(c.funds, floorFunds(c)))} cogs`, () => game.hangar('missions')),
         item('Practice', `${Object.keys(game.book).length} of ${DRILLS.length} flown. Dock, land and come home`, () => game.practice()),
+        item('Flight of the day', dailyLine(game.days), () => game.daily()),
         item('Sandbox', 'Every part, no budget', () => game.hangar('sandbox'))),
       h('div', { class: 'menu-row' },
         h('button', { onclick: () => game.missions() }, 'Mission board'),
