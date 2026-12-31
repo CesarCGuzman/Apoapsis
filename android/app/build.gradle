@@ -1,0 +1,71 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Signing details live outside the repository: see android/README.md.
+def keys = new Properties()
+def keyFile = rootProject.file('keystore.properties')
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace 'com.justaddthrust.game'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.justaddthrust.game'
+        minSdk 26
+        targetSdk 36
+        // Google Play refuses an upload whose versionCode it has already seen.
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                storeFile rootProject.file(keys['storeFile'])
+                storePassword keys['storePassword']
+                keyAlias keys['keyAlias']
+                keyPassword keys['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keyFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError true }
+}
+
+// The whole game is one file, built by `npm run build` in the folder above.
+abstract class CopyGame extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getGame()
+    @OutputDirectory
+    abstract DirectoryProperty getOut()
+
+    @TaskAction
+    void run() {
+        def to = out.get().asFile
+        to.mkdirs()
+        new File(to, 'index.html').bytes = game.get().asFile.bytes
+    }
+}
+def copyGame = tasks.register('copyGame', CopyGame) {
+    game = rootProject.file('../dist/index.html')
+}
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets.addGeneratedSourceDirectory(copyGame) { it.out }
+    }
+}

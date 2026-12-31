@@ -11,6 +11,7 @@ import { Sim, World, newWorld } from '../core/sim';
 import { Note, cleanBook, logNotes, noteBonus, openNotes } from '../core/science';
 import { parseWorld } from '../core/world';
 import { Coach } from '../ui/coach';
+import { topDialog } from '../ui/dialog';
 import { h, money } from '../ui/dom';
 import { showFeats } from '../ui/featscard';
 import { helpBody } from '../ui/help';
@@ -65,6 +66,15 @@ export class Game {
     if (this.app.screen instanceof FlightScreen) this.forgetAuto();
     this.dropCoach();
     this.app.go(new MenuScreen(this));
+  }
+
+  /** The phone's Back button. False when there is nothing left to go back to. */
+  back(): boolean {
+    const top = topDialog();
+    if (top) { if (top.closable) top.close(); return true; }
+    if (this.app.screen instanceof MenuScreen) return false;
+    this.app.screen?.key('Escape', new KeyboardEvent('keydown', { code: 'Escape' }));
+    return true;
   }
 
   hangar(mode: Mode, design: Design | null = null): void {

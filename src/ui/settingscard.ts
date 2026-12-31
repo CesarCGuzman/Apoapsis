@@ -2,7 +2,7 @@
 import type { App } from '../app/app';
 import type { Settings } from '../app/settings';
 import { h } from './dom';
-import { canBuzz } from '../app/device';
+import { canBuzz, inApp } from '../app/device';
 import { canFill, toggleFull } from './fullscreen';
 import { layout } from './layout';
 import { showBackup } from './sharecard';
@@ -33,10 +33,10 @@ export function showSettings(app: App, done?: () => void, safe = false): void {
       slide('Sound effects', 'volume'), slide('Music', 'music'),
       pick('Touch controls', 'touch', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], 'Auto follows what you use'),
       ...(layout.now.touch ? [pick('Stick up means', 'flip', [[false, 'Nose down'], [true, 'Nose up']])] : []),
-      ...(canFill() ? [h('div', { class: 'setting' }, h('b', null, 'Full screen'), h('button', { class: 'pchip', onclick: () => void toggleFull() }, 'Switch'))] : []),
+      ...(canFill() && !inApp() ? [h('div', { class: 'setting' }, h('b', null, 'Full screen'), h('button', { class: 'pchip', onclick: () => void toggleFull() }, 'Switch'))] : []),
       pick('Camera shake', 'shake', [[true, 'On'], [false, 'Off']]),
       ...(layout.now.touch && canBuzz() ? [pick('Vibration', 'buzz', [[true, 'On'], [false, 'Off']])] : []),
-      pick('Ask before closing the tab', 'confirmLeave', [[true, 'Yes'], [false, 'No']], 'Only while a rocket is flying'),
+      ...(inApp() ? [] : [pick('Ask before closing the tab', 'confirmLeave', [[true, 'Yes'], [false, 'No']], 'Only while a rocket is flying')]),
       ...(safe ? [h('div', { class: 'setting' }, h('div', null, h('b', null, 'Saved games'), h('small', null, 'Keep a copy, or move to another device')), h('button', { class: 'pchip', onclick: () => showBackup(app) }, 'Backup'))] : []),
     ],
     choices: [{ label: 'Done', primary: true, run: done }],

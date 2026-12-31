@@ -1,0 +1,83 @@
+# Build the Android app and try it in an emulator. Nothing is published and no signing key is used.
+name: Android app
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npm run build
+      - name: Build
+        working-directory: android
+        run: ./gradlew --no-daemon lintRelease assembleDebug bundleRelease
+      - name: What came out
+        run: |
+          ls -l android/app/build/outputs/apk/debug android/app/build/outputs/bundle/release
+          AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
+          $AAPT dump badging android/app/build/outputs/apk/debug/app-debug.apk | grep -v '^application-label-'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: just-add-thrust-android
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+
+  try:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 36, image: google_apis, device: medium_phone }
+          - { api: 30, image: google_apis, device: pixel_4 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: just-add-thrust-android
+          path: out
+      - name: Start an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          BIN=$ANDROID_HOME/cmdline-tools/latest/bin
+          IMAGE="system-images;android-${{ matrix.api }};${{ matrix.image }};x86_64"
+          yes | $BIN/sdkmanager --licenses > /dev/null || true
+          $BIN/sdkmanager --install "$IMAGE" emulator platform-tools | tail -1
+          echo no | $BIN/avdmanager create avd -n phone -k "$IMAGE" -d ${{ matrix.device }} --force
+          $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 600 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Play
+        run: PATH=$ANDROID_HOME/platform-tools:$PATH node android/smoke.mjs out/apk/debug/app-debug.apk
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens-${{ matrix.api }}
+          path: screens
