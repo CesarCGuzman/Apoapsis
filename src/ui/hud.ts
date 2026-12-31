@@ -144,6 +144,7 @@ export class Hud {
   /** the tutorial has no crew list on the pad */
   lesson = false;
   private flyBtn: HTMLButtonElement;
+  private dropBtn: HTMLButtonElement;
   private meet = h('div', { class: 'meet hidden' });
   private meetName = h('span');
   private meetDist = h('b');
@@ -207,7 +208,7 @@ export class Hud {
       h('div', { class: 'row' },
         this.flyBtn = h('button', { class: 'small', 'data-act': 'fly-burn', title: 'The autopilot points the ship and does the burn', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.auto(this.flying ? null : 'node'); } }, 'Fly it'),
         h('button', { class: 'small', 'data-act': 'warp-burn', title: 'Warp until 20 seconds before the burn', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpNext(); } }, 'Warp'),
-        h('button', { class: 'small', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.dropNode(); } }, 'Remove')));
+        this.dropBtn = h('button', { class: 'small', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.dropNode(); } }, 'Remove')));
     const rail = h('div', { class: 'rail' }, this.node, this.ladder,
       this.stageBtn = h('button', { class: 'stage-btn', title: 'Fire the next stage', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.stage(); } }, h('span', null, 'Stage'), h('kbd', null, 'Space')));
     this.goal.addEventListener('click', () => { this.goal.blur(); act.missions(); });
@@ -417,7 +418,7 @@ export class Hud {
     for (const e of [this.meetDist, this.meetTxt]) flag(e, 'hidden', trip);
     flag(this.skipBtn, 'hidden', !trip || !sim.auto!.idle || !!sim.nodes.length);
     if (trip) {
-      text(this.meetName, sim.auto!.mode === 'orbit' ? 'Flying to orbit' : `Landing on ${sim.body.name}`);
+      text(this.meetName, sim.auto!.mode === 'orbit' ? 'Flying to orbit' : sim.auto!.mode === 'home' ? 'Coming home' : `Landing on ${sim.body.name}`);
       text(this.meetSay, sim.auto!.say);
       flag(this.meetRow, 'hidden', false);
       for (const [m, b] of this.meetBtns) flag(b, 'hidden', m !== null);
@@ -449,6 +450,9 @@ export class Hud {
     if (!n) return;
     this.flying = sim.auto?.mode === 'node' || trips(sim.auto?.mode);
     text(this.flyBtn, this.flying ? 'Take over' : 'Fly it');
+    // The card for a whole trip has its own way to take over.
+    flag(this.flyBtn, 'hidden', trips(sim.auto?.mode));
+    flag(this.dropBtn, 'hidden', this.flying);
     const left = len(sim.nodeDelta(n));
     const total = n.rem ? n.total : nodeSize(n);
     text(this.nodeDv, speed(left));

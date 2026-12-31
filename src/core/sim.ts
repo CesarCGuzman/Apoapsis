@@ -3,7 +3,7 @@
  * the game reads its state and drains `events` for effects and sound.
  */
 import {
-  BODIES, Body, BodyId, G0, MOONS, PAD_TOP, RINGS, RING_N, SITE_DIR, SOUND_SPEED, airDensity, airPressure, bodyState, changeFrame,
+  BODIES, Body, BodyId, G0, MOONS, PAD_TOP, RINGS, RING_N, SITE_DIR, SOUND_SPEED, waveDrag, airDensity, airPressure, bodyState, changeFrame,
   localFrame, spinQuat, surfaceVel, toFixed, toInertial,
 } from './bodies';
 import { AutoMode, AutoState, autoBlock, runAuto, trips } from './auto';
@@ -1436,8 +1436,7 @@ export class Sim {
   private airForces(v: Vessel, air: V3, rho: number, speed: number, u: V3, finMax: number, steerable: boolean): Forces {
     let f = v3();
     let tau = v3();
-    const M = speed / SOUND_SPEED;
-    const wave = M < 0.8 ? 1 : M < 1.15 ? 1 + ((M - 0.8) / 0.35) * 0.9 : 1 + 0.9 / (1 + (M - 1.15) * 0.9);
+    const wave = waveDrag(speed);
     let damp = 0;
     for (const a of v.aero) {
       const p = a.part;

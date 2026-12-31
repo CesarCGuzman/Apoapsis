@@ -6,9 +6,10 @@ import { BODIES, toFixed } from './bodies';
 import { Quat, V3, add, addS, angleBetween, anyPerp, clamp, cross, dot, len, neg, norm, qbasis, qrot, qrotInv, reject, scale, sub, v3 } from './vec';
 import { DockFace, Vessel, dockFaces } from './vessel';
 import { isBolt } from './crew';
+import { flyHome, homeBlock, homeWords } from './fall';
 import { flyDown, flyUp, landBlock, landed, orbitBlock } from './pilot';
 
-export type AutoMode = 'node' | 'match' | 'approach' | 'dock' | 'orbit' | 'land';
+export type AutoMode = 'node' | 'match' | 'approach' | 'dock' | 'orbit' | 'land' | 'home';
 export interface AutoState {
   mode: AutoMode;
   /** what it is busy with, for the panel */
@@ -37,7 +38,7 @@ export interface AutoState {
   acc?: number;
 }
 /** The jobs that take a ship up or down by themselves, start to finish. */
-export const trips = (m: AutoMode | undefined): boolean => m === 'orbit' || m === 'land';
+export const trips = (m: AutoMode | undefined): boolean => m === 'orbit' || m === 'land' || m === 'home';
 
 /** How fast the docking pilot moves in for the last few metres, m/s. */
 const CREEP = 0.35;
@@ -61,6 +62,7 @@ export function autoBlock(s: Sim, mode: AutoMode): string | null {
   if (isBolt(v)) return 'Climb into a ship first';
   if (mode === 'orbit') return orbitBlock(s);
   if (mode === 'land') return landBlock(s);
+  if (mode === 'home') return homeBlock(s);
   if (v.rest) return 'Take off first';
   if (mode === 'node') {
     if (!s.nodes.length) return 'Plan a maneuver on the map first';
@@ -170,6 +172,7 @@ export function runAuto(s: Sim, dt = DT): void {
   a.idle = false;
   if (trips(a.mode) && !s.over && s.controllable()) {
     if (a.mode === 'orbit') return flyUp(s, a);
+    if (a.mode === 'home') return s.ship.rest ? finish(s, homeWords(s)) : flyHome(s, a);
     return s.ship.rest ? finish(s, landed(s)) : flyDown(s, a);
   }
   if (s.over || !s.controllable() || s.ship.rest) { s.auto = null; s.ctl.slide = v3(); s.ctl.throttle = 0; return; }

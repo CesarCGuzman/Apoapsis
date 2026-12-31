@@ -1,8 +1,9 @@
 /** The orbital map: the same worlds seen from far away, with paths, markers and burn handles drawn over them. */
 import * as THREE from 'three';
-import { BODIES, BODY_LIST, BodyId, MOONS, bodyState } from '../core/bodies';
+import { BODIES, BODY_LIST, BodyId, MOONS, SITE_DIR, bodyState, toInertial } from '../core/bodies';
 import { trips } from '../core/auto';
-import { isFlag } from '../core/crew';
+import { isBolt, isFlag } from '../core/crew';
+import { away, fromHangar, landingSpot } from '../core/fall';
 import { Orbit } from '../core/orbit';
 import { Offer, offers } from '../core/planner';
 import { Sim, Target } from '../core/sim';
@@ -465,7 +466,10 @@ export class MapView {
     const rem = layout.now.rem;
     const wide = label.length * rem * 0.5 + rem * 1.4;
     const under = cls.startsWith('body') || cls === 'under';
-    const box = { x: under ? s.x - wide / 2 : s.x, y: s.y + (cls.startsWith('body') ? -rem * 1.1 : cls === 'under' ? rem * 1.2 : 0), w: wide };
+    // Near the right edge the label goes on the other side of its dot.
+    const flip = !under && !!label && s.x + wide > this.size.w && s.x > this.size.w / 2;
+    flag(m.el, 'flip', flip);
+    const box = { x: under ? s.x - wide / 2 : flip ? s.x - wide : s.x, y: s.y + (cls.startsWith('body') ? -rem * 1.1 : cls === 'under' ? rem * 1.2 : 0), w: wide };
     const clash = !!label && this.placed.some((q) => Math.abs(q.y - box.y) < rem * 1.35 && box.x < q.x + q.w && q.x < box.x + box.w);
     flag(m.txt, 'mute', clash);
     if (label && !clash) this.placed.push(box);
@@ -505,9 +509,14 @@ export class MapView {
       this.mate.set(samplePath(this.mateOrbit, s.time, s.time + (stay ? P : 40_000), 220).pts);
       this.mate.resize(this.size.w, this.size.h);
     }
+    // The fall through air costs more to work out than the path, so while a handle is pulled it follows a little behind.
+    const now = performance.now();
+    if (now - this.spotAt > 200 || !this.patches.length) { this.spotAt = now; this.spot = isBolt(s.ship) ? null : landingSpot(s.ship, this.patches); }
     this.stale = false;
     this.dash();
   }
+  private spot: ReturnType<typeof landingSpot> = null;
+  private spotAt = 0;
   private mateOrbit: Orbit | null = null;
   /** Keep dashes the same size on screen whatever the zoom. */
   private dash(): void { for (const l of this.legs) l.line.dash(this.distNow * 0.014); }
@@ -594,9 +603,18 @@ export class MapView {
       const tp = o.nextPe(p.t0);
       if (inside(tp) && o.el.rp > b.radius) lab('pe', tp, `Pe ${dist(o.el.rp - b.radius)}`);
       if (p.end === 'escape') lab('esc', p.t1, `Leaves ${b.name} in ${span(p.t1 - time)}`, ' event');
-      if (p.end === 'impact') lab('hit', p.t1, i === 0 && s.body.atmo && s.altitude < s.body.atmo.top ? 'Comes down here' : `Hits ${b.name} in ${span(p.t1 - time)}`, ' event');
+      if (p.end === 'impact' && !(this.spot && this.spot.leg === i)) lab('hit', p.t1, i === 0 && s.body.atmo && s.altitude < s.body.atmo.top ? 'Comes down here' : `Hits ${b.name} in ${span(p.t1 - time)}`, ' event');
       if (l.ghost) this.mark(`ghost${i}`, add(l.base, v3(0, -b.radius * 1.05, 0)), `${b.name} on arrival`, 'under');
     });
+    if (this.spot && !s.over && this.legs[this.spot.leg]) {
+      const { at, body, water } = this.spot;
+      const l = this.legs[this.spot.leg];
+      const on = (d: V3): V3 => add(l.base, toInertial(body, scale(d, body.radius * 1.002), l.ghost ? l.patch.t0 : time));
+      const home = body.id === 'tessel';
+      const gap = fromHangar(at);
+      this.mark('spot', on(at), `Lands here${water ? ', in the sea' : ''}${home ? `, ${away(gap)}` : ''}`, 'spot');
+      if (home && gap > 1000) this.mark('hangar', on(SITE_DIR), 'Hangar', 'hangar');
+    }
     // Other planned burns; the selected one has handles instead.
     s.nodes.forEach((n, i) => {
       if (i === this.sel) return;

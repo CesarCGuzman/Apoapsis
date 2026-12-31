@@ -24,10 +24,10 @@ const turnOver = (b: Body): number => (b.id === 'tessel' ? 45_000 : b.id === 'fe
 
 export const NO_ENGINE = 'No engine with propellant left to fly on';
 const gravity = (s: Sim): number => s.body.mu / dot(s.ship.pos, s.ship.pos);
-const rowOf = (s: Sim, i = 0): string[] => (s.ship.stages.filter((r) => r.length)[i] ?? []).flatMap((id) => s.ship.parts.find((p) => p.id === id)?.type ?? []);
+export const rowOf = (s: Sim, i = 0): string[] => (s.ship.stages.filter((r) => r.length)[i] ?? []).flatMap((id) => s.ship.parts.find((p) => p.id === id)?.type ?? []);
 const isChute = (t: string): boolean => !!PART[t].chute;
 /** Is there an engine further down the stage list that can be reached without opening a parachute? */
-function engineAhead(s: Sim): boolean {
+export function engineAhead(s: Sim): boolean {
   for (let i = 0; ; i++) {
     const r = rowOf(s, i);
     if (!r.length || r.some(isChute)) return false;
@@ -38,7 +38,7 @@ function engineAhead(s: Sim): boolean {
 const burning = (s: Sim): boolean => s.ship.parts.some((p) => p.lit && !p.off && PART[p.type].engine && s.hasFuel(s.ship, p));
 
 /** Fire the next stage when the burning one has done its work. Parachutes are left to the player. */
-function shed(s: Sim, a: AutoState): void {
+export function shed(s: Sim, a: AutoState): void {
   a.wait = Math.max(0, (a.wait ?? 0) - DT);
   if (a.wait || rowOf(s).some(isChute)) return;
   const fire = burning(s);
@@ -84,7 +84,7 @@ export function lowOver(s: Sim): boolean {
 /** Why it cannot land from here, or null. */
 export function landBlock(s: Sim): string | null {
   const b = s.body;
-  if (b.id === 'tessel') return 'Coming home needs a heat shield and a parachute, not an autopilot';
+  if (b.id === 'tessel') return 'On Tessel the way down is Come home';
   if (s.ship.rest) return 'Already on the ground';
   if (!lowOver(s)) return s.orbit().el.ra - b.radius < highest(b) ? 'Too low to plan a landing. Start it from orbit' : `Get into an orbit lower than ${Math.round(highest(b) / 1000)} km first`;
   if (engineForce(s) <= 0 && !engineAhead(s)) return 'No engine with propellant left to land on';
@@ -200,7 +200,7 @@ export function flyUp(s: Sim, a: AutoState): void {
 }
 
 /** The player has put another burn where the autopilot's was: that is theirs to fly. */
-function meddled(s: Sim, a: AutoState): boolean {
+export function meddled(s: Sim, a: AutoState): boolean {
   if (s.nodes[0]?.t === a.node) return false;
   finish(s, 'The plan has changed. You have control.');
   return true;

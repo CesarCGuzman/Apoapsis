@@ -1,5 +1,6 @@
 /** Plans burns for the player: meeting a ship, reaching a moon, settling into orbit and going home. */
 import { BODIES, Body, BodyId, bodyState } from './bodies';
+import { DIP } from './fall';
 import { Orbit } from './orbit';
 import type { Sim } from './sim';
 import { ManeuverNode, nodeSize, orbitAxes, predict } from './trajectory';
@@ -233,7 +234,6 @@ export function planCircle(s: Sim): Plan {
 }
 
 /** How high to pass over Tessel so that the air catches the ship gently. */
-const DIP = 27_000;
 
 /** Come down on Tessel from wherever the ship is. */
 export function planHome(s: Sim): Plan {

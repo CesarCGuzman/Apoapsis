@@ -170,6 +170,11 @@ b, .num { font-variant-numeric: tabular-nums; }
 .mark.away i { background: #ff8d6b; }
 .mark.away span { color: #ffc6b2; }
 .mark.event i { border-radius: 0.1rem; transform: rotate(45deg); }
+.mark.flip span { transform: translateX(calc(-100% - 1.4rem)); }
+.mark.spot i { width: 0.8rem; height: 0.8rem; margin: -0.4rem 0 0 -0.4rem; background: transparent; border: 0.16rem solid #ffd36b; box-shadow: 0 0 0 0.1rem var(--ink); }
+.mark.spot { z-index: 3; }
+.mark.spot span { color: #ffe3a0; }
+.mark.hangar i { border-radius: 0.1rem; background: var(--cream); }
 .mark.body { font-size: 0.98rem; cursor: pointer; }
 .mark.body i { display: none; }
 .mark.body span { margin: -1.5rem 0 0; transform: translateX(-50%); background: rgba(36, 23, 18, 0.6); }

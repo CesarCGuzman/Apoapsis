@@ -133,7 +133,7 @@ test('a saved flight carries on with the climb', () => {
 
 test('the autopilot says why it cannot start', () => {
   const pad = Sim.launch(suborbital());
-  expect(autoBlock(pad, 'land')).toMatch(/heat shield/);
+  expect(autoBlock(pad, 'land')).toMatch(/Come home/);
   expect(autoBlock(lander(cinderLander, 'cinder', 200_000, 0, 2), 'land')).toMatch(/lower than 150 km/);
   expect(autoBlock(lander(cinderLander, 'cinder', 20_000, 0, 2), 'orbit')).toBe('Already in orbit');
 });

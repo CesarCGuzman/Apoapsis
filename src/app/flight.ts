@@ -1,6 +1,7 @@
 /** The flight screen: controls, clock, dashboard and the view of the rocket. */
 import { carry } from '../audio/sound';
 import { AutoMode, autoBlock } from '../core/auto';
+import { away, hangarGap, homeward } from '../core/fall';
 import { NO_ENGINE, lowOver } from '../core/pilot';
 import { BODIES, MOONS, airDensity } from '../core/bodies';
 import { Hold, Sim, SimEvent, WARPS } from '../core/sim';
@@ -9,7 +10,7 @@ import { add, clamp, len, scale, sub, v3 } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Deed, Hud } from '../ui/hud';
 import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock } from '../core/crew';
-import { knows, nextMission } from '../core/career';
+import { NEARBY, knows, nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
 import { isDaily } from '../core/daily';
 import { dist, flag, h, money, span, speed, text } from '../ui/dom';
@@ -165,7 +166,7 @@ export class FlightScreen implements Screen {
     if (s.over || s.warp || this.mapOpen) return out;
     const foot = isBolt(s.ship);
     const lesson = this.game.mode === 'tutorial';
-    const helps = (job: 'orbit' | 'land'): boolean => !foot && !lesson && !s.auto && (this.game.mode !== 'missions' || knows(this.game.career.done, job));
+    const helps = (job: 'orbit' | 'land' | 'home'): boolean => !foot && !lesson && !s.auto && (this.game.mode !== 'missions' || knows(this.game.career.done, job));
     // Offered on the ground, or to pick up a climb again after taking over from it.
     if (helps('orbit') && (s.ship.rest || (s.log.did.auto && !s.thrusting() && s.orbit().el.rp < s.body.radius))) {
       const why = autoBlock(s, 'orbit');
@@ -180,6 +181,7 @@ export class FlightScreen implements Screen {
     if (foot && s.floating !== null) out.push({ id: 'float', label: 'Stop floating', run: () => { s.floating = null; } });
     else if (foot) for (const t of floatPlaces(s)) out.push({ id: 'float', label: `Float to ${t.name}`, run: () => { s.floating = s.target = t.id; } });
     if (helps('land') && lowOver(s)) out.push({ id: 'land', label: 'Land here', tip: 'The autopilot picks flat ground and flies the landing', off: autoBlock(s, 'land') ?? undefined, run: () => this.auto('land') });
+    if (helps('home') && homeward(s)) out.push({ id: 'home', label: 'Come home', tip: 'The autopilot brakes, drops everything below the heat shield and comes down as near the hangar as it can', off: autoBlock(s, 'home') ?? undefined, run: () => this.auto('home') });
     const n = lesson ? 0 : this.game.open(s).length;
     if (n) out.push({ id: 'read', label: foot ? 'Scoop up some soil' : n === 1 ? 'Take a reading' : `Take ${n} readings`, key: 'N', run: () => this.read() });
     if (foot && s.walkGround && !s.fleet.some((f) => isFlag(f) && f.body === s.ship.body && len(sub(f.pos, s.ship.pos)) < 12)) {
@@ -401,7 +403,7 @@ export class FlightScreen implements Screen {
     const words = foot ? `${s.ship.name} hitches a lift back to the hangar. Anything left out here waits under Ships.` : crew ? `${crew === 1 ? 'The Bolt climbs' : `All ${crew} Bolts climb`} out, a little singed and very pleased.` : 'The ground crew wheels it back to the hangar.';
     this.app.dialog({
       title: s.log.home ? 'Welcome home' : 'Back on the ground', cls: 'result', closable: back === null, onClose: go,
-      body: [words, this.facts(), ...(back ? [h('p', { class: 'refund' }, `The parts that came back are worth ${money(back)} cogs.`)] : [])],
+      body: [words, this.facts(), ...(back ? [h('p', { class: 'refund' }, `The parts that came back are worth ${money(back)} cogs. ${hangarGap(s) < NEARBY ? `Down ${away(hangarGap(s))}: a short way to cart them, so they fetch more.` : `Land within ${NEARBY / 1000} km of the hangar and they fetch more.`}`)] : [])],
       choices: [
         { label: 'To the hangar', primary: true, run: () => g.hangar(g.mode, d) },
         ...(back === null && d && !this.boarded ? [{ label: 'Launch it again', run: () => g.revertToLaunch(this.flight, d) }] : []),

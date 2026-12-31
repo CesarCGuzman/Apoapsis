@@ -22,6 +22,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 ## What is new
 
 - **An autopilot that can fly a whole climb to orbit and a whole landing.** Players earn each in missions by doing it once by hand; in Sandbox and Practice it is always there. In 96 random starts over five worlds it landed upright and got back to orbit every time.
+- **Come home and a landing forecast:** the map now shows where a ship will come down, air included, and the autopilot can bring it home from orbit, beside the hangar when the orbit allows. Landing close to the hangar pays more. Players earn it by coming home once by hand.
 - **Flight of the day:** a new short flight every day with three stars to earn and a count of days in a row. It works without internet. My test pilots flew 370 days of them, and every one can be done.
 - **Pieces:** keep part of a rocket, such as a favourite lander, and snap it onto any other rocket.
 - **Docking, space stations and ships that stay where you leave them**, with fuel transfer, crew swaps, a trip planner and an optional autopilot.
@@ -42,12 +43,12 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What was checked
 
-- **187 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
+- **217 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
 - **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there.
 - **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
 - **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.
 - **The processor work per frame** is small (about 1.6 ms here in a docking flight), and memory does not grow from flight to flight.
-- **Two code reviews** found 18 problems. All are fixed. One more turned up later: the practice flight "Nothing but stars" forgot that it had been done, so its badge could not be won. The worst could have lost ships on Android when the app was swiped away at a bad moment.
+- **Three code reviews** found 22 problems. All are fixed. One more turned up later: the practice flight "Nothing but stars" forgot that it had been done, so its badge could not be won. The worst could have lost ships on Android when the app was swiped away at a bad moment.
 
 ## What was not checked
 

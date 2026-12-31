@@ -131,7 +131,8 @@ The **Go to…** button on the map works all of this out for you.
 - **Docking and stations.** Ships you leave behind stay where they are. Fly back to them, dock, pass fuel across, swap crew and build bigger.
 - **Autopilot, if you want it:** planning a trip, flying a burn, matching speed, closing in and docking. **Fly to orbit** flies the whole climb from any world,
   dropping empty stages on the way, and **Land here** picks flat ground under a low orbit and sets the ship down on it. In missions it learns each of these when you have done it yourself once.
-  It does not land on Tessel: coming home is a heat shield and a parachute. On Fen and Marl the air decides roughly where you land, sea included. Medals and missions count either way, but times in Practice flown by hand always beat times flown by the autopilot.
+  **Come home** picks the moment to brake, drops everything below the heat shield and comes down under parachutes, beside the hangar when the orbit passes over it. On Fen and Marl the air decides roughly where you land, sea included. Medals and missions count either way, but times in Practice flown by hand always beat times flown by the autopilot.
+- **A landing forecast.** When a path or a plan ends in air, the map shows where the ship will come down and how far that is from the hangar. In tests it was right to within 4 km from low orbit and from 2,500 km up. Ships recovered within 30 km of the hangar pay more.
 - **Going outside:** walk, jump, use the jetpack, plant flags, and drive rovers you built yourself.
 - **Challenges:** ten building contests with bronze, silver and gold medals, such as the cheapest, lightest or fastest rocket to orbit. Medal limits are fixed and compare you with nobody but yourself. A test flies a gold-winning rocket for each of them.
 - **Paint:** eight schemes, for the whole rocket or part by part. Shared codes carry them.
@@ -171,7 +172,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - **Coasting is exact.** Outside the air with engines off, ships follow the Kepler solution at every warp, including on escape paths.
 - **Spheres of influence** are the usual (m/M)^0.4 radii. The moons do not pull on you outside them.
 - **Tessel turns** once every six hours, so launching east helps a little.
-- **Reverting refunds** the rocket and undoes the missions finished on that flight. Recovery pays back 80% of what survives.
+- **Reverting refunds** the rocket and undoes the missions finished on that flight. Recovery pays back 80% of what survives, or 95% within 30 km of the hangar.
 - **You cannot get stuck without money.** The hangar tops your funds up to a floor that rises with each mission.
 - **Stability assist** also stops the ship tumbling. Holds use reaction wheels, engine gimbal and steerable fins together.
 - **The hold buttons never touch the throttle.** Only **Fly it**, **Close in**, **Match** and **Dock** do, and touching a control takes over from them.
@@ -193,7 +194,8 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - You fly one ship at a time. Anything with a crewed cabin or a probe core stays where you leave it; other dropped stages are scenery and disappear when they are far away.
 - Docked ships are perfectly rigid too.
 - Time warp works only when coasting in vacuum, as designed. Long descents under a parachute run in real time, usually a couple of minutes.
-- The map predicts gravity only. It does not show how the air will bend your path.
+- The lines on the map show gravity only. The landing forecast does count the air, but it assumes that the ship falls tail first with its engines off, and that everything below the heat shield has been dropped. If parts burn away on the way down, it will be off.
+- **Come home** needs a parachute, and above 100 km a heat shield as well. It cannot steer in the air, so from a tilted orbit it may land tens of kilometres from the hangar, sometimes in the sea.
 - Saves live in the browser. Clearing site data removes them, and each copy of the file at a different location may keep its own. **Settings → Backup** on the main menu writes everything to a file.
 - Ctrl+W closes the tab. See above.
 - **Controllers have been tested with a simulated one only**, never a real one.

@@ -130,6 +130,11 @@ export function airDensity(b: Body, alt: number): number {
 /** Pressure relative to sea level on Tessel, 0..1. */
 export const airPressure = (b: Body, alt: number): number => (b.atmo ? Math.min(1, airDensity(b, alt) / 1.225) : 0);
 export const SOUND_SPEED = 320;
+/** Drag grows near the speed of sound and settles again above it. */
+export function waveDrag(speed: number): number {
+  const M = speed / SOUND_SPEED;
+  return M < 0.8 ? 1 : M < 1.15 ? 1 + ((M - 0.8) / 0.35) * 0.9 : 1 + 0.9 / (1 + (M - 1.15) * 0.9);
+}
 
 /** Local east / north / up unit vectors at inertial position r. */
 export function localFrame(r: V3): { east: V3; north: V3; up: V3 } {

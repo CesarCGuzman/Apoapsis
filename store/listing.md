@@ -24,7 +24,7 @@ Ready to paste. Lengths are within Google's limits.
 > FLY
 > • Real orbits, real staging, real re-entry heat
 > • Plan burns on the map, or let the planner lay out the trip for you
-> • An autopilot that flies to orbit, lands and docks for you, or stays out of the way
+> • An autopilot that flies to orbit, lands, docks and comes home for you, or stays out of the way
 >
 > EXPLORE
 > • Land on dusty Cinder, icy Wisp, hazy Fen and tiny Crumb, where a jetpack is enough to reach orbit

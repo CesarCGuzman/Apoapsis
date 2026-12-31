@@ -1,8 +1,9 @@
 /** Ties the screens together: modes, career, tutorial, saving and starting over. */
-import { Career, MISSIONS, Mission, REFUND, addNotes, beginFlight, cashedIn, fillJobs, finishJob, floorFunds, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
+import { Career, MISSIONS, Mission, NEARBY, REFUND, addNotes, beginFlight, cashedIn, fillJobs, finishJob, floorFunds, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
 import { canSteer, freeSeats } from '../core/crew';
 import { Contract, dropJob, jobHome, jobMet, jobTitle, openJob } from '../core/contracts';
 import { isFlag } from '../core/crew';
+import { hangarGap } from '../core/fall';
 import { CHALLENGES, goldCount, judge, medal, parseChallenges } from '../core/challenge';
 import { Design, cloneDesign, designCost } from '../core/design';
 import { Badge, look, parseTally } from '../core/feats';
@@ -360,7 +361,7 @@ export class Game {
     this.commit(sim, false);
     if (this.mode !== 'missions') return null;
     for (const j of this.career.jobs.filter((x) => jobHome(x, sim))) this.paid(j);
-    const n = recover(this.career, homeKey(sim.flight, sim.ship.id), sim.ship.parts.map((p) => p.type));
+    const n = recover(this.career, homeKey(sim.flight, sim.ship.id), sim.ship.parts.map((p) => p.type), hangarGap(sim) < NEARBY);
     this.saveCareer();
     return n;
   }

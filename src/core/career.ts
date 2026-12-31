@@ -26,7 +26,7 @@ export interface Mission {
 }
 
 /** What the autopilot learns by watching: missions whose flying it can take over afterwards. */
-export const knows = (done: string[], job: 'orbit' | 'land'): boolean => (job === 'orbit' ? ['orbit'] : ['cinder', 'wisp', 'crumb', 'fen', 'marl']).some((id) => done.includes(id));
+export const knows = (done: string[], job: 'orbit' | 'land' | 'home'): boolean => (job !== 'land' ? [job] : ['cinder', 'wisp', 'crumb', 'fen', 'marl']).some((id) => done.includes(id));
 
 export const STARTER = ['pod', 'chute', 'tankS1', 'tankS2', 'ember', 'srbS', 'decS', 'fin', 'nose', 'strut'];
 
@@ -69,6 +69,7 @@ export const MISSIONS: Mission[] = [
   {
     id: 'home', ch: 'round', name: 'Home for supper', brief: 'Orbit Tessel, then land back on it in one piece.', reward: 8000, unlocks: ['tankM2', 'kiln', 'corona', 'shieldM'],
     tip: 'Burn retrograde until your periapsis is near 20 km, drop everything below the heat shield, and hold retrograde through the heat.', met: (l) => l.home,
+    gift: 'The autopilot has been watching. From now on it can bring a ship home from orbit and aim for the hangar.',
   },
   {
     id: 'far', ch: 'round', name: 'The long view', brief: 'Climb 1,000 km above Tessel.', reward: 7000, unlocks: ['eye', 'drogue'],
@@ -237,6 +238,9 @@ export const MISSIONS: Mission[] = [
 const FLOOR: [string, number][] = [['wisp', 32_000], ['cinder', 26_000], ['flyby', 22_000], ['home', 20_000], ['orbit', 12_000], ['space', 9000], ['high', 6000]];
 export const floorFunds = (c: Career): number => FLOOR.find(([id]) => c.done.includes(id))?.[1] ?? 5000;
 export const REFUND = 0.8;
+/** Less carting, more cogs: what a ship is worth that lands within reach of the hangar, metres. */
+export const NEARBY = 30_000;
+export const REFUND_NEAR = 0.95;
 
 export interface Career {
   funds: number;
@@ -345,10 +349,10 @@ export function settle(c: Career, log: FlightLog): Mission[] {
   return fresh;
 }
 /** Money back for the parts that came home. */
-export function recover(c: Career, key: number, types: string[]): number {
+export function recover(c: Career, key: number, types: string[], near = false): number {
   // Saves from before ships could be parked wrote down the bare flight number.
   if (c.recovered.includes(key) || c.recovered.includes(Math.floor(key / 1e6))) return 0;
-  const back = Math.round(types.reduce((s, t) => s + PART[t].cost, 0) * REFUND);
+  const back = Math.round(types.reduce((s, t) => s + PART[t].cost, 0) * (near ? REFUND_NEAR : REFUND));
   c.recovered = [...c.recovered.slice(-199), key];
   c.funds += back;
   return back;
