@@ -47,6 +47,11 @@ export class Game {
     // The game was closed with a rocket still on the pad: roll it back in.
     const b = this.career.before;
     if (b && b.flown === false) this.undo(b.flight);
+    // It was closed on the card after a lost flight: what that flight left out there is still there.
+    for (const m of ['missions', 'sandbox'] as const) {
+      const w = store.get(`after.${m}`);
+      if (w) { store.set(`world.${m}`, w); store.remove(`after.${m}`); }
+    }
   }
 
   private saveCareer(): void { store.set('career', this.career); }
@@ -355,6 +360,11 @@ export class Game {
   autosave(sim: Sim, flight: number, boarded = 0): void {
     this.saveTally();
     store.set(`auto.${this.mode}`, { mode: this.mode, flight, at: Date.now(), name: sim.ship.name, sim: sim.snapshot(), boarded } satisfies QuickSave);
+  }
+  /** The flight was lost, and the player has not chosen yet between taking it back and going on. */
+  aftermath(sim: Sim | null): void {
+    if (sim && sim.launched !== null && (this.mode === 'missions' || this.mode === 'sandbox')) store.set(`after.${this.mode}`, sim.world());
+    else for (const m of ['missions', 'sandbox']) store.remove(`after.${m}`);
   }
   /** That flight has ended or been left on purpose. */
   forgetAuto(): void { store.remove(`auto.${this.mode}`); }

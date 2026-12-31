@@ -772,8 +772,11 @@ export class Editor implements Screen {
     this.info.replaceChildren(h('h3', null, p.name), h('p', null, p.desc), h('dl', null, ...this.facts(p).flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b)])), ok ? '' : h('p', { class: 'lock' }, this.hooks.rules.lockNote(p.id)));
     flag(this.info, 'hidden', false);
     const r = card.getBoundingClientRect();
-    const top = clamp(r.top, 8, this.app.height - this.info.offsetHeight - 8);
-    this.info.style.top = `${top}px`;
+    // The list runs along the bottom of a narrow window, so the words go above it there.
+    const { offsetWidth: w, offsetHeight: high } = this.info;
+    const over = layout.now.tall;
+    this.info.style.left = over ? `${clamp(r.left, 8, Math.max(8, this.app.width - w - 8))}px` : '';
+    this.info.style.top = `${clamp(over ? r.top - high - 8 : r.top, 8, Math.max(8, this.app.height - high - 8))}px`;
   }
 
   private drawTip(id: number): void {

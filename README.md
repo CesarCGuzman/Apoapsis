@@ -178,7 +178,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 ## Known limitations
 
 - **60 fps has not been measured on a real graphics card.** The game was developed and tested with software rendering, which runs at a few frames per second. If it stutters, choose Settings → Graphics → Low.
-- **Only Chromium has been tested**, on Linux.
+- **Browsers:** Chromium has had thorough testing. Firefox 162 and WebKitGTK 2.52 (a relative of Safari) have been tried for the menu, hangar, launch, map, three worlds, saving and continuing. All of it on Linux. Safari itself has not been tried.
 - **Touch play has been tested with simulated fingers and screen sizes, not on real phones.** iPhone Safari in particular has not been tried.
 - Very small windows, such as a phone in split screen, work but have small buttons.
 - The rocket is one rigid body. It does not bend, and struts simply raise the sideways load it can survive.

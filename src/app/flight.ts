@@ -456,15 +456,18 @@ export class FlightScreen implements Screen {
 
   /** Phones can close a game without a word, so the flight is written down now and then, not only on the way out. */
   private saved = performance.now() - 16_000;
-  private safe = false;
+  private closed = false;
   private keepSafe(): void {
     if (this.game.mode === 'practice') return;
-    if (this.sim.over && this.safe) { this.game.forgetAuto(); this.safe = false; }
+    if (!!this.sim.over !== this.closed) {
+      this.closed = !this.closed;
+      if (this.closed) this.game.forgetAuto();
+      this.game.aftermath(this.closed ? this.sim : null);
+    }
     if (!this.busy()) return;
     // By the clock on the wall: a slow device runs behind it.
     if (performance.now() - this.saved < 20_000) return;
     this.saved = performance.now();
-    this.safe = true;
     this.game.autosave(this.sim, this.flight, this.boarded);
   }
 
@@ -582,6 +585,7 @@ export class FlightScreen implements Screen {
     this.game.forgetAuto();
     this.curtain?.drop();
     this.app.renderer.shadowMap.autoUpdate = true;
+    this.game.aftermath(null);
     this.map.dispose();
     this.hud.root.remove();
     this.blip.remove();
