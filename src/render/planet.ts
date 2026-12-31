@@ -108,6 +108,23 @@ const PALETTE: Record<string, string> = {
       c = mix(c, pale, smoothstep(0.16, 0.5, slope) * 0.55);
       return c * (0.86 + 0.28 * n.y);
     }`,
+  crumb: /* glsl */ `
+    #define DEEP vec3(0.0)
+    #define SHAL vec3(0.0)
+    #define FOAM vec3(0.0)
+    #define GLOW vec3(0.0)
+    #define AMB vec3(0.0)
+    vec3 ground(float h, float b, float slope, vec2 n, float lat) {
+      // Toasted on the outside, pale where something has broken in.
+      vec3 crust = vec3(0.34, 0.175, 0.075);
+      vec3 gold = vec3(0.54, 0.33, 0.135);
+      vec3 inside = vec3(0.68, 0.57, 0.40);
+      vec3 c = mix(gold, crust, smoothstep(0.34, 0.68, b + (n.x - 0.5) * 0.2));
+      c = mix(c, crust * 0.62, smoothstep(700.0, 1900.0, h + (n.x - 0.5) * 500.0) * 0.7);
+      c = mix(c, inside, smoothstep(-650.0, -1350.0, h + (n.y - 0.5) * 420.0));
+      c = mix(c, inside * 0.86, smoothstep(0.24, 0.6, slope) * 0.5);
+      return c * (0.80 + 0.40 * n.y);
+    }`,
   wisp: /* glsl */ `
     #define DEEP vec3(0.0)
     #define SHAL vec3(0.0)

@@ -29,7 +29,7 @@ const rand = (n: number): number => {
   return x - Math.floor(x);
 };
 const km = (m: number): string => `${Math.round(m / 1000).toLocaleString('en-US')} km`;
-const HOW_FAR: Record<BodyId, number> = { tessel: 1, cinder: 2.6, wisp: 3.2, fen: 3.6 };
+const HOW_FAR: Record<BodyId, number> = { tessel: 1, cinder: 2.6, wisp: 3.2, crumb: 3.8, fen: 3.6 };
 
 /** Which worlds the player has shown they can work at. */
 function reach(c: Career): BodyId[] {
@@ -37,6 +37,7 @@ function reach(c: Career): BodyId[] {
   if (c.done.includes('home')) out.push('tessel');
   if (c.done.includes('cinder')) out.push('cinder');
   if (c.done.includes('wisp')) out.push('wisp');
+  if (c.done.includes('crumb')) out.push('crumb');
   if (c.done.includes('fen')) out.push('fen');
   return out;
 }
@@ -92,7 +93,7 @@ export function jobTip(j: Contract): string {
   if (j.kind === 'beacon') return 'Set it as your target. The map and the marker in the picture show where it stands.';
   return 'A Lookout Cabin holds three, a Study Cabin two. They count when the ship is recovered on Tessel.';
 }
-const viewFrom = (b: BodyId): number => (b === 'cinder' ? 100_000 : 60_000);
+const viewFrom = (b: BodyId): number => (b === 'cinder' ? 100_000 : b === 'crumb' ? 20_000 : 60_000);
 
 const quiet = (): ShipMeta => ({ log: newLog(), launched: 0, flight: 0, nodes: [] });
 

@@ -92,6 +92,8 @@ export interface Vessel {
   /** the part it is flown from, once docking has made that a question */
   ctl?: number;
   meta?: ShipMeta;
+  /** the world a Bolt last stood on since stepping outside */
+  stood?: BodyId;
   /** when pos and vel were true, for a ship parked in space */
   at?: number;
   // ---- derived, never saved
@@ -457,6 +459,7 @@ export function reviveVessel(s: Omit<Vessel, 'com' | 'mass' | 'inertia' | 'invIn
   v.q = { ...s.q };
   v.w = { ...s.w };
   v.legsDown = s.legsDown;
+  if (s.stood) v.stood = s.stood;
   v.rest = s.rest ? { pos: { ...s.rest.pos }, q: { ...s.rest.q }, water: s.rest.water } : null;
   v.age = s.age;
   if (s.ctl !== undefined) v.ctl = s.ctl;

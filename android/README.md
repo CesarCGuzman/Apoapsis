@@ -48,6 +48,10 @@ Raise `versionCode` by one in `app/build.gradle`. Play refuses a number it has s
 
 `node android/smoke.mjs path/to/app-debug.apk` installs the app on a running emulator, taps through the menus, flies, turns the screen and presses Back. The workflow runs it on an Android 16 phone and an Android 14 tablet, and checks on Android 11 that a WebView that is too old gets a clear message.
 
+## Pictures
+
+The photo mode saves and sends pictures through Android's own cards. `Pictures.java` lends the one picture being sent to the app the player picks, read-only, and nothing else can be read that way.
+
 ## Saves
 
-The game saves in the WebView's local storage, which reaches the disk some seconds late. So the app also writes a copy to `files/saves.json` at once, and the game takes the newer of the two when it starts. Android's own backup covers both.
+The game saves in the WebView's local storage, which reaches the disk some seconds late. So the app also writes a copy to `files/saves.json` at once, and the game takes the newer of the two when it starts. Android's own backup covers both. A flight in progress is saved every 20 seconds and whenever the app goes into the background.

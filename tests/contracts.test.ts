@@ -69,7 +69,7 @@ test('an orbit job counts once the path fits', () => {
 });
 
 test('beacons stand still on level ground of every world and can be found', () => {
-  for (const body of ['cinder', 'wisp', 'fen'] as const) for (const id of [3, 11, 27]) {
+  for (const body of ['cinder', 'wisp', 'crumb', 'fen'] as const) for (const id of [3, 11, 27]) {
     const j = job({ kind: 'beacon', body, id });
     const w = openJob({ ...newWorld(), time: 5000 }, j);
     const b = parseWorld(JSON.parse(JSON.stringify(w))).ships.find((v) => v.id === j.ship)!;

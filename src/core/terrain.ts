@@ -2,7 +2,7 @@
  * Terrain heights. The renderer builds meshes from `gridHeight` on nested cube-sphere grids, and the
  * physics intersects the exact triangles of the finest grid, so what you see is what you land on.
  */
-import { Body, BodyId, PAD_RADIUS, PAD_TOP, SITE_DIR, SITE_HEIGHT } from './bodies';
+import { BITE_DIR, Body, BodyId, PAD_RADIUS, PAD_TOP, SITE_DIR, SITE_HEIGHT } from './bodies';
 import { craters, fbm, noise3, ridged } from './noise';
 import { V3, add, cross, dot, len, norm, scale, smoothstep, sub, v3 } from './vec';
 
@@ -97,10 +97,40 @@ function fenHeight(x: number, y: number, z: number, fine: number): number {
   return h;
 }
 
+/** Half the size of the hollow, in radians as seen from the middle of the moon. */
+const BITE = 0.6;
+/** A lopsided lump with one enormous bite out of it. */
+function crumbHeight(x: number, y: number, z: number, fine: number): number {
+  let h = fbm(x * 1.05 + 3, y * 1.05, z * 1.05, 3, 301, 0.42) * 3000 - 150;
+  h += fbm(x * 6, y * 6, z * 6, 4, 302, 0.42, fine / 6) * 240;
+  for (const [f, seed, den, depth] of CRUMB_CRATERS) {
+    if (f * 4 > fine) break;
+    h += craters(x, y, z, f, seed, den, depth) * (15_000 / f);
+  }
+  // Seen from the middle of the moon: 0 at the centre of the bite, 1 at its edge.
+  const dx = x - BITE_DIR.x;
+  const dy = y - BITE_DIR.y;
+  const dz = z - BITE_DIR.z;
+  const a = (2 * Math.asin(Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / 2))) / BITE;
+  if (a < 1.5) {
+    const lip = smoothstep(1.5, 1, a) * smoothstep(0.82, 1, a) * 420;
+    const inside = smoothstep(1.02, 0.35, a);
+    h = h * (1 - 0.8 * inside) - 1900 * inside + lip;
+  }
+  if (fine > 100) h += fbm(x * 100, y * 100, z * 100, 6, 303, 0.5, fine / 100) * 9;
+  return Math.min(2100, h);
+}
+/** Is this spot down on the floor of the bite? */
+export const inBite = (d: V3): boolean => dot(d, BITE_DIR) > Math.cos(BITE * 0.72);
+const CRUMB_CRATERS: [number, number, number, number][] = [
+  [4.3, 311, 0.5, 0.13], [9.7, 312, 0.5, 0.17], [22, 313, 0.5, 0.18], [55, 314, 0.45, 0.17], [140, 315, 0.4, 0.14], [390, 316, 0.35, 0.1],
+];
+
 const HEIGHT: Record<BodyId, (x: number, y: number, z: number, fine: number) => number> = {
   tessel: tesselHeight,
   cinder: cinderHeight,
   wisp: wispHeight,
+  crumb: crumbHeight,
   fen: fenHeight,
 };
 
@@ -114,7 +144,7 @@ export const rawHeight = (b: Body, dir: V3, cell = 0): number =>
 
 /** Large-scale tint variation used only for colouring, 0..1. */
 export function biome(b: Body, d: V3): number {
-  const s = b.id === 'tessel' ? 201 : b.id === 'cinder' ? 211 : b.id === 'wisp' ? 221 : 241;
+  const s = b.id === 'tessel' ? 201 : b.id === 'cinder' ? 211 : b.id === 'wisp' ? 221 : b.id === 'crumb' ? 251 : 241;
   const f = b.id === 'tessel' ? 3.3 : 2.4;
   let v = 0.5 + fbm(d.x * f, d.y * f, d.z * f, 5, s) * 1.25;
   if (b.id === 'tessel') {
@@ -168,7 +198,7 @@ export function dirToFace(d: V3): { face: number; s: number; t: number } {
 /** Number of finest grid cells along a cube face edge. */
 export const gridSize = (b: Body): number => CHUNK_RES * 2 ** b.maxLevel;
 
-const caches: Record<BodyId, Map<number, number>> = { tessel: new Map(), cinder: new Map(), wisp: new Map(), fen: new Map() };
+const caches: Record<BodyId, Map<number, number>> = { tessel: new Map(), cinder: new Map(), wisp: new Map(), crumb: new Map(), fen: new Map() };
 
 /** Terrain height at a finest-grid vertex. Shared by mesh building and collision. */
 export function gridHeight(b: Body, face: number, i: number, j: number): number {

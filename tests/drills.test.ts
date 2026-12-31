@@ -48,8 +48,42 @@ test('the rover reaches the beacon', () => {
   expect(d.won(s)).toBe(true);
 });
 
+test('a Bolt can jump into orbit round Crumb and come back down alive', () => {
+  const d = drill('solo');
+  const s = d.make();
+  const b = BODIES.crumb;
+  expect(isBolt(s.ship)).toBe(true);
+  const up = () => norm(s.ship.pos);
+  run(s, () => dot(s.surfaceVelocity(), up()) > 30, 60, () => { s.ctl.lift = 1; });
+  s.ctl.lift = 0;
+  run(s, () => len(s.ship.pos) - b.radius > 3200, 400);
+  let way = norm(reject(s.ship.vel, up()));
+  run(s, () => s.orbit().el.rp > b.radius + b.maxTerrain + 100 || !s.ship.parts[0].fuel, 100, () => {
+    way = norm(reject(way, up()));
+    // Level off while pushing along the ground.
+    s.ctl.lift = -Math.sign(dot(s.ship.vel, up())) * (Math.abs(dot(s.ship.vel, up())) > 1 ? 1 : 0);
+    s.ctl.walk = way;
+  });
+  s.ctl.lift = 0;
+  s.ctl.walk = { x: 0, y: 0, z: 0 };
+  run(s, () => d.won(s), 5);
+  expect(d.won(s)).toBe(true);
+  // Once round and more, then down again on what is left in the pack.
+  run(s, () => false, 600);
+  expect(s.ship.parts[0].fuel).toBeGreaterThan(1);
+  run(s, () => !!s.ship.rest || !!s.over, 3000, () => {
+    const v = s.surfaceVelocity();
+    const flat = reject(v, up());
+    const sink = -dot(v, up());
+    s.ctl.walk = len(flat) > 0.5 ? scale(norm(flat), -Math.min(1, len(flat))) : { x: 0, y: 0, z: 0 };
+    s.ctl.lift = sink > Math.max(3, Math.min(18, Math.sqrt(0.3 * s.groundHeight()))) ? 1 : 0;
+  });
+  expect(s.over).toBeFalsy();
+  expect(s.ship.rest).toBeTruthy();
+});
+
 test('the moon landings are winnable', () => {
-  for (const id of ['cinder', 'wisp', 'fen']) {
+  for (const id of ['cinder', 'wisp', 'crumb', 'fen']) {
     const d = drill(id);
     const s = d.make();
     if (id === 'fen') continue;

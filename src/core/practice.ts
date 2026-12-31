@@ -1,5 +1,6 @@
 /** Short flights that start in the middle of things, for practising one skill at a time. */
 import { BODIES, BodyId, toFixed } from './bodies';
+import { stepOut } from './crew';
 import type { Design } from './design';
 import { levelNear, placeInOrbit, setDown, shipFrom, simFor, tugDesign } from './scenario';
 import type { Sim } from './sim';
@@ -73,8 +74,8 @@ export function roverDesign(name = 'Skitter'): Design {
   b.around(t, 'roller', 4, 0, Math.PI / 4);
   return b.d;
 }
-/** A spot on Cinder where it is day at the start, `a` radians round and `y` toward the north. */
-const sunny = (a: number, y: number): V3 => toFixed(BODIES.cinder, norm(v3(Math.cos(a), y, -Math.sin(a))), 0);
+/** A spot on a moon where it is day at the start, `a` radians round and `y` toward the north. */
+const sunny = (a: number, y: number, m: BodyId = 'cinder'): V3 => toFixed(BODIES[m], norm(v3(Math.cos(a), y, -Math.sin(a))), 0);
 function beacon(name: string): Vessel { return vesselFromDesign(new Builder(name, 'probe').d); }
 
 export const DRILLS: Drill[] = [
@@ -116,6 +117,24 @@ export const DRILLS: Drill[] = [
     id: 'wisp', name: 'Snowfall', brief: 'Land softly on Wisp.',
     tips: ['Wisp pulls so weakly that everything happens slowly.', 'Small burns are enough. Too much throttle sends you back up.'],
     make: landing('wisp', 'Snow Hopper', 12_000, 0.5), won: (s) => s.ship.body === 'wisp' && !!s.ship.rest,
+  },
+  {
+    id: 'crumb', name: 'Featherweight', brief: 'Land on Crumb, where next to nothing weighs anything.',
+    tips: ['You circle Crumb 6 km up, at the speed of a town bus.', 'Stop your sideways speed with one short burn, then let the ship sink. It takes a while, so warp a little.', 'Touch down below 2 m/s. Any faster and the legs will bounce you back up.'],
+    make: landing('crumb', 'Toast Hopper', 6000, 0.35), won: (s) => s.ship.body === 'crumb' && !!s.ship.rest,
+  },
+  {
+    id: 'solo', name: 'Look, no ship', brief: 'Jump off Crumb and go into orbit with nothing but the jetpack.',
+    tips: ['Hop, and hold [[Space|the up button]] until you climb at about 30 m/s. Then let go and rise.', 'Near 3 km, face along the ground and push [[with W|the stick forward]] until you do about 45 m/s sideways. The map shows the path growing round Crumb.', 'It counts once the whole path clears the hills. The pack holds about 150 m/s, so there is plenty left for the way down.'],
+    make: () => {
+      const v = setDown(vesselFromDesign(landerDesign('Toast Hopper')), 'crumb', levelNear('crumb', sunny(3.7, 0.1, 'crumb')));
+      v.legsDown = true;
+      const s = simFor(v);
+      s.log.landed.crumb = true;
+      stepOut(s);
+      return s;
+    },
+    won: (s) => (s.log.did['solo.crumb'] ?? 0) > 0,
   },
   {
     id: 'home', name: 'Through the fire', brief: 'Come down from orbit and land on Tessel in one piece.',

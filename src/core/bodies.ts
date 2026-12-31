@@ -2,7 +2,7 @@ import { V3, Quat, add, cross, qyaw, rotY, scale, sub, v3 } from './vec';
 import type { StateVec } from './orbit';
 
 export const G0 = 9.81;
-export type BodyId = 'tessel' | 'cinder' | 'wisp' | 'fen';
+export type BodyId = 'tessel' | 'cinder' | 'wisp' | 'crumb' | 'fen';
 
 export interface Atmosphere { top: number; rho0: number; H: number; p0: number }
 
@@ -63,11 +63,15 @@ export const BODIES: Record<BodyId, Body> = {
   },
   cinder: moon('cinder', 'Cinder', 150_000, 1.6, 9_000_000, 2.6, 2600, 12),
   wisp: moon('wisp', 'Wisp', 60_000, 0.4, 20_000_000, 5.1, 1400, 11),
+  // A lumpy rock hardly bigger than a county. Its pull is so weak that a jetpack is enough to go round it.
+  crumb: moon('crumb', 'Crumb', 15_000, 0.15, 30_000_000, 3.7, 2200, 9),
   // Far out and wrapped in orange haze. Its air is thick enough to brake in and to hang a parachute on.
   fen: { ...moon('fen', 'Fen', 200_000, 2.4, 45_000_000, 0.9, 1900, 12), hasOcean: true, atmo: { top: 45_000, rho0: 1.6, H: 6000, p0: 1.6 * 2.4 * 6000 } },
 };
-export const BODY_LIST: Body[] = [BODIES.tessel, BODIES.cinder, BODIES.wisp, BODIES.fen];
-export const MOONS: Body[] = [BODIES.cinder, BODIES.wisp, BODIES.fen];
+export const BODY_LIST: Body[] = [BODIES.tessel, BODIES.cinder, BODIES.wisp, BODIES.crumb, BODIES.fen];
+/** The middle of the huge hollow something once knocked out of Crumb, fixed to the moon. */
+export const BITE_DIR: V3 = v3(0.62, 0.24, Math.sqrt(1 - 0.62 ** 2 - 0.24 ** 2));
+export const MOONS: Body[] = [BODIES.cinder, BODIES.wisp, BODIES.crumb, BODIES.fen];
 
 /** Direction from any body to the sun, inertial frame. The sun is treated as infinitely far away. */
 export const SUN_DIR: V3 = (() => {

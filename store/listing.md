@@ -8,18 +8,18 @@ Ready to paste. Lengths are within Google's limits.
 
 **Short description** (80 at most)
 
-> Build rockets, reach orbit, dock ships and walk on three moons. Plays offline.
+> Build rockets, reach orbit, dock ships and walk on four moons. Plays offline.
 
 **Full description** (4,000 at most)
 
 > Build it. Launch it. Bring them home.
 >
-> Just Add Thrust is a rocket-building and spaceflight game with real orbits and a friendly crew. Snap a rocket together in the hangar, fly it off the planet Tessel, and take small round robots called Bolts to three very different moons.
+> Just Add Thrust is a rocket-building and spaceflight game with real orbits and a friendly crew. Snap a rocket together in the hangar, fly it off the planet Tessel, and take small round robots called Bolts to four very different moons.
 >
 > BUILD
 > • 48 parts: pods, tanks, engines, boosters, docking ports, parachutes, legs and wheels
 > • Six ready-made ships, or start from nothing
-> • Share your rockets with friends as short codes
+> • Paint them in eight colour schemes, and share them with friends as short codes
 >
 > FLY
 > • Real orbits, real staging, real re-entry heat
@@ -27,17 +27,18 @@ Ready to paste. Lengths are within Google's limits.
 > • An autopilot that helps as much or as little as you like
 >
 > EXPLORE
-> • Land on dusty Cinder, low-gravity Wisp and hazy Fen
+> • Land on dusty Cinder, icy Wisp, hazy Fen and tiny Crumb, where a jetpack is enough to reach orbit
 > • Step outside to walk, jetpack, plant flags and take readings
 > • Dock ships together and build your own space station
 > • Drive rovers you designed yourself
+> • Take pictures of it all and send them as postcards
 >
 > PLAY YOUR WAY
 > • A tutorial that takes you from the hangar to orbit
-> • 37 missions in six chapters, plus an endless supply of odd jobs
+> • 42 missions in seven chapters, plus an endless supply of odd jobs
 > • Practice drills for docking, landing and coming home
 > • A sandbox with everything unlocked
-> • 23 badges to earn
+> • 24 badges to earn
 >
 > FAIR AND SIMPLE
 > • Pay once. No ads, no in-app purchases, no account

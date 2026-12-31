@@ -3,7 +3,7 @@
 *Build it. Launch it. Bring them home.*
 
 A 3D rocket-building and spaceflight game for phones, tablets, foldables and desktop browsers. Build a rocket in the hangar, fly it off
-the planet Tessel, plan burns on the map, dock ships together, and take a crew of small round robots called Bolts to walk on the moons Cinder, Wisp and Fen.
+the planet Tessel, plan burns on the map, dock ships together, and take a crew of small round robots called Bolts to walk on the moons Cinder, Wisp, Crumb and Fen.
 
 **Play it in your browser: https://cesarcguzman.github.io/Just-Add-Thrust/**
 
@@ -29,6 +29,7 @@ If you are new to this, choose **Tutorial** on the main menu. It walks you throu
 | I K J L O U | Slide forward, back, left, right, up, down | V | Ship card: undock, change seats, crew |
 | B | Step outside, or climb in | P | Plant a flag |
 | N | Take a reading | Space / C | Outside: jump or rise / come down |
+| F2 | Take a picture | Right-drag | Shift the picture in photo mode |
 | Mouse drag | Look around | Scroll | Zoom |
 
 **Use R and F for throttle, not Ctrl.** Holding Ctrl while you press W closes the browser tab, and no web page can
@@ -48,6 +49,7 @@ antinormal, radial out, radial in and maneuver. With a ship as your target, two 
 | Alt-click | Copy |
 | Q / E | Turn the held part |
 | C | Change symmetry (1×, 2×, 3×, 4×, 6×) |
+| P | Paint: pick a scheme, then click parts, or paint the whole rocket |
 | Ctrl+Z / Ctrl+Y / Ctrl+S | Undo / redo / save |
 | Drag, scroll, arrow keys | Look around |
 
@@ -82,7 +84,7 @@ The game switches to touch controls by itself when you use a finger, and back wh
 | Hangar | Drag a part out of the list, or tap it and then drag anywhere to move it. Let go when it snaps on. Tap a part on the rocket to pick it up. Two fingers zoom and move the view |
 
 - Turning, folding, unfolding or splitting the screen rearranges the controls without interrupting the flight. Half folded, the controls sit below the crease.
-- If the phone hides or closes the tab in flight, the flight is kept and offered as **Continue flight** on the main menu. It does not replace your own quicksave.
+- The flight is saved every 20 seconds and whenever the phone hides the game. If the phone closes it, the flight is offered as **Continue flight** on the main menu. It does not replace your own quicksave.
 - If the frame rate stays low on a phone, the game lowers its resolution by itself.
 - On an iPhone, use Share → Add to Home Screen to play without the browser bars.
 
@@ -113,19 +115,21 @@ parachute. It opens by itself below 3.5 km when it is slow enough to be safe.
 along the path until an encounter appears. Aim to pass 15–50 km above the surface. The coast takes about 6 hours of game time, a few
 seconds at high warp. At the closest point burn about 220 m/s retrograde to be captured. Then slow down, press **G** for the legs, and touch down under 5 m/s.
 
-**Wisp** and **Fen** work the same way, with about 810 m/s and a 17-hour coast, and about 840 m/s and a coast of two to three days. Fen has thick air: let it brake you, then use a parachute.
+**Wisp** and **Fen** work the same way, with about 810 m/s and a 17-hour coast, and about 840 m/s and a coast of two to three days. **Crumb** needs about 830 m/s and a day and a half, and it is so small that you should ask the map for a correction on the way. Fen has thick air: let it brake you, then use a parachute.
 The **Go to…** button on the map works all of this out for you.
 
 ## What is in it
 
-- **Worlds:** Tessel (500 km radius, air to 60 km) and three moons: Cinder (150 km), Wisp (60 km) and hazy Fen (200 km, with its own air and seas).
+- **Worlds:** Tessel (500 km radius, air to 60 km) and four moons: Cinder (150 km), Wisp (60 km), lumpy little Crumb (15 km, where a jetpack is enough to reach orbit) and hazy Fen (200 km, with its own air and seas).
 - **48 parts** in five groups, six ready-made ships, and your own designs, which can be saved and shared as codes.
-- **Missions:** 37 goals in six chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
-- **Sandbox**, with everything unlocked, and **Practice**, ten short drills with best times.
+- **Missions:** 42 goals in seven chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
+- **Sandbox**, with everything unlocked, and **Practice**, twelve short drills with best times.
 - **Docking and stations.** Ships you leave behind stay where they are. Fly back to them, dock, pass fuel across, swap crew and build bigger.
 - **Autopilot, if you want it:** planning a trip, flying a burn, matching speed, closing in and docking.
 - **Going outside:** walk, jump, use the jetpack, plant flags, and drive rovers you built yourself.
-- **Field notes** to collect with instruments all over the four worlds, and **23 badges**.
+- **Paint:** eight schemes, for the whole rocket or part by part. Shared codes carry them.
+- **Photo mode:** pause and choose **Take a picture**. Three lenses, an optional postcard frame, then save it or send it.
+- **Field notes** to collect with instruments all over the five worlds, and **24 badges**.
 - Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound and music.
 
 ## Building and testing
@@ -151,7 +155,7 @@ The code is split so that physics never touches the browser:
 
 The tests cover, among others: a circular orbit held for 100 laps; continuous position and velocity through
 sphere-of-influence changes; measured Δv within 1% of the rocket equation; scripted flights from the pad to a stable orbit and home, to a soft
-landing on Cinder and home, and to soft landings on Wisp and Fen; docking by hand and by autopilot; saves that restore the same flight; ships resting without sliding; collision
+landing on Cinder and home, and to soft landings on Wisp and Fen; round trips to every moon with nothing but the map buttons; a Bolt that jumps into orbit around Crumb and lands again; docking by hand and by autopilot; saves that restore the same flight; ships resting without sliding; collision
 height matching the visible terrain; the mission economy never getting stuck; and a scripted student who follows the tutorial word for word and reaches orbit.
 
 ## Choices made along the way
@@ -167,7 +171,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - **No electricity.** Probes, wheels and instruments always work.
 - **Shared codes and backups are checked before use.** A broken one is refused and changes nothing.
 - **Landing lamps** switch on by themselves near dark ground.
-- **Moon orbits are measured from Tessel's centre:** 9,000 km, 20,000 km and 45,000 km.
+- **Moon orbits are measured from Tessel's centre:** 9,000 km, 20,000 km, 30,000 km and 45,000 km.
 - **Moon altitudes are measured from a reference radius,** so ground in a basin can read below zero. "Above ground" is the real distance.
 
 ## Known limitations

@@ -50,7 +50,7 @@ function stand(v: Vessel, body: BodyId, dir = v3(0.3, 0.1, 0.9)): Sim {
 const run = (s: Sim, sec: number, stop: () => boolean = () => false): void => { for (let i = 0; i < sec / DT && !stop(); i++) s.tick(DT); };
 
 describe('outside', () => {
-  test.each(['cinder', 'wisp', 'fen', 'tessel'] as BodyId[])('a Bolt walks away on %s, plants a flag and climbs back in', (body) => {
+  test.each(['cinder', 'wisp', 'crumb', 'fen', 'tessel'] as BodyId[])('a Bolt walks away on %s, plants a flag and climbs back in', (body) => {
     const s = stand(lander(), body);
     expect(s.ship.rest).toBeTruthy();
     const ship = s.ship.id;
@@ -136,7 +136,7 @@ describe('outside', () => {
     expect(Sim.board(s.world(), s.ship.id)?.ship.name).toBe(s.ship.name);
   });
 
-  test.each(['cinder', 'wisp', 'fen', 'tessel'] as BodyId[])('a rover drives where it is told on %s and stops upright', (body) => {
+  test.each(['cinder', 'wisp', 'crumb', 'fen', 'tessel'] as BodyId[])('a rover drives where it is told on %s and stops upright', (body) => {
     const s = stand(rover(), body);
     expect(s.ship.rest).toBeTruthy();
     const from = s.ship.rest!.pos;
@@ -145,9 +145,9 @@ describe('outside', () => {
     let low = 1;
     for (let i = 0; i < 20 / DT; i++) { s.ctl.walk = east; s.tick(DT); low = Math.min(low, up()); }
     const v = len(s.surfaceVelocity());
-    expect(v).toBeGreaterThan(5);
+    expect(v).toBeGreaterThan(body === 'crumb' ? 2.5 : 5);
     s.ctl.walk = v3();
-    run(s, 60, () => !!s.ship.rest);
+    run(s, 120, () => !!s.ship.rest);
     expect(s.over).toBeNull();
     expect(s.ship.rest).toBeTruthy();
     expect(low).toBeGreaterThan(0.75);

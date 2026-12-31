@@ -5,10 +5,10 @@ import { PART, PARTS } from './parts';
 import { NOTES, Note, cleanBook } from './science';
 import type { FlightLog } from './sim';
 
-export type Chapter = 'sparks' | 'round' | 'cinder' | 'wisp' | 'fen' | 'far';
+export type Chapter = 'sparks' | 'round' | 'cinder' | 'wisp' | 'crumb' | 'fen' | 'far';
 export const CHAPTERS: { id: Chapter; name: string }[] = [
   { id: 'sparks', name: 'First sparks' }, { id: 'round', name: 'Round Tessel' }, { id: 'cinder', name: 'Cinder' },
-  { id: 'wisp', name: 'Wisp' }, { id: 'fen', name: 'Fen' }, { id: 'far', name: 'Showing off' },
+  { id: 'wisp', name: 'Wisp' }, { id: 'crumb', name: 'Crumb' }, { id: 'fen', name: 'Fen' }, { id: 'far', name: 'Showing off' },
 ];
 
 export interface Mission {
@@ -25,6 +25,8 @@ export interface Mission {
 
 export const STARTER = ['pod', 'chute', 'tankS1', 'tankS2', 'ember', 'srbS', 'decS', 'fin', 'nose', 'strut'];
 
+/** The moons that count for “The whole set”. */
+export const BIG: BodyId[] = ['cinder', 'wisp', 'fen'];
 const did = (l: FlightLog, k: string): number => l.did[k] ?? 0;
 const near = (l: FlightLog, b: BodyId, m: number): boolean => (l.passed[b] ?? Infinity) <= m || !!l.landed[b];
 const about = (notes: string[], b: BodyId): number => notes.filter((n) => n.split('.')[1] === b).length;
@@ -136,8 +138,28 @@ export const MISSIONS: Mission[] = [
     tip: 'Leaving Wisp takes less than 200 m/s and falling back to Tessel takes a few hundred more. You will hit the air fast, so bring a full heat shield.', met: (l) => did(l, 'home.wisp') > 0,
   },
   {
+    id: 'byCrumb', ch: 'crumb', name: 'Needle, meet haystack', brief: 'Pass within 100 km of Crumb.', reward: 18_000, unlocks: [],
+    tip: 'Crumb is so small that you have to aim for it. Let the map suggest the burn, then suggest again half way to tidy it up.', met: (l) => near(l, 'crumb', 100_000),
+  },
+  {
+    id: 'crumb', ch: 'crumb', name: 'Parking on a potato', brief: 'Land on Crumb.', reward: 40_000, unlocks: [],
+    tip: 'You weigh about as much as a sandwich here. Stop above the ground, let the ship sink, and touch down slowly or it will bounce.', met: (l) => !!l.landed.crumb,
+  },
+  {
+    id: 'soloC', ch: 'crumb', name: 'Look, no ship', brief: 'Put a Bolt into orbit around Crumb with nothing but the jetpack.', reward: 50_000, unlocks: [],
+    tip: 'Hop, rise to about 3 km, then push sideways until you do 45 m/s. The orbit has to clear the hills all the way round. Save half the pack for coming down.', met: (l) => did(l, 'solo.crumb') > 0,
+  },
+  {
+    id: 'biteC', ch: 'crumb', name: 'Something bit it', brief: 'Scoop up some soil from the floor of Crumb’s great bite.', reward: 24_000, unlocks: [],
+    tip: 'The bite is the wide, pale hollow on one side. If you land outside, a Bolt can fly there with the jetpack.', met: (_, n) => n.includes('scoop.crumb.bite'),
+  },
+  {
+    id: 'homeC', ch: 'crumb', name: 'Crumbs in the cockpit', brief: 'Land on Crumb, then come home to Tessel.', reward: 50_000, unlocks: [],
+    tip: 'A cough is enough to leave Crumb. The way home costs about 250 m/s, and you will hit the air fast.', met: (l) => did(l, 'home.crumb') > 0,
+  },
+  {
     id: 'byFen', ch: 'fen', name: 'Orange blossom', brief: 'Pass within 300 km of Fen.', reward: 20_000, unlocks: [],
-    tip: 'Fen is the far moon with a thick coat of air. Its path is tilted, so let the map suggest the burn.', met: (l) => near(l, 'fen', 300_000),
+    tip: 'Fen is the far moon with a thick coat of air. The trip takes days, so let the map suggest the burn and warp.', met: (l) => near(l, 'fen', 300_000),
   },
   {
     id: 'fen', ch: 'fen', name: 'Marmalade skies', brief: 'Land on Fen.', reward: 45_000, unlocks: [],
@@ -173,7 +195,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'three', ch: 'far', name: 'The whole set', brief: 'Land on Cinder, Wisp and Fen in one flight, then come home.', reward: 120_000, unlocks: [],
-    tip: 'Nobody in the hangar thinks this can be done, and they have started baking a cake just in case.', met: (l) => MOONS.every((m) => l.landed[m.id]) && did(l, 'home.far') > 0,
+    tip: 'Nobody in the hangar thinks this can be done, and they have started baking a cake just in case.', met: (l) => BIG.every((m) => l.landed[m]) && did(l, 'home.far') > 0,
   },
   {
     id: 'all', ch: 'far', name: 'The last page', brief: 'Fill the whole logbook.', reward: 150_000, unlocks: [],

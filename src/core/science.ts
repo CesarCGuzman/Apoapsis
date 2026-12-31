@@ -2,7 +2,7 @@
 import { BODIES, BODY_LIST, BodyId, SITE_DIR, toFixed } from './bodies';
 import { crewOf, isBolt } from './crew';
 import { PART } from './parts';
-import { groundAt } from './terrain';
+import { groundAt, inBite } from './terrain';
 import { dot, norm } from './vec';
 import type { Sim } from './sim';
 
@@ -82,6 +82,24 @@ const RAW: Record<BodyId, Partial<Record<Gauge, [string, string][]>>> = {
       ['high', 'Ice so hard that the scoop bent. We are calling the scoop the sample.'],
     ],
   },
+  crumb: {
+    thermo: [
+      ['ground', 'Lukewarm in the sun, bitter in the shade, and the shade is only ever a short walk away.'],
+      ['low', 'It is too small to warm anything. The needle points at the ship instead, which is flattering.'],
+      ['high', 'At this distance Crumb feels exactly like not having a moon there at all.'],
+    ],
+    ear: [['ground', 'Rattle. Rattle. It is not one rock but a great heap of them, leaning on each other and hoping for the best.']],
+    eye: [
+      ['ground', 'The horizon curves. You can see round the corner, and there is another corner behind it.'],
+      ['low', 'One side has a bite out of it. Nobody has found the teeth.'],
+      ['high', 'Lumpy, toasted and turning slowly. The picture has been filed under breakfast twice.'],
+    ],
+    scoop: [
+      ['bite', 'Pale and dry, right from the middle. Whatever hit Crumb here nearly made it two crumbs.'],
+      ['plain', 'Loose golden grit. Half the sample floated off while we were writing the label.'],
+      ['high', 'Dark crust, baked hard by the sun over a very long time. It crunches.'],
+    ],
+  },
   fen: {
     thermo: [
       ['ground', 'Bitterly cold but perfectly even. The haze is a blanket, just not a warm one.'],
@@ -112,19 +130,19 @@ const RAW: Record<BodyId, Partial<Record<Gauge, [string, string][]>>> = {
 export interface Note { key: string; gauge: Gauge; body: BodyId; place: string; text: string; pay: number }
 
 const PLACE: Record<string, string> = {
-  ground: 'on the ground', air: 'in the air', low: 'from low above', shore: 'the shore', plain: 'the plains', hill: 'the hills', peak: 'the peaks', cap: 'the ice caps', pad: 'the launch pad', flat: 'the lava flats', dune: 'the dunes',
+  ground: 'on the ground', air: 'in the air', low: 'from low above', shore: 'the shore', plain: 'the plains', hill: 'the hills', peak: 'the peaks', cap: 'the ice caps', pad: 'the launch pad', flat: 'the lava flats', dune: 'the dunes', bite: 'the great bite',
 };
 export const placeName = (n: { gauge: Gauge; body: BodyId; place: string }): string =>
   n.gauge === 'scoop' && n.place === 'low' ? 'the hollows' : n.gauge === 'scoop' && n.place === 'high' ? 'the uplands' : n.place === 'high' ? 'from high above' : PLACE[n.place];
 
 const WORTH: Record<Gauge, number> = { thermo: 1, sniff: 1.2, ear: 2, eye: 1.4, scoop: 1.6 };
-const FAR: Record<BodyId, number> = { tessel: 250, cinder: 1500, wisp: 2000, fen: 2600 };
+const FAR: Record<BodyId, number> = { tessel: 250, cinder: 1500, wisp: 2000, crumb: 2400, fen: 2600 };
 export const NOTES: Note[] = BODY_LIST.flatMap((b) => (Object.entries(RAW[b.id]) as [Gauge, [string, string][]][]).flatMap(([gauge, list]) =>
   list.map(([place, text]) => ({ key: `${gauge}.${b.id}.${place}`, gauge, body: b.id, place, text, pay: Math.round((WORTH[gauge] * FAR[b.id]) / 50) * 50 }))));
 const BY_KEY = new Map(NOTES.map((n) => [n.key, n]));
 
 /** Below this height above the ground counts as close to a world. */
-const NEAR: Record<BodyId, number> = { tessel: 200_000, cinder: 60_000, wisp: 40_000, fen: 100_000 };
+const NEAR: Record<BodyId, number> = { tessel: 200_000, cinder: 60_000, wisp: 40_000, crumb: 15_000, fen: 100_000 };
 
 export function whereIs(s: Sim): Where {
   const v = s.ship;
@@ -148,6 +166,7 @@ export function countryAt(s: Sim): string | null {
   }
   if (b.id === 'cinder') return h < 250 ? 'flat' : h < 1100 ? 'high' : 'peak';
   if (b.id === 'wisp') return h < -150 ? 'low' : h < 350 ? 'plain' : 'high';
+  if (b.id === 'crumb') return inBite(d) ? 'bite' : h < 500 ? 'plain' : 'high';
   return h < 40 ? 'shore' : h < 450 ? 'dune' : h < 1000 ? 'high' : 'peak';
 }
 

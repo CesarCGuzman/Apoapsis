@@ -248,6 +248,7 @@ export function walk(s: Sim, dt: number): boolean {
   const pack = v.parts[0];
   const asked = len(want) > 0.02 || lift !== 0;
   if (v.rest) {
+    v.stood = v.body;
     if (!asked) { pack.fuel = Math.min(PUFF, pack.fuel + dt); s.walkGround = true; return true; }
     s.wake();
   }
@@ -262,6 +263,7 @@ export function walk(s: Sim, dt: number): boolean {
   const pull = b.mu / len(v.pos) ** 2;
   const on = (gap < 0.04 && dot(rel, up) < 0.4) || s.standing;
   s.walkGround = on && !g.water;
+  if (s.walkGround) v.stood = v.body;
   let thrust = 0;
   if (on || (g.water && gap < 0.1)) {
     const flat = reject(want, up);

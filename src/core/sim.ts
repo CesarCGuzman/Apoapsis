@@ -116,7 +116,7 @@ interface Forces { f: V3; tau: V3 }
 
 export const strip = (v: Vessel): SavedVessel => ({
   id: v.id, name: v.name, parts: v.parts, stages: v.stages, body: v.body, pos: v.pos, vel: v.vel, q: v.q, w: v.w,
-  legsDown: v.legsDown, rest: v.rest, debris: v.debris, age: v.age, ctl: v.ctl, meta: v.meta, at: v.at,
+  legsDown: v.legsDown, rest: v.rest, debris: v.debris, age: v.age, ctl: v.ctl, meta: v.meta, at: v.at, stood: v.stood,
 });
 
 /** Parked where the next rocket has to stand. */
@@ -1764,14 +1764,16 @@ export class Sim {
   private settle(v: Vessel, b: Body, dt: number, touching: number, water: boolean, active: boolean): void {
     const rel = this.surfaceVelocity(v);
     const wr = sub(v.w, qrotInv(v.q, v3(0, b.spin, 0)));
-    const calm = !(active && this.wheeling && len(this.drive) > 0) && touching >= (water ? 1 : 3) && len(rel) < (water ? 0.35 : 0.06) && len(wr) < (water ? 0.12 : 0.02);
+    // Where nothing weighs much, a ship can stand quite still on two feet with the third a hair off the ground.
+    const perched = !water && touching > 0 && touching < 3 && len(rel) < 0.01 && len(wr) < 0.004;
+    const calm = !(active && this.wheeling && len(this.drive) > 0) && (perched || touching >= (water ? 1 : 3)) && len(rel) < (water ? 0.35 : 0.06) && len(wr) < (water ? 0.12 : 0.02);
     if (!active) {
-      if (calm && v.age > 1) this.lock(v, b, water);
+      if (calm && !perched && v.age > 1) this.lock(v, b, water);
       return;
     }
     if (calm && !this.thrusting()) {
       this.restClock = Math.max(0, this.restClock) + dt;
-      if (this.restClock > (water ? 1.5 : 0.6)) {
+      if (this.restClock > (perched ? 3 : water ? 1.5 : 0.6)) {
         this.lock(v, b, water);
         this.restClock = 0;
         for (const p of v.parts) if (p.chute === 'reefed' || p.chute === 'open') p.chute = 'gone';
@@ -1792,7 +1794,7 @@ export class Sim {
       if (this.log.landed.cinder) this.log.homeFromCinder = true;
       const been = MOONS.filter((m) => this.log.landed[m.id]);
       for (const m of been) this.count(`home.${m.id}`);
-      if (been.length === MOONS.length) this.count('home.far');
+      if (['cinder', 'wisp', 'fen'].every((m) => this.log.landed[m as BodyId])) this.count('home.far');
       if (this.log.orbited && dot(norm(toFixed(b, this.ship.pos, this.time)), SITE_DIR) > Math.cos(15_000 / b.radius)) this.count('bullseye');
     }
     if (water) this.count(`sea.${b.id}`);
@@ -1822,6 +1824,12 @@ export class Sim {
       L.space = true;
       const prev = L.passed[this.ship.body];
       if (prev === undefined || alt < prev) L.passed[this.ship.body] = alt;
+      // A Bolt going round a moon on a jetpack alone, clear of every hill.
+      if (isBolt(this.ship) && !this.ship.rest && !this.puff && this.ship.stood === this.ship.body && !L.did[`solo.${this.ship.body}`]) {
+        const el = this.orbit().el;
+        const b = this.body;
+        if (el.e < 1 && el.rp > b.radius + (b.atmo ? b.atmo.top : b.maxTerrain) && el.ra < b.soi) this.count(`solo.${this.ship.body}`);
+      }
     }
     L.maxSpeed = Math.max(L.maxSpeed, len(this.ship.vel));
   }

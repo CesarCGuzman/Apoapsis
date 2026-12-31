@@ -23,7 +23,7 @@ function flyIt(s: Sim): void {
 }
 
 describe('whole trips with the map buttons', () => {
-  for (const id of ['cinder', 'wisp', 'fen'] as BodyId[]) it(`goes to ${id} and home`, () => {
+  for (const id of ['cinder', 'wisp', 'crumb', 'fen'] as BodyId[]) it(`goes to ${id} and home`, () => {
     const s = starship(100_000);
     s.target = id;
     const wait = (f: () => boolean, max: number): void => { const t = s.time + max; while (!f() && s.time < t && !s.over) { s.setWarp(WARPS.length - 1); s.tick(0.05); } };
