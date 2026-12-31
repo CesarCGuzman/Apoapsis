@@ -3,7 +3,7 @@
 *Build it. Launch it. Bring them home.*
 
 A 3D rocket-building and spaceflight game for phones, tablets, foldables and desktop browsers. Build a rocket in the hangar, fly it off
-the planet Tessel, plan burns on the map, and take a crew of small round robots called Bolts to the moons Cinder and Wisp.
+the planet Tessel, plan burns on the map, dock ships together, and take a crew of small round robots called Bolts to walk on the moons Cinder, Wisp and Fen.
 
 **Play it in your browser: https://cesarcguzman.github.io/Just-Add-Thrust/**
 
@@ -11,6 +11,7 @@ the planet Tessel, plan burns on the map, and take a crew of small round robots 
 server, no installation and no internet connection. Any recent Chrome, Edge, Firefox or Safari with WebGL 2 should do; only Chromium has been tested.
 
 If you are new to this, choose **Tutorial** on the main menu. It walks you through building, launching and reaching orbit.
+**Practice** then drops you straight into one skill at a time, such as docking or landing.
 
 ## Controls
 
@@ -25,13 +26,16 @@ If you are new to this, choose **Tutorial** on the main menu. It walks you throu
 | G | Landing legs | M | Map |
 | , / . | Time warp slower / faster | Esc | Pause |
 | F6 / F8 | Quicksave / quickload | H | Show the controls |
+| I K J L O U | Slide forward, back, left, right, up, down | V | Ship card: undock, change seats, crew |
+| B | Step outside, or climb in | P | Plant a flag |
+| N | Take a reading | Space / C | Outside: jump or rise / come down |
 | Mouse drag | Look around | Scroll | Zoom |
 
 **Use R and F for throttle, not Ctrl.** Holding Ctrl while you press W closes the browser tab, and no web page can
 block that. The game asks before the tab closes while a rocket is flying, and that is the most it can do.
 
 The row of round buttons beside the attitude ball are autopilot holds: stability, prograde, retrograde, normal,
-antinormal, radial out, radial in and maneuver. Click the speed read-out to switch between surface and orbital speed.
+antinormal, radial out, radial in and maneuver. With a ship as your target, two more point toward and away from it. Click the speed read-out to switch between surface and orbital speed.
 
 ### Hangar
 
@@ -50,11 +54,19 @@ antinormal, radial out, radial in and maneuver. Click the speed read-out to swit
 Stages fire from the bottom of the list up. Drag a chip, or use the arrows, to change the order. **Auto order** puts it
 back. Boosters go on **Side Latches**, which are what lets them drop away.
 
+**Open** also lists your saved rockets. **Share** turns one into a short code to send to a friend, and **Paste a code** turns a code back into a rocket.
+
 ### Map
 
 Click your path to plan a burn, or use **At apoapsis** / **At periapsis**. Pull the coloured handles to change it, scroll
 over one for small steps, or type numbers in the panel. Drag the centre to slide the burn along the path. Choose a moon
-under **Target** to see the closest approach. **Warp to burn** takes you to just before the burn.
+or a ship under **Target** to see the closest approach. **Go to…**, **Meet…** and **Head home** plan the whole trip for you. On a planned burn, **Warp** takes you to
+just before it and **Fly it** hands the burn to the autopilot.
+
+### Game controllers
+
+Plug one in, or pair it, and press a button. The left stick steers, walks and drives, the triggers work the throttle, **A** fires the next stage, **B** steps outside,
+**X** holds steady, **Y** opens the map. The Controls card lists the rest. Menus work too. Building rockets and planning burns still need a finger or a mouse.
 
 ### Phones, tablets and foldables
 
@@ -65,6 +77,8 @@ The game switches to touch controls by itself when you use a finger, and back wh
 | Flying | Stick on the left steers (up lowers the nose, right leans east). Lever on the right is the throttle. **Stage** lights engines and drops stages. **−** and **+** at the top change time warp |
 | Camera | Drag to look around, pinch to zoom |
 | Map | Tap your path to plan a burn, pull the handles to shape it |
+| Docking | **Slide** makes the stick push sideways and the roll buttons push ahead and back |
+| Outside | Stick walks, drives or jetpacks. Buttons appear for climbing in, planting a flag and taking readings |
 | Hangar | Drag a part out of the list, or tap it and then drag anywhere to move it. Let go when it snaps on. Tap a part on the rocket to pick it up. Two fingers zoom and move the view |
 
 - Turning, folding, unfolding or splitting the screen rearranges the controls without interrupting the flight. Half folded, the controls sit below the crease.
@@ -98,14 +112,21 @@ parachute. It opens by itself below 3.5 km when it is slow enough to be safe.
 **Going to Cinder** with *Long Walk*: from an 80 km orbit, set Cinder as the target, add a burn of about 760 m/s prograde and slide it
 along the path until an encounter appears. Aim to pass 15–50 km above the surface. The coast takes about 6 hours of game time, a few
 seconds at high warp. At the closest point burn about 220 m/s retrograde to be captured. Then slow down, press **G** for the legs, and touch down under 5 m/s.
-Wisp works the same way with about 810 m/s and a 17-hour coast.
+
+**Wisp** and **Fen** work the same way, with about 810 m/s and a 17-hour coast, and about 840 m/s and a coast of two to three days. Fen has thick air: let it brake you, then use a parachute.
+The **Go to…** button on the map works all of this out for you.
 
 ## What is in it
 
-- **Worlds:** Tessel (500 km radius, air to 60 km), Cinder (150 km) and Wisp (60 km), with the sizes, gravities and orbits from the brief.
-- **31 parts** in five groups, three ready-made rockets, and your own designs saved in the browser.
-- **Sandbox**, with everything unlocked, and **Missions**: eight goals that pay "cogs" and unlock parts.
-- Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, settings, and generated sound and music.
+- **Worlds:** Tessel (500 km radius, air to 60 km) and three moons: Cinder (150 km), Wisp (60 km) and hazy Fen (200 km, with its own air and seas).
+- **48 parts** in five groups, six ready-made ships, and your own designs, which can be saved and shared as codes.
+- **Missions:** 37 goals in six chapters that pay "cogs" and unlock parts, plus an endless supply of odd jobs: rescues, tours, beacons to place and orbits to reach.
+- **Sandbox**, with everything unlocked, and **Practice**, ten short drills with best times.
+- **Docking and stations.** Ships you leave behind stay where they are. Fly back to them, dock, pass fuel across, swap crew and build bigger.
+- **Autopilot, if you want it:** planning a trip, flying a burn, matching speed, closing in and docking.
+- **Going outside:** walk, jump, use the jetpack, plant flags, and drive rovers you built yourself.
+- **Field notes** to collect with instruments all over the four worlds, and **22 badges**.
+- Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound and music.
 
 ## Building and testing
 
@@ -125,10 +146,12 @@ The code is split so that physics never touches the browser:
 | `src/app` | Menu, hangar, flight and map screens, saves |
 | `src/ui`, `src/audio` | Panels and dialogs; synthesised sound and music |
 | `tests` | Tests and scripted pilots that fly the real physics |
+| `android` | The Android app: the same page in one offline activity. See [its notes](android/README.md) |
+| `store` | Pictures, text and draft answers for a Google Play listing |
 
 The tests cover, among others: a circular orbit held for 100 laps; continuous position and velocity through
 sphere-of-influence changes; measured Δv within 1% of the rocket equation; scripted flights from the pad to a stable orbit and home, to a soft
-landing on Cinder and home, and to a soft landing on Wisp; saves that restore the same flight; ships resting without sliding; collision
+landing on Cinder and home, and to soft landings on Wisp and Fen; docking by hand and by autopilot; saves that restore the same flight; ships resting without sliding; collision
 height matching the visible terrain; the mission economy never getting stuck; and a scripted student who follows the tutorial word for word and reaches orbit.
 
 ## Choices made along the way
@@ -140,9 +163,11 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - **Reverting refunds** the rocket and undoes the missions finished on that flight. Recovery pays back 80% of what survives.
 - **You cannot get stuck without money.** The hangar tops your funds up to a floor that rises with each mission.
 - **Stability assist** also stops the ship tumbling. Holds use reaction wheels, engine gimbal and steerable fins together.
-- **Autopilot does not touch the throttle.** Starting and stopping burns is up to you.
+- **The hold buttons never touch the throttle.** Only **Fly it**, **Close in**, **Match** and **Dock** do, and touching a control takes over from them.
+- **No electricity.** Probes, wheels and instruments always work.
+- **Shared codes and backups are checked before use.** A broken one is refused and changes nothing.
 - **Landing lamps** switch on by themselves near dark ground.
-- **Moon orbits are measured from Tessel's centre:** 9,000 km and 20,000 km.
+- **Moon orbits are measured from Tessel's centre:** 9,000 km, 20,000 km and 45,000 km.
 - **Moon altitudes are measured from a reference radius,** so ground in a basin can read below zero. "Above ground" is the real distance.
 
 ## Known limitations
@@ -153,13 +178,14 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - Very small windows, such as a phone in split screen, work but have small buttons.
 - The rocket is one rigid body. It does not bend, and struts simply raise the sideways load it can survive.
 - Ships do not collide with trees, buildings, the launch tower or dropped stages.
-- You fly one ship at a time. Dropped stages are scenery and disappear when they are far away. There is no docking, no walking around and no electricity.
+- You fly one ship at a time. Anything with a crewed cabin or a probe core stays where you leave it; other dropped stages are scenery and disappear when they are far away.
+- Docked ships are perfectly rigid too.
 - Time warp works only when coasting in vacuum, as designed. Long descents under a parachute run in real time, usually a couple of minutes.
 - The map predicts gravity only. It does not show how the air will bend your path.
-- Every flight starts at the same moment, so the moons are always in the same place at launch.
-- Saves live in the browser. Clearing site data removes them, and each copy of the file at a different location may keep its own.
+- Saves live in the browser. Clearing site data removes them, and each copy of the file at a different location may keep its own. **Settings → Backup** on the main menu writes everything to a file.
 - Ctrl+W closes the tab. See above.
-- There is no gamepad support.
+- **Controllers have been tested with a simulated one only**, never a real one.
+- **The Android app has not been on a real phone yet.** See [`NOTES.md`](NOTES.md) for what has been checked.
 
 **Cut from the brief:** nothing was left out on purpose.
 
