@@ -1,9 +1,11 @@
-# Apoapsis
+# Just Add Thrust
+
+*Build it. Launch it. Bring them home.*
 
 A 3D rocket-building and spaceflight game for phones, tablets, foldables and desktop browsers. Build a rocket in the hangar, fly it off
 the planet Tessel, plan burns on the map, and take a crew of small round robots called Bolts to the moons Cinder and Wisp.
 
-**Play it in your browser: https://cesarcguzman.github.io/Apoapsis/**
+**Play it in your browser: https://cesarcguzman.github.io/Just-Add-Thrust/**
 
 **To play offline, use [`dist/index.html`](dist/index.html).** Download that one file and double-click it. It needs no
 server, no installation and no internet connection. Any recent Chrome, Edge, Firefox or Safari with WebGL 2 should do; only Chromium has been tested.
@@ -157,7 +159,7 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - Every flight starts at the same moment, so the moons are always in the same place at launch.
 - Saves live in the browser. Clearing site data removes them, and each copy of the file at a different location may keep its own.
 - Ctrl+W closes the tab. See above.
-- There is no touch or gamepad support.
+- There is no gamepad support.
 
 **Cut from the brief:** nothing was left out on purpose.
 

@@ -1,4 +1,5 @@
 /** localStorage that never throws: private windows, full disks and corrupt data all degrade to memory-only. */
+/** The game's first name. Changing it would lose everyone's rockets and progress. */
 const PREFIX = 'apoapsis.';
 const memory = new Map<string, string>();
 

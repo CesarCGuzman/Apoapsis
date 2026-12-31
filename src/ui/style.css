@@ -658,3 +658,6 @@ html, body { overscroll-behavior: none; touch-action: none; -webkit-touch-callou
 .touch .rung .icon, .touch .roll .icon, .touch .nudge .icon { width: 1.25rem; height: 1.25rem; }
 .touch .rung .num { flex: none; }
 .wide .readout b { font-size: 0.92rem; }
+/* Upright, the menu sits over the bright planet, so the title goes up against the dark sky. */
+.tall .menu h1 { position: absolute; left: 0; right: 0; top: 1.8rem; }
+.tall .menu h1 svg { width: 18rem; }

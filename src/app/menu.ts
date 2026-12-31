@@ -12,10 +12,11 @@ import { showMissions } from '../ui/missions';
 import type { Screen } from './app';
 import type { Game } from './game';
 
-const LOGO = `<svg viewBox="0 0 420 96" role="img" aria-label="Apoapsis">
-<g fill="none" stroke-linecap="round"><ellipse cx="50" cy="48" rx="44" ry="25" transform="rotate(-28 50 48)" stroke="#f8ead0" stroke-width="4.5"/><circle cx="33" cy="57" r="12.5" fill="#e8642c"/><circle cx="33" cy="57" r="12.5" stroke="#241712" stroke-width="0"/></g>
-<circle cx="88.8" cy="27.4" r="6.4" fill="#63cfc0"/>
-<text x="112" y="68" font-family="Jost Variable, Futura, sans-serif" font-weight="800" font-size="62" letter-spacing="-1.6" fill="#f8ead0">Apoapsis</text></svg>`;
+const LOGO = `<svg viewBox="0 0 420 132" role="img" aria-label="Just Add Thrust">
+<g transform="translate(58 66) rotate(38)"><path d="M-13 30Q-15 50 0 68Q15 50 13 30Z" fill="#e8642c"/><path d="M-6.5 30Q-7 42 0 51Q7 42 6.5 30Z" fill="#f0b344"/>
+<path d="M-15 6L-28 24V35L-13 28ZM15 6L28 24V35L13 28Z" fill="#63cfc0"/><path d="M0 -56C14 -42 18 -22 16 2L13 30H-13L-16 2C-18 -22 -14 -42 0 -56Z" fill="#f8ead0"/>
+<path d="M0 -56C7 -49 11.5 -41 14 -32H-14C-11.5 -41 -7 -49 0 -56Z" fill="#e8642c"/><circle cy="-9" r="7.5" fill="#241712"/><circle cy="-9" r="4.2" fill="#63cfc0"/></g>
+<g font-family="Jost Variable, Futura, sans-serif" font-weight="800" fill="#f8ead0"><text x="112" y="112" font-size="108" letter-spacing="-2">Thrust</text><text x="227" y="48" font-size="38" letter-spacing="-.4" fill="#f0b344">Just Add</text></g></svg>`;
 
 export class MenuScreen implements Screen {
   private root: HTMLElement;
