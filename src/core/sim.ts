@@ -3,9 +3,10 @@
  * the game reads its state and drains `events` for effects and sound.
  */
 import {
-  BODIES, Body, BodyId, G0, PAD_TOP, SITE_DIR, SOUND_SPEED, airDensity, airPressure, bodyState, changeFrame,
+  BODIES, Body, BodyId, G0, MOONS, PAD_TOP, SITE_DIR, SOUND_SPEED, airDensity, airPressure, bodyState, changeFrame,
   localFrame, spinQuat, surfaceVel, toFixed, toInertial,
 } from './bodies';
+import { AutoMode, AutoState, autoBlock, runAuto } from './auto';
 import { Design, severs } from './design';
 import { Orbit, StateVec } from './orbit';
 import { PART } from './parts';
@@ -15,7 +16,7 @@ import { ManeuverNode, PathEvent, nextSoiChange, nodeSize, nodeVector, orbitAxes
 import {
   Quat, V3, add, addS, clamp, cross, dot, len, neg, norm, qaxis, qbasis, qconj, qmul, qnorm, qrot, qrotInv, reject, scale, sub, symMul, v3,
 } from './vec';
-import { VPart, Vessel, legFoot, partMass, pdef, reviveVessel, splitVessel, totalFuel, updateMass, updateShape, vesselFromDesign } from './vessel';
+import { DockFace, ShipMeta, VPart, Vessel, dockFaces, joinVessels, legFoot, partMass, partRot, pdef, reviveVessel, splitVessel, totalFuel, updateMass, updateShape, vesselFromDesign } from './vessel';
 
 /** Physics step, seconds. */
 export const DT = 0.02;
@@ -26,9 +27,19 @@ export const WARPS = [1, 2, 5, 10, 50, 100, 500, 1000, 5000, 10000];
 export type Hold =
   | 'off' | 'stability' | 'prograde' | 'retrograde' | 'normal' | 'antinormal' | 'radialOut' | 'radialIn' | 'maneuver'
   /** scripted pilots steer with this one */
-  | 'custom';
+  | 'custom'
+  /** toward and away from the target; `pose` holds a full attitude chosen by the docking pilot */
+  | 'target' | 'antitarget' | 'pose';
 
-export type SpeedFrame = 'auto' | 'surface' | 'orbit';
+export type SpeedFrame = 'auto' | 'surface' | 'orbit' | 'target';
+/** A world, or the id of another ship. */
+export type Target = BodyId | number;
+
+/** Everything in space that is not being flown: the clock and the parked ships. */
+export interface World { time: number; ships: SavedVessel[]; ids: number }
+export const newWorld = (): World => ({ time: 0, ships: [], ids: 1000 });
+/** One launch window a day, first light at the pad. */
+const DAY = 21_600;
 
 export type SimEvent =
   | { kind: 'ignite' | 'flameout' | 'decouple' | 'chute' | 'chuteOpen' | 'chuteLost' | 'legs' | 'touchdown' | 'splash'; pos: V3; size: number }
@@ -37,7 +48,12 @@ export type SimEvent =
   | { kind: 'warpDown'; why: string }
   | { kind: 'landed'; body: BodyId; water: boolean }
   | { kind: 'lost'; why: string }
-  | { kind: 'broke' };
+  | { kind: 'broke' }
+  /** something worth telling the player */
+  | { kind: 'note'; text: string }
+  | { kind: 'dock'; pos: V3; a: string; b: string }
+  | { kind: 'undock'; pos: V3; name: string }
+  | { kind: 'bump'; pos: V3; size: number };
 
 export interface FlightLog {
   maxAlt: number;
@@ -52,9 +68,22 @@ export interface FlightLog {
   homeFromCinder: boolean;
   maxSpeed: number;
   maxG: number;
+  /** everything else worth remembering, counted by name: `dock`, `dock.cinder`, `flag.wisp`... */
+  did: Record<string, number>;
 }
 
-const newLog = (): FlightLog => ({ maxAlt: 0, space: false, orbited: false, passed: {}, landed: {}, home: false, homeFromCinder: false, maxSpeed: 0, maxG: 0 });
+export const newLog = (): FlightLog => ({ maxAlt: 0, space: false, orbited: false, passed: {}, landed: {}, home: false, homeFromCinder: false, maxSpeed: 0, maxG: 0, did: {} });
+
+/** Two ships that joined up share what they have been through. */
+export function mergeLogs(a: FlightLog, b: FlightLog): FlightLog {
+  const out: FlightLog = {
+    ...a, maxAlt: Math.max(a.maxAlt, b.maxAlt), space: a.space || b.space, orbited: a.orbited || b.orbited, landed: { ...b.landed, ...a.landed }, passed: { ...a.passed },
+    home: a.home || b.home, homeFromCinder: a.homeFromCinder || b.homeFromCinder, maxSpeed: Math.max(a.maxSpeed, b.maxSpeed), maxG: Math.max(a.maxG, b.maxG), did: { ...a.did },
+  };
+  for (const [k, v] of Object.entries(b.passed) as [BodyId, number][]) out.passed[k] = Math.min(v, out.passed[k] ?? Infinity);
+  for (const [k, v] of Object.entries(b.did)) out.did[k] = Math.max(v, out.did[k] ?? 0);
+  return out;
+}
 
 export interface Control {
   pitch: number;
@@ -62,27 +91,66 @@ export interface Control {
   roll: number;
   throttle: number;
   hold: Hold;
+  /** small-thruster push along the ship's own axes, -1..1 */
+  slide: V3;
 }
 
 export type SavedVessel = Parameters<typeof reviveVessel>[0];
 export interface SimSave {
   version: 1; time: number; ship: SavedVessel; debris: SavedVessel[]; ctl: Control; speedFrame: SpeedFrame; nodes: ManeuverNode[];
-  target: BodyId | null; log: FlightLog; over: string | null; launched: number | null; design: Design | null; cost: number;
+  target: Target | null; log: FlightLog; over: string | null; launched: number | null; design: Design | null; cost: number;
   holdQ: Quat; holdDir: V3; rails: { mu: number; r0: V3; v0: V3; t0: number } | null;
   ids: number; extTau: V3; steering: boolean; restClock: number; grounded: boolean;
+  fleet?: SavedVessel[]; flight?: number; auto?: AutoState | null; shy?: number[];
 }
 
 interface Forces { f: V3; tau: V3 }
+
+const strip = (v: Vessel): SavedVessel => ({
+  id: v.id, name: v.name, parts: v.parts, stages: v.stages, body: v.body, pos: v.pos, vel: v.vel, q: v.q, w: v.w,
+  legsDown: v.legsDown, rest: v.rest, debris: v.debris, age: v.age, ctl: v.ctl, meta: v.meta, at: v.at,
+});
+
+/** Parked where the next rocket has to stand. */
+const onPad = (v: { body: BodyId; rest: Vessel['rest'] }): boolean =>
+  v.body === 'tessel' && !!v.rest && len(sub(v.rest.pos, scale(SITE_DIR, len(v.rest.pos)))) < 60;
+
+/** Spheres that stand in for a ship's shape in a collision, inertial axes about the current body. */
+function balls(v: Vessel): { p: V3; r: number; part: VPart }[] {
+  const out: { p: V3; r: number; part: VPart }[] = [];
+  for (const p of v.parts) {
+    const d = pdef(p);
+    if (d.fin || d.strut && !d.nodes.length || d.dock) continue;
+    const r = Math.max(0.12, Math.min(d.r, Math.max(d.r * 0.5, d.h / 2)));
+    const n = Math.max(1, Math.ceil(d.h / (r * 1.4)));
+    const wide = d.r > r * 1.3;
+    for (let i = 0; i < n; i++) {
+      const y = n === 1 ? 0 : -d.h / 2 + r * 0.8 + ((d.h - r * 1.6) * i) / (n - 1);
+      if (wide) for (let k = 0; k < 6; k++) out.push({ p: at(v, p, v3(Math.cos(k * 1.0472) * (d.r - r), y, Math.sin(k * 1.0472) * (d.r - r))), r, part: p });
+      out.push({ p: at(v, p, v3(0, y, 0)), r, part: p });
+    }
+  }
+  return out;
+}
+const at = (v: Vessel, p: VPart, o: V3): V3 => add(v.pos, qrot(v.q, sub(add(p.pos, partRot(p, o)), v.com)));
 
 export class Sim {
   time = 0;
   ship: Vessel;
   debris: Vessel[] = [];
-  ctl: Control = { pitch: 0, yaw: 0, roll: 0, throttle: 0, hold: 'stability' };
+  ctl: Control = { pitch: 0, yaw: 0, roll: 0, throttle: 0, hold: 'stability', slide: v3() };
   speedFrame: SpeedFrame = 'auto';
   warp = 0;
   nodes: ManeuverNode[] = [];
-  target: BodyId | null = null;
+  target: Target | null = null;
+  /** ships that are parked while this one is flown */
+  fleet: Vessel[] = [];
+  /** number of the launch this ship came from */
+  flight = 0;
+  auto: AutoState | null = null;
+  /** ships just let go of: their ports stay shut until there is some distance */
+  private shy = new Set<number>();
+  private tracks = new WeakMap<Vessel, { o: Orbit; ev: PathEvent | null; until: number }>();
   log: FlightLog = newLog();
   events: SimEvent[] = [];
   over: string | null = null;
@@ -120,9 +188,14 @@ export class Sim {
   }
 
   /** Put a design on the pad, resting on its lowest parts and facing east. */
-  static launch(d: Design): Sim {
+  static launch(d: Design, world: World = newWorld()): Sim {
     const v = vesselFromDesign(d);
     const s = new Sim(v);
+    s.time = Math.ceil(world.time / DAY - 1e-9) * DAY;
+    s.ids = Math.max(world.ids, 1000, ...d.parts.map((p) => p.id));
+    v.id = s.nextId();
+    s.fleet = world.ships.map(reviveVessel).filter((x) => !onPad(x));
+    s.moveFleet(s.time);
     s.design = JSON.parse(JSON.stringify(d)) as Design;
     const b = BODIES.tessel;
     let low = Infinity;
@@ -135,6 +208,352 @@ export class Sim {
     s.applyRest(v);
     s.holdQ = { ...v.q };
     return s;
+  }
+
+  /** Carry on with a ship that was left in space or on the ground. */
+  static board(world: World, id: number): Sim | null {
+    const list = world.ships.map(reviveVessel);
+    const v = list.find((x) => x.id === id);
+    if (!v || !v.parts.some((p) => PART[p.type].command)) return null;
+    const s = new Sim(v);
+    s.time = world.time;
+    s.ids = world.ids;
+    s.fleet = list.filter((x) => x !== v);
+    s.adopt(v);
+    if (v.rest) s.applyRest(v);
+    return s;
+  }
+
+  /** The world as it is now, with the ship being flown parked among the others. */
+  world(keepShip = true): World {
+    const ships = this.fleet.map(strip);
+    if (keepShip && this.ship.parts.length && !this.over && !this.unsafe()) ships.push({ ...strip(this.ship), at: this.time, w: v3(), meta: this.meta() });
+    return JSON.parse(JSON.stringify({ time: this.time, ships, ids: this.ids })) as World;
+  }
+
+  private meta(): ShipMeta { return { log: this.log, launched: this.launched, flight: this.flight, nodes: this.nodes }; }
+
+  /** Take the controls of a ship: its log, plans and history come with it. */
+  private adopt(v: Vessel): void {
+    this.ship = v;
+    const m = v.meta;
+    this.log = m ? m.log : newLog();
+    this.log.did ??= {};
+    this.launched = m ? m.launched : this.time;
+    this.flight = m ? m.flight : 0;
+    this.nodes = m ? m.nodes.filter((n) => n.t > this.time) : [];
+    delete v.meta;
+    delete v.at;
+    this.ctl = { pitch: 0, yaw: 0, roll: 0, throttle: 0, hold: 'stability', slide: v3() };
+    this.auto = null;
+    this.over = null;
+    this.warp = 0;
+    this.rails = null;
+    this.stop = null;
+    this.speedFrame = 'auto';
+    this.steering = false;
+    this.grounded = false;
+    this.restClock = 0;
+    this.extTau = v3();
+    this.holdQ = { ...v.q };
+    if (this.target === v.id) this.target = null;
+  }
+
+  /** Why the ship being flown cannot be left alone right now, or null when it can. */
+  unsafe(): string | null {
+    const v = this.ship;
+    if (v.rest) return null;
+    const b = this.body;
+    if (this.thrusting()) return 'Shut the engine down first';
+    if (b.atmo && this.altitude < b.atmo.top) return 'Not while the ship is in the air';
+    const el = this.orbit().el;
+    if (el.rp < b.radius + (b.atmo ? b.atmo.top : b.maxTerrain)) return `This ship is still falling toward ${b.name}`;
+    return null;
+  }
+
+  /** Fly another ship. Returns why not, or null on success. */
+  switchTo(id: number): string | null {
+    const v = this.fleet.find((x) => x.id === id);
+    if (!v) return 'That ship is gone';
+    if (!v.parts.some((p) => PART[p.type].command)) return `${v.name} has no pod or probe core to fly it from`;
+    const old = this.ship;
+    if (old.parts.length && !this.over) {
+      const why = this.unsafe();
+      if (why) return why;
+      old.meta = this.meta();
+      old.at = this.time;
+      old.w = v3();
+      this.fleet.push(old);
+    }
+    this.fleet = this.fleet.filter((x) => x !== v);
+    const away = v.body !== old.body || len(sub(v.pos, old.pos)) > 20_000;
+    if (away) this.debris = [];
+    this.adopt(v);
+    if (v.rest) this.applyRest(v);
+    return null;
+  }
+
+  /** Move every parked ship to where it is at time `t`. */
+  private moveFleet(t: number): void {
+    let gone: Vessel[] | null = null;
+    for (const v of this.fleet) {
+      if (v.rest) {
+        const b = BODIES[v.body];
+        v.pos = toInertial(b, v.rest.pos, t);
+        v.vel = surfaceVel(b, v.pos);
+        v.q = qnorm(qmul(spinQuat(b, t), v.rest.q));
+        v.at = t;
+        continue;
+      }
+      for (let i = 0; i < 500; i++) {
+        const b = BODIES[v.body];
+        let k = this.tracks.get(v);
+        if (!k || t > k.until) {
+          const o = k?.o ?? new Orbit(b.mu, v.pos, v.vel, v.at ?? this.time);
+          const horizon = Math.max(Number.isFinite(o.el.period) ? o.el.period : 2e6, 60_000);
+          const from = k ? k.until : o.t0;
+          const safe = b.parent ? o.el.ra < b.soi : MOONS.every((m) => o.el.ra < m.orbitRadius - m.soi);
+          k = safe ? { o, ev: null, until: Infinity } : { o, ev: nextSoiChange(o, b, from, horizon), until: from + horizon * 0.9 };
+          this.tracks.set(v, k);
+          if (t > k.until && !(k.ev && k.ev.t <= k.until)) continue;
+        }
+        if (k.ev && k.ev.t <= t) {
+          const s = changeFrame(k.o.stateAt(k.ev.t), b, BODIES[k.ev.body], k.ev.t);
+          const to = BODIES[k.ev.body];
+          v.pos = s.r;
+          v.vel = s.v;
+          v.body = to.id;
+          v.at = k.ev.t;
+          this.tracks.delete(v);
+          if (new Orbit(to.mu, s.r, s.v, v.at).el.rp < to.radius + (to.atmo ? to.atmo.top * 0.7 : to.maxTerrain)) { (gone ??= []).push(v); break; }
+          continue;
+        }
+        const s = k.o.stateAt(t);
+        v.pos = s.r;
+        v.vel = s.v;
+        v.at = t;
+        break;
+      }
+    }
+    if (gone) {
+      this.fleet = this.fleet.filter((v) => !gone!.includes(v));
+      for (const v of gone) this.events.push({ kind: 'note', text: `${v.name} drifted into ${BODIES[v.body].name} and was lost.` });
+    }
+  }
+  /** Something pushed a parked ship: follow its new path from here. */
+  private nudged(v: Vessel): void { this.tracks.delete(v); v.at = this.time; }
+
+  targetShip(): Vessel | null {
+    return typeof this.target === 'number' ? this.fleet.find((v) => v.id === this.target) ?? null : null;
+  }
+  /** The target ship when it is around the same world, near enough for relative speed to mean something. */
+  nearTarget(range = 60_000): Vessel | null {
+    const t = this.targetShip();
+    return t && t.body === this.ship.body && len(sub(t.pos, this.ship.pos)) < range ? t : null;
+  }
+
+  // ---- small thrusters and docking -------------------------------------------------------------
+
+  /** Newtons the small thrusters can give, zero without propellant. */
+  rcsForce(): number {
+    let F = 0;
+    let fuel = false;
+    for (const p of this.ship.parts) {
+      const d = PART[p.type];
+      F += d.rcs ?? 0;
+      if (p.fuel > 1e-6 && !d.engine?.solid) fuel = true;
+    }
+    return fuel ? F : 0;
+  }
+  puffing(): boolean {
+    const s = this.ctl.slide;
+    return (s.x !== 0 || s.y !== 0 || s.z !== 0) && this.controllable() && this.rcsForce() > 0;
+  }
+
+  startAuto(mode: AutoMode): string | null {
+    const why = autoBlock(this, mode);
+    if (why) return why;
+    this.warp = 0;
+    this.auto = { mode, say: '' };
+    if (mode !== 'node') this.speedFrame = 'target';
+    return null;
+  }
+  stopAuto(): void {
+    if (!this.auto) return;
+    this.auto = null;
+    this.ctl.throttle = 0;
+    this.ctl.slide = v3();
+    this.setHold('stability');
+  }
+
+  /** Join up when two open ports meet gently and face to face. */
+  private tryDock(): void {
+    const v = this.ship;
+    let mine: DockFace[] | null = null;
+    for (const t of this.fleet) {
+      if (t.body !== v.body) continue;
+      const d = len(sub(t.pos, v.pos));
+      if (this.shy.has(t.id)) {
+        if (d > v.size + t.size + 3) this.shy.delete(t.id);
+        else if (!this.portsApart(t, 1.6)) continue;
+        else this.shy.delete(t.id);
+      }
+      if (d > v.size + t.size + 3) continue;
+      mine ??= dockFaces(v);
+      if (!mine.length) return;
+      for (const b of dockFaces(t)) {
+        const bp = add(t.pos, qrot(t.q, sub(b.pos, t.com)));
+        const bd = qrot(t.q, b.dir);
+        for (const a of mine) {
+          const ap = add(v.pos, qrot(v.q, sub(a.pos, v.com)));
+          const gap = sub(ap, bp);
+          if (len(gap) > 0.45 || dot(qrot(v.q, a.dir), bd) > -0.94) continue;
+          if (len(sub(v.vel, t.vel)) > 2) continue;
+          return this.dock(t, a, b, ap);
+        }
+      }
+    }
+  }
+  private portsApart(t: Vessel, min: number): boolean {
+    for (const b of dockFaces(t)) for (const a of dockFaces(this.ship)) {
+      if (len(sub(add(this.ship.pos, qrot(this.ship.q, sub(a.pos, this.ship.com))), add(t.pos, qrot(t.q, sub(b.pos, t.com))))) < min) return false;
+    }
+    return true;
+  }
+
+  private dock(t: Vessel, a: DockFace, b: DockFace, at: V3): void {
+    const v = this.ship;
+    const names = [v.name, t.name];
+    const theirs = t.meta;
+    this.fleet = this.fleet.filter((x) => x !== t);
+    // The bigger ship keeps its name, so a station stays a station.
+    const bigger = t.mass > v.mass;
+    joinVessels(v, a, t, b, this.nextId);
+    if (bigger) v.name = names[1];
+    if (theirs) {
+      theirs.log.did ??= {};
+      this.log = mergeLogs(this.log, theirs.log);
+    }
+    this.count('dock');
+    this.count(`dock.${v.body}`);
+    if (this.target === t.id) this.target = null;
+    this.auto = null;
+    this.ctl.slide = v3();
+    this.ctl.throttle = 0;
+    this.speedFrame = 'auto';
+    this.rails = null;
+    this.stop = null;
+    this.setHold('stability');
+    this.events.push({ kind: 'dock', pos: at, a: names[0], b: names[1] });
+  }
+
+  /** Let go of whatever is docked at the joint of part `child`. */
+  undock(child: number): Vessel | null {
+    const v = this.ship;
+    const p = v.parts.find((x) => x.id === child);
+    if (!p || p.parent === null || this.over) return null;
+    const j = p.joint;
+    const up = v.parts.find((x) => x.id === p.parent)!;
+    const out = partRot(p, j.kind === 'dock' && j.cn === 'side' ? v3(1, 0, 0) : v3(0, (j.kind === 'dock' || j.kind === 'stack') && j.cn === 'top' ? 1 : -1, 0));
+    const face = add(p.pos, scale(out, j.kind === 'dock' && j.cn === 'side' ? pdef(p).r : pdef(p).h / 2));
+    const at = add(v.pos, qrot(v.q, sub(face, v.com)));
+    const dir = qrot(v.q, out);
+    const names = j.kind === 'dock' ? [j.a, j.b] : [v.name, v.name];
+    const { main, pieces } = splitVessel(v, new Set([child]), this.nextId);
+    this.ship = main;
+    const other = pieces[0];
+    if (!other) return null;
+    const mineIsParent = main.parts.some((x) => x.id === up.id);
+    main.name = names[mineIsParent ? 0 : 1];
+    other.name = names[mineIsParent ? 1 : 0];
+    if (other.name === main.name) other.name = this.freeName(main.name);
+    other.debris = false;
+    // Springs in the port push the two apart.
+    const push = Math.min(main.mass, other.mass) * 0.35;
+    const sg = mineIsParent ? 1 : -1;
+    main.vel = addS(main.vel, dir, (push * sg) / main.mass);
+    other.vel = addS(other.vel, dir, (-push * sg) / other.mass);
+    main.rest = other.rest = null;
+    other.meta = JSON.parse(JSON.stringify({ ...this.meta(), nodes: [] })) as ShipMeta;
+    other.at = this.time;
+    other.w = v3();
+    this.fleet.push(other);
+    this.shy.add(other.id);
+    this.rails = null;
+    this.stop = null;
+    this.warp = 0;
+    this.holdQ = { ...main.q };
+    this.target = other.id;
+    this.count('undock');
+    this.events.push({ kind: 'undock', pos: at, name: other.name });
+    return other;
+  }
+  private freeName(base: string): string {
+    const root = base.replace(/ \d+$/, '');
+    const used = new Set([this.ship.name, ...this.fleet.map((v) => v.name)]);
+    let n = 2;
+    while (used.has(`${root} ${n}`)) n++;
+    return `${root} ${n}`;
+  }
+  count(key: string, by = 1): void { this.log.did[key] = (this.log.did[key] ?? 0) + by; }
+
+  /** Ships are made of balls strung along their parts, which is close enough for a bump. */
+  private bumps(dt: number): void {
+    const v = this.ship;
+    for (const t of this.fleet) {
+      if (t.body !== v.body || len(sub(t.pos, v.pos)) > v.size + t.size + 2) continue;
+      let deep = 0;
+      let best = -Infinity;
+      const drift = sub(v.vel, t.vel);
+      let hit: { n: V3; p: V3; a: VPart; b: VPart } | null = null;
+      const A = balls(v);
+      const B = balls(t);
+      for (const x of A) for (const y of B) {
+        const d = sub(x.p, y.p);
+        const l = len(d);
+        const over = x.r + y.r - l;
+        if (over <= 0 || l < 1e-6) continue;
+        const n = scale(d, 1 / l);
+        // The pair that is closing fastest met first; depth settles it for ships that just lean on each other.
+        const score = over + Math.max(0, -dot(drift, n)) * 0.2;
+        if (score <= best) continue;
+        best = score;
+        deep = over;
+        hit = { n, p: addS(y.p, n, y.r - over / 2), a: x.part, b: y.part };
+      }
+      if (!hit || deep < 0.02) continue;
+      const { n, p } = hit;
+      const ra = sub(p, v.pos);
+      const rel = sub(add(v.vel, cross(qrot(v.q, v.w), ra)), t.vel);
+      const vn = dot(rel, n);
+      const wa = cross(qrot(v.q, symMul(v.invInertia, qrotInv(v.q, cross(ra, n)))), ra);
+      const heavy = t.rest ? 0 : 1 / t.mass;
+      if (vn < 0) {
+        const speed = -vn;
+        const j = (speed * 1.15) / (1 / v.mass + heavy + dot(wa, n));
+        v.vel = addS(v.vel, n, j / v.mass);
+        v.w = addS(v.w, symMul(v.invInertia, qrotInv(v.q, cross(ra, n))), j);
+        t.vel = addS(t.vel, n, -j * heavy);
+        this.nudged(t);
+        if (speed > 0.25) this.events.push({ kind: 'bump', pos: p, size: speed });
+        const strong = Math.min(pdef(hit.a).tol, pdef(hit.b).tol);
+        if (speed > strong) {
+          this.destroy(v, [hit.a], 'hit another ship');
+          this.wreck(t, hit.b);
+          return;
+        }
+      }
+      const slip = Math.min(deep, 2 * dt);
+      v.pos = addS(v.pos, n, slip);
+      this.rails = null;
+    }
+  }
+  /** Damage to a parked ship. */
+  private wreck(t: Vessel, p: VPart): void {
+    this.fleet = this.fleet.filter((x) => x !== t);
+    this.destroy(t, [p], 'was hit');
+    if (t.parts.length) this.fleet.push(t);
+    this.nudged(t);
   }
 
   nextId = (): number => ++this.ids;
@@ -157,7 +576,7 @@ export class Sim {
   }
 
   usesSurfaceFrame(): boolean {
-    if (this.speedFrame !== 'auto') return this.speedFrame === 'surface';
+    if (this.speedFrame !== 'auto') return this.speedFrame === 'surface' || (this.speedFrame === 'target' && !this.nearTarget() && this.altitude < (this.body.atmo ? 36_000 : 9_000));
     return this.altitude < (this.body.atmo ? 36_000 : 9_000);
   }
 
@@ -206,8 +625,8 @@ export class Sim {
         if (c === null) continue;
         cut.add(c);
         const radial = d.decoupler === 'radial';
-        const dir = radial ? { x: Math.cos(p.yaw), y: 0, z: -Math.sin(p.yaw) } : v3(0, -1, 0);
-        const face = radial ? p.pos : add(p.pos, v3(0, d.h / 2, 0));
+        const dir = partRot(p, radial ? v3(1, 0, 0) : v3(0, -1, 0));
+        const face = radial ? p.pos : add(p.pos, partRot(p, v3(0, d.h / 2, 0)));
         kicks.push({ at: addS(v.pos, qrot(v.q, sub(face, v.com)), 1), dir: qrot(v.q, dir), imp: d.eject ?? 0, keepId: p.id });
         this.events.push({ kind: 'decouple', pos: this.partPos(v, p), size: d.r });
       }
@@ -235,7 +654,24 @@ export class Sim {
   }
 
   private addDebris(list: Vessel[]): void {
-    this.debris.push(...list);
+    for (const v of list) {
+      // Anything that can still be flown becomes a ship of its own.
+      const b = BODIES[v.body];
+      if (v.parts.some((p) => PART[p.type].command) && this.launched !== null && (!b.atmo || len(v.pos) - b.radius > b.atmo.top)) {
+        const o = new Orbit(b.mu, v.pos, v.vel, this.time);
+        if (v.rest || o.el.rp > b.radius + (b.atmo ? b.atmo.top : b.maxTerrain)) {
+          v.name = this.freeName(this.ship.name);
+          v.debris = false;
+          v.at = this.time;
+          v.w = v3();
+          v.meta = JSON.parse(JSON.stringify({ ...this.meta(), nodes: [] })) as ShipMeta;
+          this.fleet.push(v);
+          this.shy.add(v.id);
+          continue;
+        }
+      }
+      this.debris.push(v);
+    }
   }
 
   private impulse(v: Vessel, at: V3, j: V3): void {
@@ -269,7 +705,8 @@ export class Sim {
     if (this.over) return 'Flight has ended';
     if (v.rest) return 'Warp works only while coasting in space';
     if (this.body.atmo && this.altitude < this.body.atmo.top) return 'No time warp inside the atmosphere';
-    if (this.thrusting()) return 'No time warp under thrust';
+    if (this.thrusting() || this.puffing()) return 'No time warp under thrust';
+    if (this.auto && this.auto.mode !== 'node') return 'No time warp while the autopilot is working';
     if (!this.canCoast(v, DT * 2)) return 'Too close to the ground for time warp';
     return null;
   }
@@ -285,7 +722,7 @@ export class Sim {
   }
 
   thrusting(): boolean {
-    return this.ship.parts.some((p) => p.lit && (PART[p.type].engine!.solid ? p.fuel > 0 : this.ctl.throttle > 0 && this.hasFuel(this.ship, p)));
+    return this.ship.parts.some((p) => p.lit && !p.off && (PART[p.type].engine!.solid ? p.fuel > 0 : this.ctl.throttle > 0 && this.hasFuel(this.ship, p)));
   }
 
   hasFuel(v: Vessel, p: VPart): boolean {
@@ -355,6 +792,7 @@ export class Sim {
       d.vel = s.v;
       return d.body === v.body && len(sub(d.pos, v.pos)) < 60_000;
     });
+    this.moveFleet(this.time + dt);
     for (const p of v.parts) p.temp += (290 - p.temp) * (1 - Math.exp(-dt / 240));
     this.time += dt;
     if (this.ctl.hold !== 'off' && this.ctl.hold !== 'stability') this.snapToHold();
@@ -422,8 +860,9 @@ export class Sim {
   }
 
   step(dt = DT): void {
+    if (this.auto) runAuto(this, dt);
     const v = this.ship;
-    if (v.rest && (this.thrusting() || (!this.over && (this.ctl.pitch || this.ctl.yaw || this.ctl.roll) && this.launched !== null && v.rest.water === false && this.controllable()))) this.wake();
+    if (v.rest && (this.thrusting() || (this.puffing() && this.launched !== null) || (!this.over && (this.ctl.pitch || this.ctl.yaw || this.ctl.roll) && this.launched !== null && v.rest.water === false && this.controllable()))) this.wake();
     this.advanceMechanisms(v, dt);
     if (v.rest) {
       this.applyRest(v, dt);
@@ -434,7 +873,7 @@ export class Sim {
       this.mach = 0;
       this.coolDown(v, dt);
       this.rails = null;
-    } else if (!this.thrusting() && this.canCoast(v, dt)) {
+    } else if (!this.thrusting() && !this.puffing() && this.canCoast(v, dt)) {
       this.coast(v, dt);
       this.spin(v, dt, this.controlTorque(v, dt, 0, 0));
       this.gForce = 0;
@@ -456,6 +895,13 @@ export class Sim {
     }
     this.debris = keep.slice(-16);
     this.time += dt;
+    if (this.fleet.length) {
+      this.moveFleet(this.time);
+      if (!this.over && this.ship.parts.length) {
+        this.tryDock();
+        this.bumps(dt);
+      }
+    }
     this.heat = this.hottest();
     this.track();
   }
@@ -514,7 +960,8 @@ export class Sim {
   holdVector(h: Hold = this.ctl.hold): V3 | null {
     const v = this.ship;
     const s: StateVec = { r: v.pos, v: v.vel };
-    const vel = this.usesSurfaceFrame() ? this.surfaceVelocity() : v.vel;
+    const near = this.speedFrame === 'target' ? this.nearTarget() : null;
+    const vel = near ? sub(v.vel, near.vel) : this.usesSurfaceFrame() ? this.surfaceVelocity() : v.vel;
     const moving = len(vel) > 0.5;
     const ax = orbitAxes({ r: s.r, v: moving ? vel : v.vel });
     switch (h) {
@@ -533,8 +980,24 @@ export class Sim {
         return len(d) > scrap ? norm(d) : null;
       }
       case 'custom': return norm(this.holdDir);
+      case 'target':
+      case 'antitarget': {
+        const to = this.targetVector();
+        return to ? norm(h === 'target' ? to : neg(to)) : null;
+      }
       default: return null;
     }
+  }
+
+  /** From the ship to its target, inertial axes. */
+  targetVector(): V3 | null {
+    if (this.target === null) return null;
+    const me = add(bodyState(this.body, this.time).r, this.ship.pos);
+    if (typeof this.target === 'number') {
+      const t = this.targetShip();
+      return t && sub(add(bodyState(BODIES[t.body], this.time).r, t.pos), me);
+    }
+    return this.target === this.ship.body ? neg(this.ship.pos) : sub(bodyState(BODIES[this.target], this.time).r, me);
   }
 
   /** Remaining burn vector of a node, inertial axes. */
@@ -574,6 +1037,10 @@ export class Sim {
       const dir = this.holdVector();
       if (this.grounded && !busy) {
         this.holdQ = { ...v.q };
+      } else if (this.ctl.hold === 'pose') {
+        const e = qmul(qconj(v.q), this.holdQ);
+        const sg = e.w < 0 ? -2 : 2;
+        err = v3(e.x * sg, e.y * sg, e.z * sg);
       } else if (dir && this.ctl.hold !== 'stability') {
         const d = qrotInv(v.q, dir);
         const ax = cross(nose, d);
@@ -630,7 +1097,7 @@ export class Sim {
     let gr = 0;
     for (const p of v.parts) {
       const e = PART[p.type].engine;
-      if (!e || !p.lit) continue;
+      if (!e || !p.lit || p.off) continue;
       const k = e.solid ? 1 : throttle;
       if (k <= 0) continue;
       const tanks = v.fuelGroups.get(p.id) ?? [];
@@ -690,6 +1157,18 @@ export class Sim {
       F = add(F, f);
       tau = add(tau, cross(x.arm, f));
       thrust += x.T;
+    }
+    if (active && this.puffing()) {
+      // The small thrusters sit all round the hull, so they push without turning the ship.
+      const R = this.rcsForce();
+      const s = this.ctl.slide;
+      const p = v3(clamp(s.x, -1, 1) * R, clamp(s.y, -1, 1) * R, clamp(s.z, -1, 1) * R);
+      F = add(F, p);
+      const tanks = v.parts.filter((x) => x.fuel > 0 && !PART[x.type].engine?.solid);
+      const have = tanks.reduce((n, x) => n + x.fuel, 0);
+      const use = ((Math.abs(p.x) + Math.abs(p.y) + Math.abs(p.z)) / (240 * G0)) * dt;
+      for (const x of tanks) x.fuel *= Math.max(0, 1 - use / have);
+      burnt = true;
     }
     const thrustW = qrot(v.q, F);
 
@@ -761,7 +1240,7 @@ export class Sim {
     if (b.parent) {
       if (len(v.pos) > b.soi * 1.0002) this.switchBody(v, BODIES[b.parent], at);
     } else {
-      for (const m of [BODIES.cinder, BODIES.wisp]) {
+      for (const m of MOONS) {
         if (len(sub(v.pos, bodyState(m, at).r)) < m.soi * 0.9998) this.switchBody(v, m, at);
       }
     }
@@ -1014,10 +1493,7 @@ export class Sim {
     const out: { arm: V3; part: VPart; foot: boolean }[] = [];
     for (const a of v.aero) {
       if (a.def.leg && a.part.leg > 0.05) {
-        const f = legFoot(a.def, a.part.leg);
-        const c = Math.cos(a.part.yaw);
-        const s = Math.sin(a.part.yaw);
-        out.push({ arm: qrot(v.q, sub(v3(a.part.pos.x + f.x * c, a.part.pos.y + f.y, a.part.pos.z - f.x * s), v.com)), part: a.part, foot: a.part.leg > 0.9 });
+        out.push({ arm: qrot(v.q, sub(add(a.part.pos, partRot(a.part, legFoot(a.def, a.part.leg))), v.com)), part: a.part, foot: a.part.leg > 0.9 });
       }
       for (const p of a.points) out.push({ arm: qrot(v.q, sub(p, v.com)), part: a.part, foot: false });
     }
@@ -1217,16 +1693,13 @@ export class Sim {
     // Start both the live flight and the copy from the same internal clock so they stay in step.
     this.exposeTick = 0;
     this.burnCache.key = '';
-    const strip = (v: Vessel): SavedVessel => ({
-      id: v.id, name: v.name, parts: v.parts, stages: v.stages, body: v.body, pos: v.pos, vel: v.vel, q: v.q, w: v.w,
-      legsDown: v.legsDown, rest: v.rest, debris: v.debris, age: v.age,
-    });
     const o = this.rails;
     return JSON.parse(JSON.stringify({
       version: 1, time: this.time, ship: strip(this.ship), debris: this.debris.map(strip), ctl: this.ctl, speedFrame: this.speedFrame,
       nodes: this.nodes, target: this.target, log: this.log, over: this.over, launched: this.launched, design: this.design, cost: this.cost,
       holdQ: this.holdQ, holdDir: this.holdDir, rails: o ? { mu: o.mu, r0: o.r0, v0: o.v0, t0: o.t0 } : null,
       ids: this.ids, extTau: this.extTau, steering: this.steering, restClock: this.restClock, grounded: this.grounded,
+      fleet: this.fleet.map(strip), flight: this.flight, auto: this.auto, shy: [...this.shy],
     })) as SimSave;
   }
 
@@ -1236,7 +1709,7 @@ export class Sim {
     const bad = (): never => { throw new Error('This save is damaged or from another version.'); };
     if (!d || typeof d !== 'object' || d.version !== 1 || typeof d.time !== 'number' || !d.ship || !Array.isArray(d.ship.parts)) bad();
     const okVec = (v: V3): boolean => !!v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
-    for (const v of [d.ship, ...(d.debris ?? [])]) {
+    for (const v of [d.ship, ...(d.debris ?? []), ...(d.fleet ?? [])]) {
       if (!Object.hasOwn(BODIES, v.body) || !okVec(v.pos) || !okVec(v.vel) || !okVec(v.w) || !okVec(v.q)) bad();
       for (const p of v.parts) if (!Object.hasOwn(PART, p.type) || !okVec(p.pos) || !Number.isFinite(p.fuel)) bad();
     }
@@ -1245,11 +1718,15 @@ export class Sim {
     const s = new Sim(reviveVessel(c.ship));
     s.debris = c.debris.map(reviveVessel);
     s.time = c.time;
-    s.ctl = c.ctl;
+    s.ctl = { ...c.ctl, slide: c.ctl.slide ?? v3() };
     s.speedFrame = c.speedFrame;
     s.nodes = c.nodes;
     s.target = c.target;
-    s.log = c.log;
+    s.log = { ...newLog(), ...c.log };
+    s.fleet = (c.fleet ?? []).map(reviveVessel);
+    s.flight = c.flight ?? 0;
+    s.auto = c.auto ?? null;
+    s.shy = new Set(c.shy ?? []);
     s.over = c.over;
     s.launched = c.launched;
     s.design = c.design;

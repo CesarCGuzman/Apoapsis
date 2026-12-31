@@ -23,7 +23,7 @@ export interface StageStat {
 
 export interface BurnPhase { m0: number; m1: number; mdot: number; veVac: number; time: number }
 
-type Lite = Pick<VPart, 'id' | 'type' | 'parent' | 'joint' | 'fuel' | 'ablator' | 'lit'>;
+type Lite = Pick<VPart, 'id' | 'type' | 'parent' | 'joint' | 'fuel' | 'ablator' | 'lit' | 'off'>;
 
 const flow = (type: string): number => {
   const e = PART[type].engine!;
@@ -82,7 +82,7 @@ export function stageStats(partsIn: Lite[], stagesIn: number[][], g: number, pre
     const goes = dropped(next);
     const left = (p: Lite): number => (groups.get(p.id) ?? []).reduce((s, t) => s + t.fuel, 0);
     for (let guard = 0; guard < 60; guard++) {
-      const active = parts.filter((p) => p.lit && PART[p.type].engine && left(p) > 1e-6);
+      const active = parts.filter((p) => p.lit && !p.off && PART[p.type].engine && left(p) > 1e-6);
       if (!active.length) break;
       // The next stage is due once the engines it throws away have run dry.
       if (guard > 0 && goes.size && parts.some((p) => p.lit && goes.has(p.id)) && !active.some((p) => goes.has(p.id))) break;

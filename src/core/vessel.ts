@@ -1,8 +1,10 @@
 /** A vessel in flight: one rigid body assembled from parts. */
 import type { BodyId } from './bodies';
-import { Design, Joint, components, controlPart, neighbourAt, severs } from './design';
+import { Design, DockNode, Joint, components, controlPart, neighbourAt, severs } from './design';
 import { PART, PartDef } from './parts';
-import { Quat, Sym3, V3, add, addS, cross, qrot, quat, rotY, sub, symInv, v3 } from './vec';
+import type { FlightLog } from './sim';
+import type { ManeuverNode } from './trajectory';
+import { Quat, Sym3, V3, add, addS, cross, qbetween, qconj, qmul, qnorm, qrot, qrotInv, quat, rotY, scale, sub, symInv, symMul, v3 } from './vec';
 
 export type ChuteState = 'stowed' | 'armed' | 'reefed' | 'open' | 'gone';
 
@@ -24,7 +26,20 @@ export interface VPart {
   leg: number;
   /** metres a leg's shock absorber is pushed in */
   squash: number;
+  /** how the part is turned when it joined by docking; it then points some other way than the ship's nose */
+  fq?: Quat;
+  /** an engine kept quiet while docked, because it would push the wrong way */
+  off?: boolean;
 }
+
+/** Turn a direction or offset from the part's own frame into the vessel frame. */
+export const partRot = (p: VPart, v: V3): V3 => (p.fq ? qrot(p.fq, rotY(v, p.yaw)) : rotY(v, p.yaw));
+const UP = v3(0, 1, 0);
+/** Which way the part's top points, vessel frame. */
+export const partUp = (p: VPart): V3 => (p.fq ? qrot(p.fq, UP) : UP);
+
+/** What a ship remembers while the player flies another one. */
+export interface ShipMeta { log: FlightLog; launched: number | null; flight: number; nodes: ManeuverNode[] }
 
 /** Geometry-derived coefficients that only change when parts come or go. */
 export interface AeroPart {
@@ -70,6 +85,11 @@ export interface Vessel {
   rest: Rest | null;
   debris: boolean;
   age: number;
+  /** the part it is flown from, once docking has made that a question */
+  ctl?: number;
+  meta?: ShipMeta;
+  /** when pos and vel were true, for a ship parked in space */
+  at?: number;
   // ---- derived, never saved
   com: V3;
   mass: number;
@@ -96,11 +116,13 @@ export function updateMass(v: Vessel, shift = true): void {
   let cz = 0;
   for (const p of v.parts) {
     const pm = partMass(p);
-    const cyo = PART[p.type].crew ? p.pos.y - PART[p.type].h * 0.18 : p.pos.y;
+    // Crew cabins carry their weight low.
+    const o = PART[p.type].crew ? -PART[p.type].h * 0.18 : 0;
+    const a = o ? partUp(p) : UP;
     m += pm;
-    cx += p.pos.x * pm;
-    cy += cyo * pm;
-    cz += p.pos.z * pm;
+    cx += (p.pos.x + a.x * o) * pm;
+    cy += (p.pos.y + a.y * o) * pm;
+    cz += (p.pos.z + a.z * o) * pm;
   }
   const com = v3(cx / m, cy / m, cz / m);
   if (shift) {
@@ -119,12 +141,14 @@ export function updateMass(v: Vessel, shift = true): void {
     const z = p.pos.z - com.z;
     const side = pm * ((d.r * d.r) / 4 + (d.h * d.h) / 12);
     const axial = (pm * d.r * d.r) / 2;
-    I.xx += side + pm * (y * y + z * z);
-    I.zz += side + pm * (x * x + y * y);
-    I.yy += axial + pm * (x * x + z * z);
-    I.xy -= pm * x * y;
-    I.xz -= pm * x * z;
-    I.yz -= pm * y * z;
+    const a = partUp(p);
+    const k = axial - side;
+    I.xx += side + k * a.x * a.x + pm * (y * y + z * z);
+    I.zz += side + k * a.z * a.z + pm * (x * x + y * y);
+    I.yy += side + k * a.y * a.y + pm * (x * x + z * z);
+    I.xy += k * a.x * a.y - pm * x * y;
+    I.xz += k * a.x * a.z - pm * x * z;
+    I.yz += k * a.y * a.z - pm * y * z;
   }
   v.inertia = I;
   v.invInertia = symInv(I);
@@ -155,10 +179,10 @@ export function updateShape(v: Vessel): void {
     const ad: AeroPart = { id: p.id, def: d, part: p, front: 0, back: 0, across: 0, slope: 0, normal: null, centre: p.pos, points: [], exposed: 0 };
     if (d.fin) {
       ad.front = ad.back = d.fin.area * 0.018;
-      ad.normal = rotY(v3(0, 0, 1), p.yaw);
+      ad.normal = partRot(p, v3(0, 0, 1));
       const s = d.fin.span / 2;
-      ad.centre = add(p.pos, rotY(v3(0.1, -0.35, 0), p.yaw));
-      for (const [x, y] of [[s, -d.h / 2], [s, 0], [-s, -d.h / 2], [-s, d.h / 2]]) ad.points.push(add(p.pos, rotY(v3(x, y, 0), p.yaw)));
+      ad.centre = add(p.pos, partRot(p, v3(0.1, -0.35, 0)));
+      for (const [x, y] of [[s, -d.h / 2], [s, 0], [-s, -d.h / 2], [-s, d.h / 2]]) ad.points.push(add(p.pos, partRot(p, v3(x, y, 0))));
     } else {
       const coverTop = top ? Math.PI * Math.min(d.rTop, PART[top.type].r) ** 2 : 0;
       const coverBot = bottom ? Math.PI * Math.min(d.r, PART[bottom.type].rTop) ** 2 : 0;
@@ -172,14 +196,14 @@ export function updateShape(v: Vessel): void {
       if (d.leg) {
         ad.front = ad.back = 0.03;
         ad.across = 0.2;
-        ad.points.push(add(p.pos, rotY(v3(0, -d.h / 2, 0), p.yaw)), add(p.pos, rotY(v3(0, d.h / 2, 0), p.yaw)));
+        ad.points.push(add(p.pos, partRot(p, v3(0, -d.h / 2, 0))), add(p.pos, partRot(p, v3(0, d.h / 2, 0))));
       } else if (d.strut && d.side) {
         ad.front = ad.back = 0.01;
         ad.across = 0.12;
       } else {
         const ring = (y: number, r: number): void => {
           const n = r < 0.25 ? 3 : RING;
-          for (let i = 0; i < n; i++) ad.points.push(add(p.pos, rotY(v3(r, y, 0), p.yaw + (i * 2 * Math.PI) / n)));
+          for (let i = 0; i < n; i++) ad.points.push(add(p.pos, partRot(p, rotY(v3(r, y, 0), (i * 2 * Math.PI) / n))));
         };
         if (!bottom || PART[bottom.type].rTop < d.r - 0.05) ring(-d.h / 2, d.engine && !d.engine.solid ? Math.max(d.engine.exit, d.r * 0.8) : d.r);
         if (!top || PART[top.type].r < d.rTop - 0.05) ring(d.h / 2, d.rTop);
@@ -205,6 +229,15 @@ export function updateShape(v: Vessel): void {
   }
 }
 
+/** Engines that point along the ship's nose may fire; any others would only fight them. */
+export function trimEngines(v: Vessel): void {
+  for (const p of v.parts) {
+    if (!PART[p.type].engine || PART[p.type].engine!.solid) continue;
+    if (partUp(p).y > 0.95) delete p.off;
+    else p.off = true;
+  }
+}
+
 export function makeVessel(id: number, name: string, parts: VPart[], stages: number[][], body: BodyId, debris = false): Vessel {
   const v: Vessel = {
     id, name, parts, stages, body, debris,
@@ -212,6 +245,7 @@ export function makeVessel(id: number, name: string, parts: VPart[], stages: num
     com: v3(), mass: 1, inertia: { xx: 1, yy: 1, zz: 1, xy: 0, xz: 0, yz: 0 }, invInertia: { xx: 1, yy: 1, zz: 1, xy: 0, xz: 0, yz: 0 },
     aero: [], fuelGroups: new Map(), size: 1,
   };
+  trimEngines(v);
   updateMass(v, false);
   updateShape(v);
   return v;
@@ -234,7 +268,7 @@ export const armOf = (v: Vessel, p: V3): V3 => qrot(v.q, sub(p, v.com));
 /** Split a vessel into its connected pieces after `cut` joints broke or parts vanished. */
 export function splitVessel(v: Vessel, cut: Set<number>, nextId: () => number): { main: Vessel; pieces: Vessel[] } {
   const comps = components(v.parts, cut);
-  const ctl = controlPart(v.parts);
+  const ctl = v.parts.find((p) => p.id === v.ctl) ?? controlPart(v.parts);
   let mainIdx = comps.findIndex((c) => ctl && c.includes(ctl));
   if (mainIdx < 0) mainIdx = 0;
   const origin = addS(v.pos, qrot(v.q, v.com), -1);
@@ -256,7 +290,8 @@ export function splitVessel(v: Vessel, cut: Set<number>, nextId: () => number): 
     n.vel = add(v.vel, cross(wWorld, sub(n.pos, v.pos)));
     n.legsDown = v.legsDown;
     n.age = debris ? 0 : v.age;
-    return n;
+    if (v.ctl !== undefined && ids.has(v.ctl)) n.ctl = v.ctl;
+    return straighten(n);
   };
   const pieces: Vessel[] = [];
   let main = v;
@@ -265,6 +300,115 @@ export function splitVessel(v: Vessel, cut: Set<number>, nextId: () => number): 
     else pieces.push(build(c, nextId(), true));
   });
   return { main, pieces };
+}
+
+/** A piece that came along sideways or upside down gets a frame of its own again, with its pod's nose up. */
+export function straighten(v: Vessel): Vessel {
+  const c = v.parts.find((p) => p.id === v.ctl) ?? controlPart(v.parts) ?? v.parts[0];
+  if (!c?.fq) return v;
+  const f = c.fq;
+  const inv = qconj(f);
+  for (const p of v.parts) {
+    p.pos = qrot(inv, p.pos);
+    const q = qnorm(qmul(inv, p.fq ?? quat()));
+    if (Math.hypot(q.x, q.y, q.z) < 1e-4) delete p.fq;
+    else p.fq = q;
+  }
+  const w = qrotInv(f, v.w);
+  v.com = qrot(inv, v.com);
+  v.q = qnorm(qmul(v.q, f));
+  v.w = w;
+  trimEngines(v);
+  updateMass(v, false);
+  updateShape(v);
+  return v;
+}
+
+// ---- docking ---------------------------------------------------------------------------------
+
+export interface DockFace { part: VPart; node: DockNode; pos: V3; dir: V3 }
+
+/** Free faces of the docking ports on a ship, vessel frame. */
+export function dockFaces(v: Vessel): DockFace[] {
+  const out: DockFace[] = [];
+  for (const p of v.parts) {
+    const d = PART[p.type];
+    if (!d.dock) continue;
+    const faces: [DockNode, V3, number][] = d.dock === 'side' ? [['side', v3(1, 0, 0), d.r]] : [['top', v3(0, 1, 0), d.h / 2], ['bottom', v3(0, -1, 0), d.h / 2]];
+    for (const [node, n, off] of faces) {
+      if (neighbourAt(v.parts, p, node)) continue;
+      const dir = partRot(p, n);
+      out.push({ part: p, node, pos: addS(p.pos, dir, off), dir });
+    }
+  }
+  return out;
+}
+
+/** Hang the whole tree from another of its parts. */
+export function reroot(parts: VPart[], id: number): void {
+  let cur = parts.find((p) => p.id === id)!;
+  let above = cur.parent;
+  let link = cur.joint;
+  cur.parent = null;
+  cur.joint = { kind: 'root' };
+  while (above !== null) {
+    const up = parts.find((p) => p.id === above)!;
+    const next = up.parent;
+    const nextLink = up.joint;
+    up.parent = cur.id;
+    if (link.kind === 'stack') up.joint = { kind: 'stack', pn: link.cn, cn: link.pn };
+    else if (link.kind === 'dock') up.joint = { kind: 'dock', pn: link.cn, cn: link.pn, a: link.b, b: link.a };
+    else if (link.kind === 'side') up.joint = link.rev ? { kind: 'side' } : { kind: 'side', rev: true };
+    cur = up;
+    above = next;
+    link = nextLink;
+  }
+}
+
+/** Join ship `b` to ship `a` at two port faces. `a` keeps its frame; momentum is kept too. */
+export function joinVessels(a: Vessel, fa: DockFace, b: Vessel, fb: DockFace, nextId: () => number): void {
+  const la = add(qrot(a.q, symMul(a.inertia, a.w)), scale(cross(a.pos, a.vel), a.mass));
+  const lb = add(qrot(b.q, symMul(b.inertia, b.w)), scale(cross(b.pos, b.vel), b.mass));
+  const mom = add(scale(a.vel, a.mass), scale(b.vel, b.mass));
+  const r0 = qmul(qconj(a.q), b.q);
+  const R = qnorm(qmul(qbetween(qrot(r0, fb.dir), scale(fa.dir, -1)), r0));
+  const same = Math.hypot(R.x, R.y, R.z) < 1e-4;
+  a.ctl ??= (controlPart(a.parts) ?? a.parts[0]).id;
+  reroot(b.parts, fb.part.id);
+  fb.part.parent = fa.part.id;
+  fb.part.joint = { kind: 'dock', pn: fa.node, cn: fb.node, a: a.name, b: b.name };
+  const at = fb.pos;
+  const ids = new Map(b.parts.map((p) => [p.id, nextId()]));
+  for (const p of b.parts) {
+    p.pos = add(fa.pos, qrot(R, sub(p.pos, at)));
+    if (!same) {
+      p.fq = qnorm(qmul(R, p.fq ?? quat()));
+      if (Math.hypot(p.fq.x, p.fq.y, p.fq.z) < 1e-4) delete p.fq;
+    }
+    p.id = ids.get(p.id)!;
+    if (p !== fb.part) p.parent = ids.get(p.parent!)!;
+  }
+  a.stages = [...a.stages, ...b.stages.map((s) => s.map((i) => ids.get(i)!)).filter((s) => s.length)];
+  a.parts.push(...b.parts);
+  a.rest = null;
+  trimEngines(a);
+  updateMass(a, true);
+  updateShape(a);
+  a.vel = scale(mom, 1 / a.mass);
+  a.w = symMul(a.invInertia, qrotInv(a.q, sub(add(la, lb), scale(cross(a.pos, a.vel), a.mass))));
+}
+
+/** Joints that can be let go on command, newest first. */
+export function dockLinks(v: Vessel): { child: number; a: string; b: string }[] {
+  const out: { child: number; a: string; b: string }[] = [];
+  for (const p of v.parts) {
+    if (p.joint.kind === 'dock') out.push({ child: p.id, a: p.joint.a, b: p.joint.b });
+    else if (p.joint.kind === 'stack' && PART[p.type].dock) {
+      const up = v.parts.find((q) => q.id === p.parent);
+      if (up && PART[up.type].dock) out.push({ child: p.id, a: v.name, b: v.name });
+    }
+  }
+  return out.sort((x, y) => y.child - x.child);
 }
 
 /** Rebuild derived fields after loading a saved vessel. */
@@ -277,6 +421,9 @@ export function reviveVessel(s: Omit<Vessel, 'com' | 'mass' | 'inertia' | 'invIn
   v.legsDown = s.legsDown;
   v.rest = s.rest ? { pos: { ...s.rest.pos }, q: { ...s.rest.q }, water: s.rest.water } : null;
   v.age = s.age;
+  if (s.ctl !== undefined) v.ctl = s.ctl;
+  if (s.meta) v.meta = s.meta;
+  if (s.at !== undefined) v.at = s.at;
   return v;
 }
 

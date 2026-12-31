@@ -9,7 +9,7 @@ import { Builder, cinderLander, orbital, suborbital } from '../src/core/stock';
 import { add, scale } from '../src/core/vec';
 import { coastTo } from './pilots';
 
-const log = (o: Partial<FlightLog>): FlightLog => ({ maxAlt: 0, space: false, orbited: false, passed: {}, landed: {}, home: false, homeFromCinder: false, maxSpeed: 0, maxG: 0, ...o });
+const log = (o: Partial<FlightLog>): FlightLog => ({ maxAlt: 0, space: false, orbited: false, passed: {}, landed: {}, home: false, homeFromCinder: false, maxSpeed: 0, maxG: 0, did: {}, ...o });
 
 describe('missions and money', () => {
   test('each mission pays once and unlocks its parts', () => {

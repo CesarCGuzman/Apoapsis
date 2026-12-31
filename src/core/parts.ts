@@ -52,6 +52,10 @@ export interface PartDef {
   /** kg of ablator */
   ablator?: number;
   strut?: boolean;
+  /** docking port: 'stack' docks at either free end, 'side' at its outer face */
+  dock?: 'stack' | 'side';
+  /** newtons of sideways push from small thrusters */
+  rcs?: number;
 }
 
 const S = 0.6;
@@ -127,6 +131,8 @@ export const PARTS: PartDef[] = [
   part({ id: 'noseM', name: 'Wide Nose Cone', cat: 'structure', mass: 170, cost: 260, r: M, rTop: 0.08, h: 2.0, nodes: ['bottom'], maxTemp: 2200, desc: 'Streamlined cap for wide stacks.' }),
   part({ id: 'fin', name: 'Paddle Fin', cat: 'structure', mass: 40, cost: 110, r: 0.45, h: 1.0, nodes: [], side: true, hull: false, fin: { area: 1.0, steer: false, span: 0.9 }, tol: 7, desc: 'Fixed fin. Mount low on the rocket to keep it pointing forward.' }),
   part({ id: 'finS', name: 'Rudder Fin', cat: 'structure', mass: 65, cost: 320, r: 0.5, h: 1.1, nodes: [], side: true, hull: false, fin: { area: 1.1, steer: true, span: 1.0 }, tol: 7, desc: 'Steerable fin that helps turn the rocket while there is air.' }),
+  part({ id: 'port', name: 'Button Port', cat: 'structure', mass: 60, cost: 380, r: S, h: 0.3, hull: false, dock: 'stack', tol: 12, desc: 'Docking port. Two of these snap together in space, share propellant, and let go again when you ask.' }),
+  part({ id: 'portR', name: 'Side Port', cat: 'structure', mass: 80, cost: 460, r: 0.34, h: 1.1, nodes: [], side: true, hull: false, dock: 'side', tol: 12, desc: 'Docking port for the side of a hull. The start of any good space station.' }),
   part({ id: 'strut', name: 'Brace Strut', cat: 'structure', mass: 22, cost: 60, r: 0.07, h: 1.8, nodes: [], side: true, hull: false, strut: true, tol: 14, desc: 'Stiffener. Each one raises the sideways air load the stack survives by 25%.' }),
   part({ id: 'truss', name: 'Lattice Strut', cat: 'structure', mass: 70, cost: 140, r: S, h: 1.2, strut: true, tol: 14, desc: 'Open framework segment: light spacing that also braces the stack.' }),
   // ---- utility
@@ -135,6 +141,7 @@ export const PARTS: PartDef[] = [
   part({ id: 'shieldS', name: 'Toast Shield S', cat: 'utility', mass: 60, cost: 300, r: S, h: 0.16, ablator: 120, maxTemp: 2800, tol: 10, desc: 'Ablative heat shield for narrow craft. Point it into the wind.' }),
   part({ id: 'shieldM', name: 'Toast Shield M', cat: 'utility', mass: 240, cost: 700, r: M, h: 0.2, ablator: 460, maxTemp: 2800, tol: 10, desc: 'Ablative heat shield for wide craft. Point it into the wind.' }),
   part({ id: 'wheel', name: 'Spin Drum', cat: 'utility', mass: 110, cost: 480, r: S, h: 0.4, torque: 9000, desc: 'Reaction wheel. Turns the ship without using propellant.' }),
+  part({ id: 'rcs', name: 'Puff Block', cat: 'utility', mass: 40, cost: 260, r: 0.14, h: 0.4, nodes: [], side: true, hull: false, rcs: 1200, desc: 'Small thrusters for sliding sideways, forwards and back while docking. Sips from the ship’s tanks.' }),
   part({ id: 'leg', name: 'Stork Leg', cat: 'utility', mass: 45, cost: 240, r: 0.14, h: 1.3, nodes: [], side: true, hull: false, tol: 13, leg: { reach: 1.0, drop: 1.2 }, desc: 'Folding landing leg. Press G to extend or retract.' }),
 ];
 

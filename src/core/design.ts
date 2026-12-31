@@ -6,7 +6,11 @@ export type Joint =
   | { kind: 'root' }
   /** pn: node used on the parent, cn: node used on this part */
   | { kind: 'stack'; pn: StackNode; cn: StackNode }
-  | { kind: 'side' };
+  /** rev: the mounted part is the parent, after a docked ship was turned inside out */
+  | { kind: 'side'; rev?: boolean }
+  /** made in flight between two docking ports; names of the ships on the parent's and on this part's side */
+  | { kind: 'dock'; pn: DockNode; cn: DockNode; a: string; b: string };
+export type DockNode = StackNode | 'side';
 
 export interface DesignPart {
   id: number;
@@ -68,10 +72,11 @@ export function freeNodes(d: Design, p: DesignPart): StackNode[] {
   });
 }
 
+const linked = (j: Joint): j is Extract<Joint, { pn: unknown }> => j.kind === 'stack' || j.kind === 'dock';
 /** The part joined to `p` at stack node `n`, if any. */
-export function neighbourAt<T extends { id: number; parent: number | null; joint: Joint }>(parts: T[], p: T, n: StackNode): T | undefined {
-  if (p.joint.kind === 'stack' && p.joint.cn === n) return parts.find((q) => q.id === p.parent);
-  return parts.find((c) => c.parent === p.id && c.joint.kind === 'stack' && c.joint.pn === n);
+export function neighbourAt<T extends { id: number; parent: number | null; joint: Joint }>(parts: T[], p: T, n: DockNode): T | undefined {
+  if (linked(p.joint) && p.joint.cn === n) return parts.find((q) => q.id === p.parent);
+  return parts.find((c) => c.parent === p.id && linked(c.joint) && c.joint.pn === n);
 }
 
 export const singlePart = (type: string): Fragment => ({
@@ -197,7 +202,11 @@ export interface Linked { id: number; type: string; parent: number | null; joint
 /** Does the joint between part `child` and its parent break when decoupler `dec` fires? */
 export function severs(parts: Linked[], dec: Linked): number | null {
   const dd = PART[dec.type];
-  if (dd.decoupler === 'radial') return dec.id; // the latch leaves with the booster
+  if (dd.decoupler === 'radial') {
+    // The latch leaves with the booster.
+    const hull = parts.find((q) => q.parent === dec.id && q.joint.kind === 'side' && q.joint.rev);
+    return hull ? hull.id : dec.id;
+  }
   if (dd.decoupler === 'stack') {
     const above = neighbourAt(parts, dec, 'top');
     if (!above) return null;
@@ -236,7 +245,7 @@ export function components<T extends Linked>(parts: T[], cut: Set<number>): T[][
 
 /** The part that steers the ship: crewed pods first, then probe cores, then whatever is first. */
 export function controlPart<T extends Linked>(parts: T[]): T | undefined {
-  return parts.find((p) => PART[p.type].crew) ?? parts.find((p) => PART[p.type].command);
+  return parts.find((p) => PART[p.type].crew && PART[p.type].command) ?? parts.find((p) => PART[p.type].command);
 }
 
 /**
