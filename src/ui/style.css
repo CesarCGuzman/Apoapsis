@@ -797,6 +797,9 @@ html, body { overscroll-behavior: none; touch-action: none; -webkit-touch-callou
 .touch .map-panel .chips { overflow-x: auto; scrollbar-width: none; }
 .touch .chips .chip { flex: none; }
 .offers { margin-bottom: 0.4rem; }
+.mark.odd { color: #c8f0a8; }
+.mark.odd i { background: transparent; border: 0.14rem dashed #c8f0a8; }
+.mark.odd.target i { background: #c8f0a8; }
 .mark.mate { color: #ffb3c4; }
 .mark.mate i { background: #ffb3c4; }
 .touch .rolls .slide.on { background: #ffb3c4; color: var(--ink); }

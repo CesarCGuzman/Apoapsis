@@ -41,7 +41,8 @@ Ready to paste. Lengths are within Google's limits.
 > • Ten building challenges with bronze, silver and gold medals
 > • Practice drills for docking, landing and coming home
 > • A sandbox with everything unlocked
-> • 28 badges to earn
+> • 13 oddities to find, and nobody will believe you
+> • 30 badges to earn
 >
 > FAIR AND SIMPLE
 > • Pay once. No ads, no in-app purchases, no account

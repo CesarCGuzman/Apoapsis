@@ -82,3 +82,12 @@ describe('the flight of the day', () => {
     expect(d.tell(s)).not.toBe('0:00');
   });
 });
+
+it('a day that seems to go back over the date line keeps the run', () => {
+  const b = parseDaily({ days: {}, run: 3, last: 12, best: 3 });
+  expect(streak(b, 11)).toBe(3);
+  noteDaily(b, 11, 2, 11);
+  expect([b.run, b.last]).toEqual([3, 12]);
+  noteDaily(b, 13, 2, 13);
+  expect(b.run).toBe(4);
+});

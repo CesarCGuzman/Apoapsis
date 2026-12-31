@@ -1,15 +1,15 @@
 /** The autopilot's two long jobs: flying a ship from the ground to orbit, and from orbit down to flat ground. */
 import { BODIES, Body, airPressure, localFrame, toFixed, toInertial } from './bodies';
 import { AutoState, burnNode, engineForce, finish, nose } from './auto';
+import { ODDS, Odd } from './odd';
 import { Orbit } from './orbit';
 import { PART } from './parts';
-import { DT } from './sim';
-import type { Sim } from './sim';
+import { DT, Sim, SimSave } from './sim';
 import { falls, stageStats } from './staging';
 import type { StageStat } from './staging';
 import { groundAt, rawHeight } from './terrain';
 import type { ManeuverNode } from './trajectory';
-import { V3, add, addS, angleBetween, clamp, dot, len, norm, reject, scale, sub, v3 } from './vec';
+import { V3, add, addS, angleBetween, clamp, cross, dot, len, norm, reject, scale, sub, v3 } from './vec';
 
 /** The orbit the autopilot flies to, metres above the ground's reference height. */
 export const orbitGoal = (b: Body): number => (b.id === 'tessel' ? 80_000 : b.atmo ? b.atmo.top + 8000 : Math.min(25_000, b.radius * 0.3));
@@ -248,6 +248,119 @@ function pickSite(s: Sim, o: Orbit, from: number, to: number): { at: V3; t: numb
   return best;
 }
 
+/** How far to the side of its path a landing can still be moved, metres. */
+const WIDE = 9000;
+/** When the ship next passes the oddity picked on the map, and how far to the side. */
+function pass(s: Sim, o: Orbit, from: number): { t: number; miss: number; odd: Odd } | null {
+  const odd = ODDS.find((x) => x.key === s.odd && x.body === s.ship.body);
+  const P = o.el.period;
+  if (!odd || !Number.isFinite(P)) return null;
+  const b = s.body;
+  const off = (t: number): number => angleBetween(norm(toFixed(b, o.stateAt(t).r, t)), odd.dir) * b.radius;
+  let t = from;
+  let miss = Infinity;
+  for (let i = 0; i <= 240; i++) { const x = from + (P * i) / 240; const d = off(x); if (d < miss) { miss = d; t = x; } }
+  for (let step = P / 480; step > 0.05; step /= 2) for (const x of [t - step, t + step]) if (x >= from && off(x) < miss) { miss = off(x); t = x; }
+  return { t, miss, odd };
+}
+const tooFar = (miss: number): string => `The orbit passes ${Math.round(miss / 1000)} km from it, so this will be flat ground instead`;
+/** The push backwards that brings the far side of the orbit down to a radius. */
+function brakeAt(o: Orbit, t: number, low: number): ManeuverNode {
+  const at = o.stateAt(t);
+  let lo = -len(at.v) * 0.9;
+  let hi = 0;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    if (new Orbit(o.mu, at.r, addS(at.v, norm(at.v), m), t).el.rp > low) hi = m;
+    else lo = m;
+  }
+  return { t, pro: hi, nrm: 0, rad: 0, rem: null, total: 0 };
+}
+/** A landing flown in the computer, a little every step. Not saved: a restored flight starts it afresh. */
+interface Rehearsal { t: number; low: number; goal: V3; /** parts left after a landing that broke nothing */ whole: number; o: Orbit; save: SimSave; c: Sim; k: number; n: number; best: number; pick: number }
+const rehearsals = new WeakMap<AutoState, Rehearsal>();
+/** Steps of the rehearsal for each step of the real flight. */
+const HURRY = 45;
+function rehearsal(save: SimSave, o: Orbit, t: number, low: number): Sim {
+  const c = Sim.restore(save);
+  c.nodes = [brakeAt(o, t, low)];
+  c.auto = { mode: 'land', say: '', step: 'lower', node: t };
+  return c;
+}
+/** Air carries a ship who knows where, so fly the landing in the computer first and move the burn by what it missed. */
+function think(s: Sim, a: AutoState): void {
+  const b = s.body;
+  a.say = 'Working out the way through the air';
+  let r = rehearsals.get(a);
+  if (!r) {
+    const o = s.orbit();
+    const goal = pass(s, o, s.time + 90 + o.el.period / 2);
+    if (!goal || goal.miss > WIDE) { a.step = 'plan'; a.sure = true; return; }
+    const low = b.radius + lowPass(b);
+    const t = goal.t - o.el.period / 2;
+    const save = s.snapshot();
+    r = { t, low, goal: yard(b, goal.odd), whole: 0, o, save, c: rehearsal(save, o, t, low), k: 0, n: 0, best: Infinity, pick: t };
+    rehearsals.set(a, r);
+  }
+  const { c, o } = r;
+  for (let i = 0; i < HURRY && c.auto && !c.over; i++, r.n++) { if (!c.warp && !c.warpBlock()) c.setWarp(4); c.tick(); }
+  const lost = !!c.over || c.ship.body !== b.id || r.n > 90_000;
+  if (c.auto && !lost) return;
+  let done = lost || ++r.k >= 5;
+  if (!lost) {
+    const at = norm(toFixed(b, c.ship.pos, c.time));
+    const miss = angleBetween(at, r.goal);
+    if (miss < r.best && c.ship.rest && c.ship.parts.length >= r.whole) { r.best = miss; r.pick = r.t; }
+    if (c.ship.rest) r.whole = Math.max(r.whole, c.ship.parts.length);
+    if (miss * b.radius < 90 && c.ship.rest) done = true;
+    else {
+      // Ahead of the place or short of it, along the way the ship goes round.
+      const h = o.stateAt(r.save.time);
+      const axis = norm(cross(h.r, h.v));
+      const lap = (Math.PI * 2) / o.el.period - b.spin * axis.y;
+      r.t += (Math.sign(dot(cross(at, r.goal), axis)) * miss) / lap;
+      r.n = 0;
+      r.c = rehearsal(r.save, o, r.t, r.low);
+      if (r.t < r.save.time + 30) done = true;
+    }
+  }
+  if (!done) return;
+  rehearsals.delete(a);
+  const lap = o.el.period;
+  while (r.pick < s.time + 20) r.pick += lap;
+  s.nodes = [brakeAt(o, r.pick, r.low)];
+  a.last = undefined;
+  a.node = r.pick;
+  a.step = 'lower';
+}
+/** A place beside the oddity the player picked, when the path goes close enough. */
+function nearOdd(s: Sim, a: AutoState, o: Orbit, from: number, end: number): { at: V3; t: number } | null {
+  const p = pass(s, o, from);
+  if (!p) return null;
+  const b = s.body;
+  if (p.miss > WIDE || p.t > end || len(o.stateAt(p.t).r) > b.radius + lowPass(b) * 2 + 6000) { a.note = tooFar(p.miss); return null; }
+  return { at: yard(b, p.odd), t: p.t };
+}
+/** The most level place a few steps from an oddity. */
+function yard(b: Body, odd: Odd): V3 {
+  let best = odd.dir;
+  let bc = Infinity;
+  const { east, north } = localFrame(odd.dir);
+  for (const r of [70, 100, 130]) for (let i = 0; i < 16; i++) {
+    const u = norm(addS(addS(odd.dir, east, (Math.cos(i * 0.3927) * r) / b.radius), north, (Math.sin(i * 0.3927) * r) / b.radius));
+    const c = rough(b, u) + r * 0.0003;
+    if (c < bc) { bc = c; best = u; }
+  }
+  return best;
+}
+
+/** How far an engine should carry a ship sideways at the end: hovering in thick air burns a lot. */
+const SIDE = (b: Body): number => (b.id === 'fen' ? 250 : 1000);
+/** The place by the oddity the player picked, if it is this close to a point above the ground. */
+function beside(s: Sim, at: V3, far: number): V3 | undefined {
+  const odd = ODDS.find((x) => x.key === s.odd && x.body === s.ship.body);
+  return odd && angleBetween(norm(toFixed(s.body, at, s.time)), odd.dir) * s.body.radius < far ? yard(s.body, odd) : undefined;
+}
 /** The flattest dry spot within `far` metres of a point above the ground, as a direction fixed to the body. */
 function pickNear(s: Sim, at: V3, far: number): V3 {
   const b = s.body;
@@ -279,20 +392,15 @@ export function flyDown(s: Sim, a: AutoState): void {
     const o = s.orbit();
     const low = b.radius + lowPass(b);
     if (o.el.rp > low + (b.atmo ? 500 : 2500)) {
-      const t = s.time + 40;
-      const at = o.stateAt(t);
-      // The push backwards that brings the far side of the orbit down.
-      let lo = -len(at.v) * 0.9;
-      let hi = 0;
-      for (let i = 0; i < 40; i++) {
-        const m = (lo + hi) / 2;
-        if (new Orbit(b.mu, at.r, addS(at.v, norm(at.v), m), t).el.rp > low) hi = m;
-        else lo = m;
-      }
-      s.nodes = [{ t, pro: hi, nrm: 0, rad: 0, rem: null, total: 0 }];
+      // Half a lap before the place the player picked, if the orbit goes there.
+      const goal = pass(s, o, s.time + 40 + o.el.period / 2);
+      if (b.atmo && goal && goal.miss < WIDE && !a.sure) { a.step = 'think'; return; }
+      const t = goal && goal.miss < WIDE ? goal.t - o.el.period / 2 : s.time + 40;
+      s.nodes = [brakeAt(o, t, low)];
       a.last = undefined;
       a.node = t;
       a.step = 'lower';
+      if (goal && goal.miss > WIDE) a.note = tooFar(goal.miss);
       return;
     }
     settle(s, a, o);
@@ -307,6 +415,7 @@ export function flyDown(s: Sim, a: AutoState): void {
     settle(s, a, s.orbit());
     return;
   }
+  if (a.step === 'think') return think(s, a);
   if (a.step === 'wait') return wait(s, a);
   if (a.step === 'air') return ride(s, a);
   touch(s, a);
@@ -337,7 +446,7 @@ function settle(s: Sim, a: AutoState, o: Orbit): void {
   let to = from + P * 0.14;
   if (o.el.ra - o.el.rp < 3000) { from = soon; to = soon + P; }
   if (end < to) { to = Math.max(end, soon); from = Math.min(from, to); }
-  const site = pickSite(s, o, from, to);
+  const site = nearOdd(s, a, o, soon, end) ?? pickSite(s, o, from, to);
   a.aim = site.at;
   a.at = site.t - brake - 25;
   a.step = 'wait';
@@ -364,7 +473,7 @@ function wait(s: Sim, a: AutoState): void {
   const t = toSite(s, a.aim!);
   const left = a.at! + 25 - s.time;
   a.idle = s.time < a.at! - 1;
-  a.say = left > 5 ? `Flat ground picked, braking in ${clock(left)}` : 'About to brake';
+  a.say = left > 5 ? `${a.note ?? 'Place picked'}, braking in ${clock(left)}` : 'About to brake';
   if (left < 60 && t.d < (vh * vh) / (2 * reachable(a)) + vh * 1.5) { a.step = 'brake'; a.at = undefined; }
 }
 
@@ -396,7 +505,8 @@ function ride(s: Sim, a: AutoState): void {
   if (h < 250 || (late && down > 0)) {
     a.step = 'touch';
     // Nobody can choose where the wind sets a ship down, but there may be better ground next door.
-    if (h < 400 && speed < 40) a.aim = pickNear(s, s.ship.pos, 160);
+    a.aim = open ? undefined : beside(s, s.ship.pos, SIDE(b));
+    if (!a.aim && h < 400 && speed < 40) a.aim = pickNear(s, s.ship.pos, 160);
   }
 }
 
@@ -414,10 +524,12 @@ function touch(s: Sim, a: AutoState): void {
   const vh = len(side);
   const h = s.groundHeight();
   const reach = Math.min(reachable(a), brakes(s) * 0.6);
+  if (!a.aim && b.atmo && s.odd && vh < 60 && h > 60) a.aim = beside(s, v.pos, SIDE(b));
   let on = a.aim ? toSite(s, a.aim) : null;
   // Gone past it: a place near where the ship will stop beats flying back.
   if (on && h > 200 && vh > 15 && dot(side, on.to) < 0) {
-    a.aim = pickNear(s, addS(v.pos, side, vh / (2 * reach)), 1500);
+    const stop = addS(v.pos, side, vh / (2 * reach));
+    a.aim = beside(s, stop, 2500) ?? pickNear(s, stop, 1500);
     on = toSite(s, a.aim);
   }
   if (b.atmo && h > 200 && len(vs) < 310 && v.parts.some((p) => p.chute === 'armed')) { a.step = 'air'; return; }

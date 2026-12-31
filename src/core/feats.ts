@@ -4,6 +4,7 @@ import type { Career } from './career';
 import { CHALLENGES } from './challenge';
 import { crewList, isBolt, isFlag } from './crew';
 import { designCost } from './design';
+import { ODDS } from './odd';
 import { DRILLS, DrillBook } from './practice';
 import { NOTES } from './science';
 import type { Sim } from './sim';
@@ -17,6 +18,8 @@ export interface Tally {
   docked: number;
   /** challenges won with a gold medal */
   golds: number;
+  /** most oddities found in one mode */
+  odds: number;
   /** most flights of the day in a row */
   run: number;
   /** seconds spent flying, on the player's own clock */
@@ -28,7 +31,7 @@ export interface Tally {
   landed: BodyId[];
   flags: BodyId[];
 }
-export const newTally = (): Tally => ({ badges: [], launches: 0, home: 0, lost: 0, docked: 0, golds: 0, run: 0, flown: 0, far: 0, fast: 0, push: 0, landed: [], flags: [] });
+export const newTally = (): Tally => ({ badges: [], launches: 0, home: 0, lost: 0, docked: 0, golds: 0, odds: 0, run: 0, flown: 0, far: 0, fast: 0, push: 0, landed: [], flags: [] });
 
 export interface Badge {
   id: string;
@@ -77,6 +80,8 @@ export const BADGES: Badge[] = [
   { id: 'gold', name: 'Teacher’s pet', how: 'Win a gold medal in a challenge.', all: (t) => t.golds > 0 },
   { id: 'golds', name: 'Trophy cabinet', how: 'Win gold in every challenge.', all: (t) => t.golds >= CHALLENGES.length },
   { id: 'habit', name: 'Creature of habit', how: 'Fly the flight of the day seven days in a row.', all: (t) => t.run >= 7 },
+  { id: 'odd', name: 'That should not be here', how: 'Find an oddity.', all: (t) => t.odds > 0 },
+  { id: 'odds', name: 'Nobody will believe us', how: 'Find every oddity on all six worlds, in one mode.', all: (t) => t.odds >= ODDS.length },
   { id: 'jobs', name: 'Regular customer', how: 'Finish five odd jobs.', all: (_t, c) => c.jobsDone >= 5 },
 ];
 
@@ -101,7 +106,7 @@ export function parseTally(raw: unknown): Tally {
   const t = newTally();
   if (!raw || typeof raw !== 'object') return t;
   const r = raw as Record<string, unknown>;
-  for (const k of ['launches', 'home', 'lost', 'docked', 'golds', 'run', 'flown', 'far', 'fast', 'push'] as const) {
+  for (const k of ['launches', 'home', 'lost', 'docked', 'golds', 'odds', 'run', 'flown', 'far', 'fast', 'push'] as const) {
     const v = r[k];
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0) t[k] = v;
   }

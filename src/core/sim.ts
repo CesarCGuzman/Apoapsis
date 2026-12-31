@@ -106,7 +106,7 @@ export interface Control {
 export type SavedVessel = Parameters<typeof reviveVessel>[0];
 export interface SimSave {
   version: 1; time: number; ship: SavedVessel; debris: SavedVessel[]; ctl: Control; speedFrame: SpeedFrame; nodes: ManeuverNode[];
-  target: Target | null; log: FlightLog; over: string | null; launched: number | null; design: Design | null; cost: number;
+  target: Target | null; odd?: string | null; log: FlightLog; over: string | null; launched: number | null; design: Design | null; cost: number;
   holdQ: Quat; holdDir: V3; rails: { mu: number; r0: V3; v0: V3; t0: number } | null;
   ids: number; extTau: V3; steering: boolean; restClock: number; grounded: boolean;
   fleet?: SavedVessel[]; flight?: number; auto?: AutoState | null; shy?: number[];
@@ -151,6 +151,8 @@ export class Sim {
   warp = 0;
   nodes: ManeuverNode[] = [];
   target: Target | null = null;
+  /** the oddity picked on the map: the picture points at it, and Land here aims for it */
+  odd: string | null = null;
   /** ships that are parked while this one is flown */
   fleet: Vessel[] = [];
   /** number of the launch this ship came from */
@@ -559,6 +561,7 @@ export class Sim {
     const dir = qrot(v.q, out);
     const names = j.kind === 'dock' ? [j.a, j.b] : [v.name, v.name];
     const drops = !!v.rest || this.falling(v);
+    const rows = v.stages;
     const { main, pieces } = splitVessel(v, new Set([child]), this.nextId);
     this.ship = main;
     const other = pieces[0];
@@ -568,6 +571,8 @@ export class Sim {
     other.name = names[mineIsParent ? 1 : 0];
     if (other.name === main.name) other.name = this.freeName(main.name);
     other.debris = false;
+    // Each ship takes its own part of the stage list along.
+    other.stages = rows.map((r) => r.filter((id) => other.parts.some((x) => x.id === id))).filter((r) => r.length);
     // Springs in the port push the two apart.
     const push = Math.min(main.mass, other.mass) * 0.35;
     const sg = mineIsParent ? 1 : -1;
@@ -1916,7 +1921,7 @@ export class Sim {
       nodes: this.nodes, target: this.target, log: this.log, over: this.over, launched: this.launched, design: this.design, cost: this.cost,
       holdQ: this.holdQ, holdDir: this.holdDir, rails: o ? { mu: o.mu, r0: o.r0, v0: o.v0, t0: o.t0 } : null,
       ids: this.ids, extTau: this.extTau, steering: this.steering, restClock: this.restClock, grounded: this.grounded,
-      fleet: this.fleet.map(strip), flight: this.flight, auto: this.auto, shy: [...this.shy],
+      odd: this.odd, fleet: this.fleet.map(strip), flight: this.flight, auto: this.auto, shy: [...this.shy],
     })) as SimSave;
   }
 
@@ -1939,6 +1944,7 @@ export class Sim {
     s.speedFrame = c.speedFrame;
     s.nodes = c.nodes;
     s.target = c.target;
+    s.odd = typeof c.odd === 'string' ? c.odd : null;
     s.log = { ...newLog(), ...c.log };
     s.fleet = (c.fleet ?? []).map(reviveVessel);
     s.flight = c.flight ?? 0;

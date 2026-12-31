@@ -8,6 +8,7 @@ import { CHALLENGES, goldCount, judge, medal, parseChallenges } from '../core/ch
 import { Design, cloneDesign, designCost } from '../core/design';
 import { Badge, look, parseTally } from '../core/feats';
 import { flightAdvice, lessonRocket } from '../core/lesson';
+import { Odd, oddIn, oddNear, pages } from '../core/odd';
 import { PART } from '../core/parts';
 import { DailyBook, dayOf, isDaily, noteDaily, parseDaily } from '../core/daily';
 import { goalList, showDaily } from '../ui/dailycard';
@@ -66,7 +67,7 @@ export class Game {
   private counted: Sim | null = null;
   /** Look for new badges. Practice flights start halfway, so they only count as practice. */
   private feats(sim: Sim | null): void {
-    const fresh = look(this.tally, this.mode === 'practice' ? null : sim, this.career, this.book, Math.max(this.career.notes.length, this.sandNotes.length));
+    const fresh = look(this.tally, this.mode === 'practice' ? null : sim, this.career, this.book, Math.max(pages(this.career.notes).length, pages(this.sandNotes).length));
     if (!fresh.length) return;
     this.saveTally();
     fresh.forEach((b: Badge) => this.app.toasts.say(`New badge: ${b.name}`, 'good', 6000));
@@ -98,6 +99,7 @@ export class Game {
       news.push(up ? `${c.name} (${MEDALS[now]})` : c.name);
     }
     this.tally.golds = goldCount(this.bests);
+    this.tally.odds = Math.max(this.tally.odds, oddIn(this.career.notes), oddIn(this.sandNotes));
     if (!news.length) return '';
     store.set('challenges', this.bests);
     if (won) this.app.sound('save');
@@ -226,19 +228,21 @@ export class Game {
 
   daily(): void { showDaily(this.app, this.days, (d) => this.startDrill(d)); }
   practice(): void { showPractice(this.app, this.book, (d) => this.startDrill(d)); }
+  /** The date on which the practice flight was begun: it may land after midnight. */
+  private begun = 0;
   /** Start a practice flight, with its briefing the first time round. */
   startDrill(d: Drill, brief = true): void {
     this.mode = 'practice';
     this.drill = d;
+    this.begun = dayOf(new Date());
     this.fly(d.make(), 0);
     if (brief) (this.app.screen as FlightScreen).brief(d.name, [d.brief, ...(isDaily(d) ? [goalList(d)] : []), tipList(d)]);
   }
   /** Write the result down. True when it is the best so far. */
   drillDone(sim: Sim): boolean {
     const d = this.drill!;
-    const today = dayOf(new Date());
     if (isDaily(d)) {
-      const best = noteDaily(this.days, d.day, d.stars(sim).filter(Boolean).length, today);
+      const best = noteDaily(this.days, d.day, d.stars(sim).filter(Boolean).length, this.begun);
       store.set('daily', this.days);
       this.tally.run = Math.max(this.tally.run, this.days.best);
       this.saveTally();
@@ -256,6 +260,8 @@ export class Game {
 
   private sandNotes = cleanBook(store.get('notes.sandbox'));
   notes(mode = this.mode): string[] { return mode === 'missions' ? this.career.notes : this.sandNotes; }
+  /** What odd thing there is to see from this ship, if any. */
+  oddity(sim: Sim): Odd | null { return this.mode === 'missions' || this.mode === 'sandbox' ? oddNear(sim, new Set(this.notes())) : null; }
   /** New things that could be written down here and now. */
   open(sim: Sim): Note[] { return this.mode === 'missions' || this.mode === 'sandbox' ? openNotes(sim, new Set(this.notes())) : []; }
   /** Write them down. Returns the cogs earned. */
@@ -442,7 +448,7 @@ export class Game {
         ...(this.mode === 'missions' ? [{ label: 'Mission board', run: () => this.missions() }] : []),
         ...(this.savedFlight() ? [{ label: 'Quickload', hint: `Back to ${this.savedFlight()!.name} in flight`, run: () => this.quickload() }] : []),
         ...(this.world().ships.some((v) => !isFlag(v)) ? [{ label: 'Ships', hint: 'Fly one you left in space', run: () => this.ships() }] : []),
-        { label: 'Logbook', hint: `${this.notes().length} field notes`, run: () => this.logbook() },
+        { label: 'Logbook', hint: `${pages(this.notes()).length} field notes`, run: () => this.logbook() },
         { label: 'Controls', hint: 'H', run: () => this.help() },
         { label: 'Settings', run: () => this.settings() },
         { label: 'Main menu', hint: 'Your rocket stays on the bench', run: () => this.menu() },

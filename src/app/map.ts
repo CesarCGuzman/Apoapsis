@@ -4,6 +4,7 @@ import { BODIES, BODY_LIST, BodyId, MOONS, SITE_DIR, bodyState, toInertial } fro
 import { trips } from '../core/auto';
 import { isBolt, isFlag } from '../core/crew';
 import { away, fromHangar, landingSpot } from '../core/fall';
+import { Odd, charted } from '../core/odd';
 import { Orbit } from '../core/orbit';
 import { Offer, offers } from '../core/planner';
 import { Sim, Target } from '../core/sim';
@@ -511,12 +512,14 @@ export class MapView {
     }
     // The fall through air costs more to work out than the path, so while a handle is pulled it follows a little behind.
     const now = performance.now();
-    if (now - this.spotAt > 200 || !this.patches.length) { this.spotAt = now; this.spot = isBolt(s.ship) ? null : landingSpot(s.ship, this.patches); }
-    this.stale = false;
+    if (now - this.spotAt > 200 || !this.patches.length) { this.spotAt = now; this.spot = isBolt(s.ship) ? null : landingSpot(s.ship, this.patches); this.stale = false; }
     this.dash();
   }
   private spot: ReturnType<typeof landingSpot> = null;
   private spotAt = 0;
+  /** what the logbook knows, for the marks of odd things */
+  book: ReadonlySet<string> = new Set();
+  odds: Odd[] = [];
   private mateOrbit: Orbit | null = null;
   /** Keep dashes the same size on screen whatever the zoom. */
   private dash(): void { for (const l of this.legs) l.line.dash(this.distNow * 0.014); }
@@ -614,6 +617,16 @@ export class MapView {
       const gap = fromHangar(at);
       this.mark('spot', on(at), `Lands here${water ? ', in the sea' : ''}${home ? `, ${away(gap)}` : ''}`, 'spot');
       if (home && gap > 1000) this.mark('hangar', on(SITE_DIR), 'Hangar', 'hangar');
+    }
+    const at = this.bodyOf(this.focus) ?? s.ship.body;
+    for (const o of this.odds) {
+      if (o.body !== at || !(s.odd === o.key || this.book.has(o.key) || charted(this.book, o.body))) continue;
+      const b = BODIES[o.body];
+      const p = add(bodyState(b, time).r, toInertial(b, scale(o.dir, b.radius * 1.003), time));
+      this.mark(o.key, p, `${this.book.has(o.key) ? o.name : 'Something odd'}`, `odd${s.odd === o.key ? ' target' : ''}`, undefined, () => {
+        s.odd = s.odd === o.key ? null : o.key;
+        this.say(s.odd ? `${s.body.id !== o.body ? `Once you are there, ` : ''}“Land here” will aim for it if the orbit passes close by` : 'No longer aiming for it');
+      });
     }
     // Other planned burns; the selected one has handles instead.
     s.nodes.forEach((n, i) => {

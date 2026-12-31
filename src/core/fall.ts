@@ -1,15 +1,16 @@
 /** Where a ship will come down once the air has had its say, and the autopilot's way home to the hangar. */
+import { controlPart } from './design';
 import { BODIES, Body, SITE_DIR, airDensity, surfaceVel, toFixed, waveDrag } from './bodies';
 import { AutoState, burnNode, engineForce, finish } from './auto';
-import { crewList } from './crew';
+import { canSteer, crewList } from './crew';
 import { Orbit, StateVec } from './orbit';
 import { PART } from './parts';
-import { NO_ENGINE, engineAhead, meddled, shed } from './pilot';
+import { NO_ENGINE, engineAhead, meddled, rowOf, shed } from './pilot';
 import type { Sim } from './sim';
 import { falls } from './staging';
 import { rawHeight } from './terrain';
-import type { Patch } from './trajectory';
-import { V3, addS, angleBetween, clamp, dot, len, norm, scale, sub } from './vec';
+import { Patch, predict } from './trajectory';
+import { V3, addS, angleBetween, clamp, cross, dot, len, norm, scale, sub } from './vec';
 import { VPart, Vessel, dockLinks, makeVessel } from './vessel';
 
 /** How low the path is brought to come home from Tessel orbit. */
@@ -112,6 +113,36 @@ export const homeward = (s: Sim): boolean => s.ship.body === 'tessel' && !s.ship
 
 const HIGHEST = 3_000_000;
 const BARE = 100_000;
+/** Fastest a bare cabin may meet the air, m/s. Low orbits that go with Tessel's spin stay below it. */
+const HOT = 2000;
+/** Speed through the air, m/s, with which a path brought down to `DIP` arrives. */
+export function meets(s: Sim): number {
+  const T = BODIES.tessel;
+  const top = T.radius + T.atmo!.top;
+  const { ra, rp } = s.orbit().el;
+  const a = (Math.max(ra, top) + Math.min(rp, T.radius + DIP)) / 2;
+  const n = norm(cross(s.ship.pos, s.ship.vel));
+  const v = Math.sqrt(T.mu * (2 / top - 1 / a));
+  const spin = T.spin * top;
+  const along = spin * Math.abs(n.y) * Math.sign(dot(surfaceVel(T, s.ship.pos), s.ship.vel));
+  return Math.sqrt(Math.max(0, v * v - 2 * v * along + spin * spin));
+}
+/** Is there a shield with something left on it under the part that steers? */
+function shielded(parts: VPart[]): boolean {
+  const c = controlPart(parts);
+  if (!c) return false;
+  const feet = Math.min(...parts.filter((p) => p.joint.kind !== 'side').map((p) => p.pos.y));
+  return parts.some((p) => p.ablator > 0 && p.pos.y < c.pos.y && p.pos.y < feet + 0.6);
+}
+/** The next engines to be lit are solid motors: those burn when they like, not when a plan needs them. */
+function solidNext(s: Sim): boolean {
+  if (engineForce(s) > 0) return false;
+  for (let i = 0; ; i++) {
+    const r = rowOf(s, i);
+    if (!r.length) return false;
+    if (r.some((t) => PART[t].engine)) return r.some((t) => PART[t].engine?.solid);
+  }
+}
 
 export function homeBlock(s: Sim): string | null {
   const T = BODIES.tessel;
@@ -122,16 +153,22 @@ export function homeBlock(s: Sim): string | null {
   if (!v.parts.some(ready)) return 'No parachute left to come home with';
   if (dockLinks(v).length) return 'Undock first: only one ship can go home at a time';
   const el = s.orbit().el;
-  if (el.e >= 1) return 'This path leaves Tessel for good. Get into orbit first';
+  if (el.e >= 1) return 'This path is no orbit around Tessel. Get into one first';
   const parts = lastPiece(v);
   if (crewList(parts).length < crewList(v.parts).length) return 'Somebody sits in a part that would be dropped';
+  if (!parts.some(canSteer)) return 'What steers this ship sits in a part that would be dropped';
   const cloth = parts.reduce((x, p) => x + (ready(p) ? PART[p.type].chute!.area : 0), 0);
   const mass = parts.length === v.parts.length ? v.mass : makeVessel(0, '', parts.map((p) => ({ ...p })), [], v.body).mass;
   if (Math.sqrt((2 * mass * T.g) / (T.atmo!.rho0 * Math.max(cloth, 0.1))) > 11) return 'The parachutes are too small for this ship';
-  // Low orbit is just slow enough for a bare cabin.
-  if (el.ra > T.radius + BARE && !parts.some((p) => p.ablator > 0)) return `Too fast to come home without a heat shield. Get into an orbit below ${BARE / 1000} km first`;
+  // Low orbit is just slow enough for a bare cabin, if it goes round the way Tessel turns.
+  if (!shielded(parts)) {
+    if (!crewList(parts).length && !parts.some((p) => PART[p.type].crew)) return 'A probe needs a heat shield under it to come home';
+    if (el.ra > T.radius + BARE) return `Too fast to come home without a heat shield under the cabin. Get into an orbit below ${BARE / 1000} km first`;
+    if (meets(s) > HOT) return 'Too fast to come home without a heat shield: this orbit goes against the way Tessel turns';
+  }
   if (el.rp < T.radius + 45_000) return null;
   if (el.ra > T.radius + HIGHEST) return `Get into an orbit lower than ${HIGHEST / 1e6},000 km first`;
+  if (solidNext(s)) return 'The next engine is a solid motor, too wild for this. Fire it yourself first';
   return engineForce(s) <= 0 && !engineAhead(s) ? NO_ENGINE : null;
 }
 
@@ -154,15 +191,17 @@ export function planLanding(s: Sim): { t: number; pro: number; spot: Spot } | nu
   const o = s.orbit();
   const slow = slowness(s.ship);
   const P = o.el.period;
-  const from = s.time + 60;
+  // Already dipping into the air: the burn has to come before that.
+  const dip = o.el.rp < T.radius + T.atmo!.top - 500 ? o.timeAtRadius(T.radius + T.atmo!.top, s.time, -1) - 60 : Infinity;
+  const from = Math.min(s.time + 60, Math.max(s.time + 5, dip));
   const day = (Math.PI * 2) / T.spin;
-  const look = Math.max(P, day);
+  const look = Math.max(1, Math.min(Math.max(P, day), dip - from));
   const n = Math.min(400, Math.ceil(look / Math.min(P / 16, 900)));
   const step = look / n;
   let best: { t: number; pro: number; spot: Spot } | null = null;
   let bc = Infinity;
   const attempt = (t: number): void => {
-    if (t < from) return;
+    if (t < from || (t > dip && t > from)) return;
     const at = o.stateAt(t);
     const pro = lower(o, at, t, T.radius + DIP);
     const spot = fallFrom(T, { r: at.r, v: scale(at.v, 1 + pro / len(at.v)) }, t, slow);
@@ -183,19 +222,29 @@ export const away = (m: number): string => (m < 1000 ? 'right beside the hangar'
 function strip(s: Sim): void {
   const v = s.ship;
   const n = chuteRow(v);
-  const stay = new Set(lastPiece(v).map((p) => p.id));
-  for (let i = 0; i < n; i++) v.stages[i] = v.stages[i].filter((id) => stay.has(id) || !PART[v.parts.find((p) => p.id === id)?.type ?? 'pod'].engine);
-  for (let i = 0; i < n; i++) s.stage();
+  if (n < 0) return;
+  const type = (id: number): string => v.parts.find((p) => p.id === id)?.type ?? 'pod';
+  const last = v.stages[n];
+  // Parachutes that share a row with a ring wait until the ring has gone.
+  const cloth = last.filter((id) => PART[type(id)].chute);
+  const rings = falls(v.parts, last).size ? last.filter((id) => !cloth.includes(id)) : [];
+  const keep = [rings.length ? cloth : last, ...v.stages.slice(n + 1)];
+  v.stages = [...v.stages.slice(0, n), rings].map((r) => r.filter((id) => !PART[type(id)].engine && !PART[type(id)].chute)).filter((r) => r.length);
+  while (v.stages.length && s.ship.stages.length) s.stage();
+  s.ship.stages = keep;
 }
 
 export function flyHome(s: Sim, a: AutoState): void {
   const T = BODIES.tessel;
   const top = T.radius + T.atmo!.top;
   const v = s.ship;
+  if (v.body !== 'tessel') return finish(s, `${s.body.name} has caught the ship on the way. Autopilot off.`);
   if (!a.step) {
     s.nodes = [];
     s.speedFrame = 'auto';
     a.step = s.orbit().el.rp < T.radius + 45_000 ? 'drop' : 'plan';
+    const moon = a.step === 'drop' && predict(s.state(), 'tessel', s.time, [], 2).find((p) => p.body !== 'tessel');
+    if (moon) return finish(s, `${BODIES[moon.body].name} is in the way on this path. Change it first.`);
     if (a.step === 'plan' && engineForce(s) <= 0) { s.stage(); a.wait = 0.5; }
   }
   if (a.step === 'plan') {
@@ -213,6 +262,7 @@ export function flyHome(s: Sim, a: AutoState): void {
   if (a.step === 'lower') {
     if (meddled(s, a)) return;
     const r = burnNode(s, a, () => shed(s, a));
+    if (r === 'busy' && s.altitude < T.atmo!.top - 3000 && !s.thrusting()) { s.nodes = []; a.step = 'drop'; return; }
     if (r === 'busy') { a.say = s.thrusting() ? 'Lowering the path' : 'Waiting for the right moment to brake'; return; }
     s.nodes = [];
     if (r === 'dry' && s.orbit().el.rp > T.radius + 45_000) return finish(s, 'Out of propellant before the path was low enough. Autopilot off.');
@@ -222,7 +272,11 @@ export function flyHome(s: Sim, a: AutoState): void {
   s.ctl.throttle = 0;
   if (a.step === 'drop') {
     s.setHold('retrograde');
-    a.at = s.orbit().timeAtRadius(top, s.time, -1);
+    const o = s.orbit();
+    if (o.el.rp > top) return finish(s, 'The path no longer touches the air. Autopilot off.');
+    a.at = s.altitude < T.atmo!.top ? s.time : o.timeAtRadius(top, s.time, -1);
+    // Something else bends the path before the air does.
+    if (Number.isNaN(a.at)) { a.idle = true; a.say = 'Falling toward the air'; return; }
     // On a long way back the ship stays whole until shortly before the air.
     if (s.time < a.at - 240) { a.idle = true; a.say = `Falling toward the air, ${clock(a.at - s.time)}`; return; }
     strip(s);
@@ -243,7 +297,13 @@ export function flyHome(s: Sim, a: AutoState): void {
   const chutes = v.parts.filter((p) => PART[p.type].chute);
   const down = dot(vs, v.pos) < 0;
   const open = chutes.some((p) => p.chute === 'open' || p.chute === 'reefed');
-  if (down && speed < 620 && s.altitude < 14_000 && chutes.some((p) => p.chute === 'stowed') && v.stages.some((r) => r.length)) { s.stage(); return; }
+  if (down && speed < 620 && s.altitude < 14_000 && chutes.some((p) => p.chute === 'stowed')) {
+    // A parachute that is on no stage list, or behind an engine, opens all the same.
+    const row = v.stages.find((r) => r.length);
+    if (row?.some((id) => chutes.some((p) => p.id === id))) s.stage();
+    else for (const p of chutes) if (p.chute === 'stowed') p.chute = 'armed';
+    return;
+  }
   if (open && speed < 60) {
     if (!v.legsDown && s.groundHeight() < 600 && v.parts.some((p) => PART[p.type].leg)) s.toggleLegs();
     s.ctl.hold = 'custom';

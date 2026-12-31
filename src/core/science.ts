@@ -1,12 +1,13 @@
 /** Field notes: what each instrument has to say about each place, and what it pays the first time. */
 import { BODIES, BODY_LIST, BodyId, SITE_DIR, toFixed } from './bodies';
 import { crewOf, isBolt } from './crew';
+import { LOOK, ODDS, oddGap } from './odd';
 import { PART } from './parts';
 import { groundAt, inBite, inKettle } from './terrain';
 import { dot, norm } from './vec';
 import type { Sim } from './sim';
 
-export type Gauge = 'thermo' | 'sniff' | 'ear' | 'eye' | 'scoop';
+export type Gauge = 'thermo' | 'sniff' | 'ear' | 'eye' | 'scoop' | 'odd';
 export type Where = 'ground' | 'air' | 'low' | 'high';
 
 export const GAUGE: Record<Gauge, { name: string; verb: string }> = {
@@ -15,6 +16,7 @@ export const GAUGE: Record<Gauge, { name: string; verb: string }> = {
   ear: { name: 'Ground Ear', verb: 'Groundquake log' },
   eye: { name: 'Goggle Scope', verb: 'Picture' },
   scoop: { name: 'A Bolt with a scoop', verb: 'Soil sample' },
+  odd: { name: 'A close look', verb: 'Oddity' },
 };
 
 /** [place, note]. The key of an entry is `gauge.body.place`. */
@@ -159,13 +161,14 @@ const PLACE: Record<string, string> = {
   ground: 'on the ground', air: 'in the air', low: 'from low above', shore: 'the shore', plain: 'the plains', hill: 'the hills', peak: 'the peaks', cap: 'the ice caps', pad: 'the launch pad', flat: 'the lava flats', dune: 'the dunes', bite: 'the great bite', canyon: 'the great canyon', kettle: 'inside Old Kettle',
 };
 export const placeName = (n: { gauge: Gauge; body: BodyId; place: string }): string =>
-  n.gauge === 'scoop' && n.place === 'low' ? 'the hollows' : n.gauge === 'scoop' && n.place === 'high' ? 'the uplands' : n.place === 'high' ? 'from high above' : PLACE[n.place];
+  n.gauge === 'odd' ? ODDS.find((o) => o.id === n.place)?.name ?? '' : n.gauge === 'scoop' && n.place === 'low' ? 'the hollows' : n.gauge === 'scoop' && n.place === 'high' ? 'the uplands' : n.place === 'high' ? 'from high above' : PLACE[n.place];
 
-const WORTH: Record<Gauge, number> = { thermo: 1, sniff: 1.2, ear: 2, eye: 1.4, scoop: 1.6 };
+const WORTH: Record<Gauge, number> = { thermo: 1, sniff: 1.2, ear: 2, eye: 1.4, scoop: 1.6, odd: 4 };
 const FAR: Record<BodyId, number> = { tessel: 250, cinder: 1500, wisp: 2000, crumb: 2400, fen: 2600, marl: 4000 };
 export const NOTES: Note[] = BODY_LIST.flatMap((b) => (Object.entries(RAW[b.id]) as [Gauge, [string, string][]][]).flatMap(([gauge, list]) =>
   list.map(([place, text]) => ({ key: `${gauge}.${b.id}.${place}`, gauge, body: b.id, place, text, pay: Math.round((WORTH[gauge] * FAR[b.id]) / 50) * 50 }))));
-const BY_KEY = new Map(NOTES.map((n) => [n.key, n]));
+const ODD_NOTES: Note[] = ODDS.map((o) => ({ key: o.key, gauge: 'odd', body: o.body, place: o.id, text: o.text, pay: o.pay }));
+const BY_KEY = new Map([...NOTES, ...ODD_NOTES].map((n) => [n.key, n]));
 
 /** Below this height above the ground counts as close to a world. */
 const NEAR: Record<BodyId, number> = { tessel: 200_000, cinder: 60_000, wisp: 40_000, crumb: 15_000, fen: 100_000, marl: 150_000 };
@@ -210,6 +213,7 @@ export function openNotes(s: Sim, book: ReadonlySet<string>): Note[] {
     const have = new Set(v.parts.map((p) => PART[p.type].gauge).filter((g) => !!g));
     for (const g of have) keys.push(`${g}.${v.body}.${at}`);
   }
+  if (at === 'ground') keys.push(...ODDS.filter((o) => oddGap(s, o) < LOOK).map((o) => o.key));
   return keys.filter((k) => !book.has(k)).map((k) => BY_KEY.get(k)).filter((n): n is Note => !!n);
 }
 
@@ -219,6 +223,7 @@ export function noteBonus(s: Sim): number { return s.ship.parts.some((p) => p.ty
 /** Write the notes down in the flight's own log, where missions look. */
 export function logNotes(s: Sim, list: Note[]): void {
   for (const n of list) {
+    if (n.gauge === 'odd') { s.count('odd'); if (s.odd === n.key) s.odd = null; continue; }
     s.count('note');
     s.count(`note.${n.body}`);
     s.count(`note.${n.gauge}`);

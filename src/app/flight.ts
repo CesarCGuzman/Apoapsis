@@ -3,10 +3,10 @@ import { carry } from '../audio/sound';
 import { AutoMode, autoBlock } from '../core/auto';
 import { away, hangarGap, homeward } from '../core/fall';
 import { NO_ENGINE, lowOver } from '../core/pilot';
-import { BODIES, MOONS, airDensity } from '../core/bodies';
+import { BODIES, MOONS, airDensity, toInertial } from '../core/bodies';
 import { Hold, Sim, SimEvent, WARPS } from '../core/sim';
 import { Vector3 } from 'three';
-import { add, clamp, len, scale, sub, v3 } from '../core/vec';
+import { add, addS, clamp, len, norm, scale, sub, v3 } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Deed, Hud } from '../ui/hud';
 import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock } from '../core/crew';
@@ -14,6 +14,7 @@ import { NEARBY, knows, nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
 import { isDaily } from '../core/daily';
 import { dist, flag, h, money, span, speed, text } from '../ui/dom';
+import { LOOK, ODDS, Odd, oddFoot } from '../core/odd';
 import { fieldNote } from '../ui/logbook';
 import type { App, Screen } from './app';
 import { buzz } from './device';
@@ -87,7 +88,12 @@ export class FlightScreen implements Screen {
     this.mapOpen = !this.mapOpen;
     this.view.show(!this.mapOpen);
     this.map.back = layout.now.touch ? standBack(this.app.width, this.app.height, this.hud.covered(true), 0.85) : 1;
-    if (this.mapOpen) this.map.open();
+    if (this.mapOpen) {
+      const any = this.game.mode === 'missions' || this.game.mode === 'sandbox';
+      this.map.book = new Set(any ? this.game.notes() : []);
+      this.map.odds = any ? ODDS : [];
+      this.map.open();
+    }
     else this.map.close();
     this.app.renderer.shadowMap.autoUpdate = !this.mapOpen;
     this.hud.setMap(this.mapOpen);
@@ -151,7 +157,7 @@ export class FlightScreen implements Screen {
     const pay = this.game.take(this.sim, list);
     this.app.sound('save');
     this.app.dialog({
-      title: list.length === 1 ? 'A new field note' : `${list.length} new field notes`, onClose: this.freeze(), cls: 'field',
+      title: list.length === 1 && list[0].gauge === 'odd' ? 'Well, look at that' : list.length === 1 ? 'A new field note' : `${list.length} new field notes`, onClose: this.freeze(), cls: 'field',
       body: [...list.map((n) => fieldNote(n)), ...(pay ? [h('p', { class: 'refund' }, `Worth ${money(pay)} cogs to the hangar.`)] : [])],
       choices: [{ label: 'Good to know', primary: true, run: () => { this.paused = false; } }],
     });
@@ -182,8 +188,10 @@ export class FlightScreen implements Screen {
     else if (foot) for (const t of floatPlaces(s)) out.push({ id: 'float', label: `Float to ${t.name}`, run: () => { s.floating = s.target = t.id; } });
     if (helps('land') && lowOver(s)) out.push({ id: 'land', label: 'Land here', tip: 'The autopilot picks flat ground and flies the landing', off: autoBlock(s, 'land') ?? undefined, run: () => this.auto('land') });
     if (helps('home') && homeward(s)) out.push({ id: 'home', label: 'Come home', tip: 'The autopilot brakes, drops everything below the heat shield and comes down as near the hangar as it can', off: autoBlock(s, 'home') ?? undefined, run: () => this.auto('home') });
-    const n = lesson ? 0 : this.game.open(s).length;
-    if (n) out.push({ id: 'read', label: foot ? 'Scoop up some soil' : n === 1 ? 'Take a reading' : `Take ${n} readings`, key: 'N', run: () => this.read() });
+    const open = lesson ? [] : this.game.open(s);
+    const n = open.length;
+    const odd = open.some((q) => q.gauge === 'odd');
+    if (n) out.push({ id: 'read', main: odd, label: odd ? 'Have a closer look' : foot ? 'Scoop up some soil' : n === 1 ? 'Take a reading' : `Take ${n} readings`, key: 'N', run: () => this.read() });
     if (foot && s.walkGround && !s.fleet.some((f) => isFlag(f) && f.body === s.ship.body && len(sub(f.pos, s.ship.pos)) < 12)) {
       out.push({ id: 'flag', label: 'Plant a flag', key: 'P', run: () => { if (!this.no(plantFlag(s))) this.events(); } });
     }
@@ -580,7 +588,7 @@ export class FlightScreen implements Screen {
       this.view.interpolate(dt);
       this.map.frame(dt, this.app.width, this.app.height, this.view.time, this.view.origin, 4, this.view.wind);
     } else this.view.draw(dt, !this.paused && !this.curtain, this.curtain ? 60 : 5);
-    this.pointOut(W, H);
+    this.pointOut(W, H, dt);
     this.hud.update(s, dt);
     this.listen();
     this.app.renderer.render(w.scene, w.camera);
@@ -589,17 +597,38 @@ export class FlightScreen implements Screen {
     if (at.width > 1) ball!.render(this.app.renderer, at);
   }
 
+  private odd: Odd | null = null;
+  private oddTick = 0;
+  /** the odd thing the camera has already turned to */
+  private seen = '';
   /** Mark the target ship in the picture while it is too small to spot. */
-  private pointOut(W: number, H: number): void {
-    const t = this.mapOpen ? null : this.sim.nearTarget();
-    const at = t && this.view.whereIs(t);
-    const far = t ? len(sub(t.pos, this.sim.ship.pos)) : 0;
+  private pointOut(W: number, H: number, dt: number): void {
+    const s = this.sim;
+    const t = this.mapOpen ? null : s.nearTarget();
+    let at = t && this.view.whereIs(t);
+    let far = t ? len(sub(t.pos, s.ship.pos)) : 0;
+    let name = t?.name ?? '';
+    if (!t && !this.mapOpen && s.launched !== null && !s.over) {
+      // Something odd: worked out now and then, drawn every frame.
+      if (++this.oddTick % 20 === 1) this.odd = this.game.oddity(s);
+      const o = this.odd;
+      if (o && o.body === s.ship.body) {
+        const top = addS(toInertial(s.body, oddFoot(o), this.view.time), norm(s.ship.pos), 12);
+        at = sub(top, this.view.origin);
+        far = len(at);
+        if (far < LOOK + 20 && s.ship.rest && !isBolt(s.ship) && this.seen !== o.key && this.view.turnTo(at, dt)) this.seen = o.key;
+        // Below the horizon there is nothing to point at.
+        const up = len(s.ship.pos) - s.body.radius;
+        if (far > Math.sqrt(2 * s.body.radius * Math.max(up, 2)) + 9000) at = null;
+        name = this.game.notes().includes(o.key) ? o.name : 'Something odd';
+      }
+    }
     let on = false;
-    if (t && at && far > 120) {
+    if (at && far > 120) {
       const p = new Vector3(at.x, at.y, at.z).project(this.app.world.camera);
       on = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
       if (on) this.blip.style.transform = `translate(${((p.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((0.5 - p.y * 0.5) * H).toFixed(1)}px)`;
-      text(this.blip.lastElementChild as HTMLElement, `${t.name} ${dist(far)}`);
+      text(this.blip.lastElementChild as HTMLElement, `${name} ${dist(far)}`);
     }
     flag(this.blip, 'hidden', !on);
   }

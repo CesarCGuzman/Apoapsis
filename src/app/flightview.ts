@@ -90,6 +90,17 @@ export class FlightView {
     if (Math.abs(off) > 2.4) return;
     this.az += off * Math.min(1, dt * 0.7);
   }
+  /** Swing round until something at `to`, seen from the ship, stands beside it in the picture. True when done, or when the player looks about. */
+  turnTo(to: V3, dt: number): boolean {
+    if (performance.now() - this.looked < 2500) return true;
+    const f = localFrame(this.origin);
+    let off = Math.atan2(-dot(to, f.north), -dot(to, f.east)) + 0.16 - this.az;
+    off -= Math.round(off / (Math.PI * 2)) * Math.PI * 2;
+    const k = Math.min(1, dt * 1.6);
+    this.az += off * k;
+    if (this.el > 0.3) this.el += (0.3 - this.el) * k;
+    return Math.abs(off) < 0.02;
+  }
   private looked = -1e9;
 
   private mark(): void {

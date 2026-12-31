@@ -8,6 +8,7 @@ import { PlanetMesh } from './planet';
 import { LaunchSite, Scatter } from './site';
 import { detailTexture } from './textures';
 import { Rings } from './rings';
+import { Oddities } from './odd';
 import { Clouds, Sun, makeStars } from './sky';
 
 export interface Quality { detail: number; scatter: number; shadow: number; pixelRatio: number; /** anisotropic samples on ground detail */ blur: number }
@@ -25,6 +26,7 @@ export class WorldView {
   readonly fill = new THREE.HemisphereLight(0xcfe4e4, 0x8a6a4a, 1);
   readonly site = new LaunchSite();
   readonly scatter = new Scatter();
+  readonly odd = new Oddities();
   private skies = new Map(BODY_LIST.filter((b) => b.atmo).map((b) => [b.id, new Sky(b)]));
   private clouds = new Clouds();
   private rings = new Rings(BODIES.marl);
@@ -46,7 +48,7 @@ export class WorldView {
     this.sun.shadow.bias = -0.0004;
     this.scene.add(this.stars, this.sunDisc.group, ...[...this.skies.values()].map((s) => s.mesh), this.clouds.mesh, this.rings.mesh, this.sun, this.sun.target, this.fill);
     this.planets.tessel.group.add(this.site.group);
-    this.scene.add(this.scatter.group);
+    this.scene.add(this.scatter.group, this.odd.group);
   }
 
   setQuality(q: Quality): void {
@@ -126,6 +128,9 @@ export class WorldView {
         this.site.place(of, wind);
       }
       if (b === ref && !map) {
+        this.odd.group.rotation.y = spinAngle(b, time);
+        this.odd.group.visible = true;
+        this.odd.update(b, of);
         this.scatter.group.rotation.y = spinAngle(b, time);
         this.scatter.update(b, cf, of, this.scatterDensity);
         // Scatter sits in the body frame, so rotate its offset too.
@@ -135,7 +140,7 @@ export class WorldView {
     }
     this.sunDisc.place(cam);
     if (map) {
-      this.scatter.group.visible = this.site.group.visible = false;
+      this.odd.group.visible = this.scatter.group.visible = this.site.group.visible = false;
       this.sun.intensity = 3;
     }
     else this.lights(ref, origin);

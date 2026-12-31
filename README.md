@@ -137,7 +137,8 @@ The **Go to…** button on the map works all of this out for you.
 - **Challenges:** ten building contests with bronze, silver and gold medals, such as the cheapest, lightest or fastest rocket to orbit. Medal limits are fixed and compare you with nobody but yourself. A test flies a gold-winning rocket for each of them.
 - **Paint:** eight schemes, for the whole rocket or part by part. Shared codes carry them.
 - **Photo mode:** pause and choose **Take a picture**. Three lenses, an optional postcard frame, then save it or send it.
-- **Field notes** to collect with instruments all over the six worlds, and **28 badges**.
+- **Field notes** to collect with instruments all over the six worlds, and **30 badges**.
+- **Thirteen oddities**: strange things that stand about on the six worlds, from a giant teapot to a front door with no house. The logbook has a rumour about each. A close-up picture of a world marks its oddities on the map; pick one and **Land here** sets the ship down beside it.
 - Quicksave and quickload, revert to launch, revert to hangar, recovery of landed ships, backup and restore of all progress, settings, and generated sound and music.
 
 ## Building and testing
@@ -195,7 +196,8 @@ height matching the visible terrain; the mission economy never getting stuck; an
 - Docked ships are perfectly rigid too.
 - Time warp works only when coasting in vacuum, as designed. Long descents under a parachute run in real time, usually a couple of minutes.
 - The lines on the map show gravity only. The landing forecast does count the air, but it assumes that the ship falls tail first with its engines off, and that everything below the heat shield has been dropped. If parts burn away on the way down, it will be off.
-- **Come home** needs a parachute, and above 100 km a heat shield as well. It cannot steer in the air, so from a tilted orbit it may land tens of kilometres from the hangar, sometimes in the sea.
+- **Oddities** are scenery: ships and Bolts pass straight through them. **Land here** can only aim for one if the orbit passes within 9 km of it, and it says so when it does not.
+- **Come home** needs a parachute, and above 100 km a heat shield as well. A bare cabin must also orbit the way Tessel turns, and a probe always needs a shield. It cannot steer in the air, so from a tilted orbit it may land tens of kilometres from the hangar, sometimes in the sea.
 - Saves live in the browser. Clearing site data removes them, and each copy of the file at a different location may keep its own. **Settings → Backup** on the main menu writes everything to a file.
 - Ctrl+W closes the tab. See above.
 - **Controllers have been tested with a simulated one only**, never a real one.

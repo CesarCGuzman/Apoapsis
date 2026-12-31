@@ -206,14 +206,14 @@ export function daily(day: number): Daily {
   const alt = Math.round(between(80, 260)) * 1000;
   const angle = between(-0.6, 0.4);
   const tilt = between(-0.9, 0.9);
-  const [fair, fast] = [7, 5.5];
+  const most = 6;
   return {
     ...base, name: 'Homeward bound', brief: `Bring ${name} down from ${Math.round(alt / 1000)} km and land on Tessel in one piece.`,
-    goals: [`Never let the push go above ${fair} g`, `Never let the push go above ${fast} g`],
+    goals: [`Never let the push go above ${most} g`, 'Fly it without the autopilot'],
     tips: ['Burn retrograde until the lowest point of your path is inside the air, then drop the engine.', 'A shallow way in is gentle on the crew but takes longer. Too shallow and you skip out again.', 'Heat shield first, parachute below 5 km.'],
     make: () => { const d = capsuleDesign(); d.name = name; return simFor(face(placeInOrbit(lit(shipFrom(d), 'halo'), 'tessel', alt, angle, tilt))); },
     won: (s) => s.ship.body === 'tessel' && !!s.ship.rest,
-    stars: (s) => [true, s.log.maxG <= fair, s.log.maxG <= fast], tell: (s) => `${s.log.maxG.toFixed(1)} g at the most`,
+    stars: (s) => [true, s.log.maxG <= most, !s.log.did.auto], tell: (s) => `${s.log.maxG.toFixed(1)} g at the most`,
   };
 }
 export const mins = (t: number): string => `${Math.floor(Math.floor(t) / 60)}:${String(Math.floor(t) % 60).padStart(2, '0')}`;
@@ -238,14 +238,14 @@ export function parseDaily(raw: unknown): DailyBook {
   out.best = Math.max(out.run, whole(o.best) ? o.best : 0);
   return out;
 }
-/** How long the current run is today: a day missed ends it. */
-export const streak = (b: DailyBook, today: number): number => (b.last === today || b.last === today - 1 ? b.run : 0);
+/** How long the current run is today: a day missed ends it. Travelling west can put the last flight in tomorrow. */
+export const streak = (b: DailyBook, today: number): number => (Math.abs(b.last - today) <= 1 ? b.run : 0);
 export const starCount = (b: DailyBook): number => Object.values(b.days).reduce((a, n) => a + n, 0);
-/** Write a result down. True when it is that day's best. */
+/** Write a result down; `today` is the day on which the flight was begun. True when it is that day's best. */
 export function noteDaily(b: DailyBook, day: number, stars: number, today: number): boolean {
   const better = stars > (b.days[day] ?? 0);
   if (better) b.days[day] = stars;
-  if (day === today && b.last !== today) {
+  if (day === today && b.last !== today && b.last !== today + 1) {
     b.run = streak(b, today) + 1;
     b.last = today;
     b.best = Math.max(b.best, b.run);

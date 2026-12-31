@@ -30,6 +30,10 @@ export interface AutoState {
   tries?: number;
   /** chosen landing place, a direction fixed to the body */
   aim?: V3;
+  /** the way through the air needs no more thought */
+  sure?: boolean;
+  /** why it will not land where the player asked */
+  note?: string;
   /** nothing to do before this moment, so time may run faster */
   at?: number;
   /** only waiting, so time may be sped up */

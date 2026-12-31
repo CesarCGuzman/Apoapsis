@@ -3,6 +3,7 @@ import { BodyId, MOONS } from './bodies';
 import { Contract, freshContracts, parseContracts } from './contracts';
 import { PART, PARTS } from './parts';
 import { NOTES, Note, cleanBook } from './science';
+import { pages } from './odd';
 import type { FlightLog } from './sim';
 
 export type Chapter = 'sparks' | 'round' | 'cinder' | 'wisp' | 'crumb' | 'fen' | 'marl' | 'far';
@@ -34,7 +35,7 @@ export const STARTER = ['pod', 'chute', 'tankS1', 'tankS2', 'ember', 'srbS', 'de
 export const BIG: BodyId[] = ['cinder', 'wisp', 'fen'];
 const did = (l: FlightLog, k: string): number => l.did[k] ?? 0;
 const near = (l: FlightLog, b: BodyId, m: number): boolean => (l.passed[b] ?? Infinity) <= m || !!l.landed[b];
-const about = (notes: string[], b: BodyId): number => notes.filter((n) => n.split('.')[1] === b).length;
+const about = (notes: string[], b: BodyId): number => pages(notes).filter((n) => n.split('.')[1] === b).length;
 
 export const MISSIONS: Mission[] = [
   // ---- the main road, in the order most players will take it, with side trips in between
@@ -210,7 +211,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'notes', ch: 'far', name: 'Dear diary', brief: 'Fill 20 pages of the logbook.', reward: 20_000, unlocks: [],
-    tip: 'Every instrument has something different to say on the ground, in the air, close above a world and far from it. The logbook shows what is missing.', met: (_, n) => n.length >= 20,
+    tip: 'Every instrument has something different to say on the ground, in the air, close above a world and far from it. The logbook shows what is missing.', met: (_, n) => pages(n).length >= 20,
   },
   {
     id: 'knowT', ch: 'far', name: 'Home, thoroughly', brief: 'Fill in everything there is to know about Tessel.', reward: 25_000, unlocks: [],
@@ -230,7 +231,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'all', ch: 'far', name: 'The last page', brief: 'Fill the whole logbook.', reward: 150_000, unlocks: [],
-    tip: 'When this is done there is nothing left to teach you.', met: (_, n) => n.length >= NOTES.length,
+    tip: 'When this is done there is nothing left to teach you.', met: (_, n) => pages(n).length >= NOTES.length,
   },
 ];
 
