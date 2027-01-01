@@ -82,6 +82,7 @@ export function autoBlock(s: Sim, mode: AutoMode): string | null {
   const t = s.targetShip();
   if (!t) return 'Pick a ship as your target on the map first';
   if (t.body !== v.body) return `${t.name} is at ${BODIES[t.body].name}`;
+  if (mode === 'approach' && t.rest) return `${t.name} stands on the ground, and this only works in space. Land beside it`;
   const d = len(sub(t.pos, v.pos));
   const near = s.rcsForce() > 0;
   if (mode === 'dock') {

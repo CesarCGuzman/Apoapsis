@@ -86,6 +86,8 @@ export interface ManeuverNode {
   rem: V3 | null;
   /** size of the burn when it began */
   total: number;
+  /** when the engine last pushed for it */
+  last?: number;
 }
 
 export interface OrbitAxes { pro: V3; nrm: V3; rad: V3 }

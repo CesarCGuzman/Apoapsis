@@ -4,6 +4,8 @@ import { C, Model, at, boltModel, paint, vec } from './build';
 
 const R = 34;
 const H = 40;
+/** The walls go on above the roof, which can be lifted over a very tall rocket. */
+const WALL = 400;
 
 export class Hangar {
   readonly scene = new THREE.Scene();
@@ -12,6 +14,10 @@ export class Hangar {
   readonly stand = new THREE.Group();
   private key = new THREE.DirectionalLight(0xffe6c2, 2.7);
   private bolts: THREE.Mesh[] = [];
+  private roof = new THREE.Group();
+
+  /** Lift the roof, with its crane and lamps, over a rocket this tall. */
+  raise(tall: number): void { this.roof.position.y = Math.max(0, tall - H); }
 
   constructor() {
     const s = this.scene;
@@ -35,10 +41,10 @@ export class Hangar {
       const door = i >= 6 && i <= 9;
       wall(R, 0, 4.6, i % 2 ? 0x2a7772 : 0x26706c, i);
       wall(R, 4.6, 5.3, C.orange, i);
-      wall(R, 5.3, H, i % 2 ? 0xdcc198 : 0xd5b98f, i);
+      wall(R, 5.3, WALL, i % 2 ? 0xdcc198 : 0xd5b98f, i);
       const a = ((i + 0.5) / seg) * Math.PI * 2;
       const b = (i / seg) * Math.PI * 2;
-      m.box(0.7, H, 0.55, 0xa9553a, Math.cos(b) * (R - 0.35), H / 2, -Math.sin(b) * (R - 0.35), b);
+      m.box(0.7, WALL, 0.55, 0xa9553a, Math.cos(b) * (R - 0.35), WALL / 2, -Math.sin(b) * (R - 0.35), b);
       if (!door && i % 2 === 0) {
         for (const y of [11, 21]) {
           m.box(0.3, 7.2, 4.4, C.cream, Math.cos(a) * (R - 0.32), y + 3, -Math.sin(a) * (R - 0.32), a);
@@ -60,18 +66,19 @@ export class Hangar {
       m.box(1.2, 1.4, 24, C.rust, inX, 28.6, inZ, a);
     }
     // Ceiling, crane and lamps.
-    m.lathe([[0, H + 5, 0x5a3a2c], [R + 0.5, H, 0x5a3a2c]], seg);
-    for (const z of [-7, 7]) m.box(R * 1.9, 0.9, 0.7, C.mustard, 0, 33, z);
-    m.box(4, 1.4, 15.4, C.orange, -15, 34, 0);
-    m.bar(vec(-15, 33.4, 0), vec(-15, 27.5, 0), 0.06, C.dark);
-    m.geo(new THREE.TorusGeometry(0.5, 0.14, 6, 12, Math.PI * 1.5), C.steel, at(-15, 27, 0));
+    const up = new Model();
+    up.lathe([[0, H + 5, 0x5a3a2c], [R + 0.5, H, 0x5a3a2c]], seg);
+    for (const z of [-7, 7]) up.box(R * 1.9, 0.9, 0.7, C.mustard, 0, 33, z);
+    up.box(4, 1.4, 15.4, C.orange, -15, 34, 0);
+    up.bar(vec(-15, 33.4, 0), vec(-15, 27.5, 0), 0.06, C.dark);
+    up.geo(new THREE.TorusGeometry(0.5, 0.14, 6, 12, Math.PI * 1.5), C.steel, at(-15, 27, 0));
     const lamps = new Model();
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.3;
       const x = Math.cos(a) * 19;
       const z = Math.sin(a) * 19;
-      m.bar(vec(x, H + 2, z), vec(x, 30.4, z), 0.05, C.dark);
-      m.lathe([[1.5, 29.2, C.teal], [0.3, 30.4, C.teal], [0, 30.5, C.teal]], 14, at(x, 0, z));
+      up.bar(vec(x, H + 2, z), vec(x, 30.4, z), 0.05, C.dark);
+      up.lathe([[1.5, 29.2, C.teal], [0.3, 30.4, C.teal], [0, 30.5, C.teal]], 14, at(x, 0, z));
       lamps.geo(new THREE.SphereGeometry(0.75, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), 0xfff0c8, at(x, 29.25, z));
     }
     // Workshop clutter, kept clear of the turntable.
@@ -99,7 +106,8 @@ export class Hangar {
     const room = new THREE.Mesh(m.build(), mat);
     room.receiveShadow = true;
     s.add(room);
-    s.add(new THREE.Mesh(lamps.build(), new THREE.MeshBasicMaterial({ vertexColors: true })));
+    this.roof.add(new THREE.Mesh(up.build(), mat), new THREE.Mesh(lamps.build(), new THREE.MeshBasicMaterial({ vertexColors: true })));
+    s.add(this.roof);
     const colors = [[C.orange, C.teal], [C.teal, C.mustard], [C.mustard, C.orange], [C.cream, C.rust]];
     colors.forEach(([b, sc], i) => {
       const g = new THREE.Mesh(boltModel(b, sc).build(), paint());

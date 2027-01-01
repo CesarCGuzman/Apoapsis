@@ -74,8 +74,11 @@ export class MapView {
   private hoverEl: HTMLElement;
   private hoverTxt = h('span');
 
-  /** index of the node being edited, or -1 when its card is closed */
-  sel = 0;
+  private place = 0;
+  private picked: ManeuverNode | undefined;
+  /** index of the node being edited, or -1 when its card is closed. It follows the burn when an earlier one goes. */
+  get sel(): number { const i = this.picked ? this.sim.nodes.indexOf(this.picked) : -1; return i < 0 ? this.place : i; }
+  set sel(i: number) { this.place = i; this.picked = this.sim.nodes[i]; }
   private gizmo = h('div', { class: 'gizmo hidden' });
   private gizmoLines: SVGSVGElement;
   private handles: Handle[] = [];
@@ -434,6 +437,7 @@ export class MapView {
   }
   setTarget(id: Target | null): void {
     this.sim.target = id;
+    if (this.sim.targetShip()?.rest) this.sim.odd = null;
     if (typeof id !== 'number' && this.sim.speedFrame === 'target') this.sim.speedFrame = 'auto';
     if (this.sim.auto && this.sim.auto.mode !== 'node' && !trips(this.sim.auto.mode)) this.sim.stopAuto();
     this.stale = true;

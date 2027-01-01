@@ -189,7 +189,7 @@ export const DRILLS: Drill[] = [
     won: (s) => (s.log.did.board ?? 0) > 0 && s.ship.parts.some((p) => p.type === 'cabin'),
   },
   {
-    id: 'drive', name: 'Sunday drive', brief: 'Drive the rover to the beacon 600 metres away.',
+    id: 'drive', name: 'Sunday drive', brief: 'Drive the rover to the beacon about 500 metres away.',
     tips: ['[[WASD drives|The stick drives]], always the way the picture faces. Drag to look round.', 'Let go to roll to a stop. The pink marker shows where the beacon stands.', 'Everything here weighs a sixth of what it does at home, so expect some air over the bumps.'],
     make: () => {
       const at = levelNear('cinder', sunny(3.7, 0.12));

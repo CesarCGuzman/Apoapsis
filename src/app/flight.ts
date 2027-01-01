@@ -9,7 +9,7 @@ import { Vector3 } from 'three';
 import { add, addS, clamp, len, norm, scale, sub, v3 } from '../core/vec';
 import { Ball } from '../ui/ball';
 import { Deed, Hud } from '../ui/hud';
-import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock, elsewhere } from '../core/crew';
+import { boardable, boarding, climbIn, crewList, floatPlaces, isBolt, isFlag, plantFlag, seats, stepOut, stepOutBlock, elsewhere, onSoil } from '../core/crew';
 import { brewBlock, brewRate, brewWarp, isDark, potsOf, setPots, sunrise } from '../core/ground';
 import { NEARBY, knows, nextMission } from '../core/career';
 import type { Drill } from '../core/practice';
@@ -216,13 +216,13 @@ export class FlightScreen implements Screen {
     }
     if (foot && s.floating !== null) out.push({ id: 'float', label: 'Stop floating', run: () => { s.floating = null; } });
     else if (foot) for (const t of floatPlaces(s)) out.push({ id: 'float', label: `Float to ${t.name}`, run: () => { s.floating = s.target = t.id; } });
-    if (helps('land') && lowOver(s)) out.push({ id: 'land', label: 'Land here', tip: 'The autopilot picks flat ground and flies the landing', off: autoBlock(s, 'land') ?? undefined, run: () => this.auto('land') });
+    if (helps('land') && lowOver(s)) out.push({ id: 'land', label: 'Land here', tip: 'The autopilot flies the landing: beside a target on the ground if the orbit passes close by, or else on flat ground', off: autoBlock(s, 'land') ?? undefined, run: () => this.auto('land') });
     if (helps('home') && homeward(s)) out.push({ id: 'home', label: 'Come home', tip: 'The autopilot brakes, drops everything below the heat shield and comes down as near the hangar as it can', off: autoBlock(s, 'home') ?? undefined, run: () => this.auto('home') });
     const open = lesson ? [] : this.game.open(s);
     const n = open.length;
     const odd = open.some((q) => q.gauge === 'odd');
     if (n) out.push({ id: 'read', main: odd, label: odd ? 'Have a closer look' : foot ? 'Scoop up some soil' : n === 1 ? 'Take a reading' : `Take ${n} readings`, key: 'N', run: () => this.read() });
-    if (foot && s.walkGround && !s.fleet.some((f) => isFlag(f) && f.body === s.ship.body && len(sub(f.pos, s.ship.pos)) < 12)) {
+    if (foot && onSoil(s) && !s.fleet.some((f) => isFlag(f) && f.body === s.ship.body && len(sub(f.pos, s.ship.pos)) < 12)) {
       out.push({ id: 'flag', label: 'Plant a flag', key: 'P', run: () => { if (!this.no(plantFlag(s))) this.events(); } });
     }
     const beside = !s.ship.rest && !s.thrusting() && s.fleet.some((t) => t.body === s.ship.body && !isFlag(t) && len(sub(t.pos, s.ship.pos)) < (t.id === s.target ? 250 : 80));

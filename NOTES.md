@@ -53,7 +53,7 @@ Listing text, privacy policy, form answers and pictures are ready in [`store`](s
 
 ## What was checked
 
-- **301 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
+- **308 automatic tests pass.** Pilots written for the tests fly the real game: to orbit, to every world and back, all thirteen practice flights and all ten challenges.
 - **The Android app builds and runs** on GitHub's emulators, and the touch layout, turning the phone and keeping a flight through a restart all work there. **One open question:** the emulated Android 14 tablet sometimes stops answering just after the game starts (three runs so far), while the same code passes in other runs. These emulators draw without a graphics chip, which may be the whole reason, but I have not proved that. Worth watching for on a real tablet.
 - **Three browser engines:** Chromium thoroughly. Firefox and a relative of Safari only for a short round: menu, hangar, launch, map, saving and continuing.
 - **Phone and foldable screen sizes** with simulated fingers, from 320 pixels wide to a large tablet.

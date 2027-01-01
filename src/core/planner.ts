@@ -285,16 +285,22 @@ export function planHome(s: Sim): Plan {
     if (e >= 1 && dot(p.orbit.stateAt(p.t0).r, p.orbit.stateAt(p.t0).v) > 0) return Infinity;
     return Math.abs(rp - want) + (e < 1 ? Math.max(0, ra - R * 1.5) * 0.1 : 0);
   };
-  let best: ManeuverNode | null = null;
-  let c = Infinity;
-  for (let i = 0; i < 72; i++) for (let k = -3; k <= 8; k++) {
-    const n = { ...blank(s.time + 90 + (o.el.period * i) / 72), pro: guess * (1 + k * 0.04) };
-    const x = score(n) + n.pro * 2000;
-    if (x < c) { c = x; best = n; }
+  // Only an orbit whose edge points along the moon's own way leads home. A tilted one comes round to that twice a lap of the moon.
+  const laps = Math.max(1, Math.ceil(Math.PI / m.rate / 24 / o.el.period));
+  for (let w = 0; w <= 24; w++) {
+    if (w && Math.abs(dot(o.el.n, norm(bodyState(m, s.time + o.el.period * w * laps).v))) > 0.5) continue;
+    let best: ManeuverNode | null = null;
+    let c = Infinity;
+    for (let i = 0; i < 72; i++) for (let k = -3; k <= 8; k++) {
+      const n = { ...blank(s.time + 90 + o.el.period * (w * laps + i / 72)), pro: guess * (1 + k * 0.04) };
+      const x = score(n) + n.pro * 2000;
+      if (x < c) { c = x; best = n; }
+    }
+    if (!best) continue;
+    const r = refine(best, score, { t: o.el.period / 72, pro: guess * 0.02 }, 300);
+    if (r.c < 20_000 && r.n.pro < guess * 1.4) return { nodes: [r.n], say: `One burn for home${w ? ', once the orbit lines up with the way back' : ''}. Correct it once you are clear of the moon.` };
   }
-  if (!best || !Number.isFinite(c)) return { why: 'No good path home found from this orbit' };
-  const r = refine(best, score, { t: o.el.period / 72, pro: guess * 0.02 }, 300);
-  return { nodes: [r.n], say: 'One burn for home. Correct it once you are clear of the moon.' };
+  return { why: 'No good path home found from this orbit' };
 }
 
 export interface Offer { id: string; label: string; tip: string; run: (s: Sim) => Plan }

@@ -383,11 +383,11 @@ export class Sim {
   }
   gapTo(v: Vessel, p: V3): number { return this.nearestHull(v, p).gap; }
 
-  /** Can the wheels be driven now? They need the ground, and the ship the right way up. */
+  /** Can the wheels be driven now? They need the ground, and the ship the right way up. Once rolling, a hop over a bump is part of the drive. */
   canDrive(): boolean {
     const v = this.ship;
     return this.controllable() && v.parts.some((p) => PART[p.type].wheel) && !v.rest?.water && this.ctl.throttle === 0 && !this.auto
-      && dot(qrot(v.q, v3(0, 1, 0)), norm(v.pos)) > 0.4 && (!!v.rest || this.groundHeight() < 1.2) && this.onWheels(v);
+      && dot(qrot(v.q, v3(0, 1, 0)), norm(v.pos)) > 0.4 && (!!v.rest || this.groundHeight() < (this.wheeling ? 40 : 1.2)) && this.onWheels(v);
   }
   /** Are the wheels what it stands on, rather than cargo further up? */
   private onWheels(v: Vessel): boolean {
@@ -901,7 +901,7 @@ export class Sim {
     const n = this.nodes[0];
     if (!n || this.auto || this.ship.rest || this.time < n.t + 60 || this.thrusting()) return;
     const bt = this.nodeBurnTime(n);
-    if (this.time < n.t + 60 + (Number.isNaN(bt) ? 0 : bt)) return;
+    if (this.time < Math.max(n.t, n.last ?? n.t) + 60 + (Number.isNaN(bt) ? 0 : bt)) return;
     const flown = !!n.rem && len(n.rem) < Math.max(2, n.total * 0.02);
     if (!flown && this.nodes.length < 2) return;
     this.nodes.shift();
@@ -909,6 +909,20 @@ export class Sim {
   }
   /** A planned burn whose moment has gone by without the engine being lit. */
   missed(n: ManeuverNode): boolean { return !n.rem && this.time > n.t + 60 && this.time > 2 * n.t - this.nodeStart(n) + 30; }
+
+  /** Will the ship or Bolt meet the hull of another one within so many seconds? Warp would go right through it. */
+  private hullAhead(secs: number): boolean {
+    const v = this.ship;
+    return this.fleet.some((t) => {
+      if (t.body !== v.body || t.rest || !t.parts.length || isBolt(t) || isFlag(t)) return false;
+      const d = sub(t.pos, v.pos);
+      const rel = sub(v.vel, t.vel);
+      const closing = dot(d, rel);
+      const sp = len(rel);
+      if (closing <= 0 || sp < 0.01) return false;
+      return len(addS(d, rel, -Math.min(secs, closing / sp ** 2))) < v.size + t.size + 3;
+    });
+  }
 
   private allowedWarp(): number {
     this.tidyNodes();
@@ -926,6 +940,10 @@ export class Sim {
       const left = e.t - this.time;
       while (this.warp > 0 && left < WARPS[this.warp] * 1.2) this.warp--;
       if (this.warp < before && this.warp === 0) this.events.push({ kind: 'warpDown', why: why[e.kind] });
+    }
+    if (this.warp > 0 && this.fleet.length) {
+      while (this.warp > 0 && this.hullAhead(WARPS[this.warp] * 1.2)) this.warp--;
+      if (this.warp === 0) this.events.push({ kind: 'warpDown', why: 'another ship close ahead' });
     }
     // Low over an airless moon: stay slow enough to react.
     if (!this.body.atmo && this.warp > 0 && this.altitude < this.body.maxTerrain + 1000) {
@@ -1492,6 +1510,7 @@ export class Sim {
       n.total = len(n.rem);
     }
     n.rem = sub(n.rem, dv);
+    n.last = this.time;
   }
 
   private airForces(v: Vessel, air: V3, rho: number, speed: number, u: V3, finMax: number, steerable: boolean): Forces {

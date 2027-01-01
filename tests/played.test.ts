@@ -1,16 +1,19 @@
 /** Things that went wrong when the game was played through, so that they stay right. */
 import { describe, expect, test } from 'vitest';
 import { autoBlock } from '../src/core/auto';
+import { BODIES } from '../src/core/bodies';
 import { boardable, floatPlaces, stepOut } from '../src/core/crew';
 import { daily } from '../src/core/daily';
 import { Design, attach, byId, detach, restage } from '../src/core/design';
-import { flightAdvice, lessonRocket } from '../src/core/lesson';
+import { flightAdvice, hangarAdvice, lessonRocket } from '../src/core/lesson';
+import { planHome } from '../src/core/planner';
 import { DRILLS } from '../src/core/practice';
 import { placeInOrbit, simFor } from '../src/core/scenario';
 import { DT, Sim, newWorld } from '../src/core/sim';
 import { liteParts, stageParts } from '../src/core/staging';
 import { Builder, STOCK } from '../src/core/stock';
-import { len, sub } from '../src/core/vec';
+import { predict } from '../src/core/trajectory';
+import { add, dot, len, norm, qrot, reject, scale, sub, v3 } from '../src/core/vec';
 import { dockLinks, vesselFromDesign } from '../src/core/vessel';
 
 const make = (id: string): Design => STOCK.find((x) => x.id === id)!.make();
@@ -77,6 +80,77 @@ describe('out in space', () => {
     s.tick(DT);
     expect(s.nodes).toHaveLength(0);
   });
+
+  test('a burn stopped short stays on the plan for a minute after the last push', () => {
+    const s = inOrbit();
+    s.nodes = [{ ...node(s.time - 500, 400), rem: { x: 60, y: 0, z: 0 }, total: 400, last: s.time - 5 }, node(s.time + 5000, 20)];
+    s.tick(DT);
+    expect(s.nodes).toHaveLength(2);
+    s.time += 120;
+    placeInOrbit(s.ship, 'tessel', 120_000, 0);
+    s.tick(DT);
+    expect(s.nodes).toHaveLength(1);
+  });
+
+  test('warp ends before a ship or Bolt would go through another ship', () => {
+    const s = drill('step');
+    expect(stepOut(s)).toBeNull();
+    const [to] = floatPlaces(s);
+    const t = s.fleet.find((v) => v.id === to.id)!;
+    const way = sub(t.pos, s.ship.pos);
+    s.ship.vel = add(t.vel, scale(way, 3 / len(way)));
+    s.setWarp(3);
+    let near = Infinity;
+    for (let i = 0; i < 60 / DT; i++) { s.tick(DT); near = Math.min(near, s.gapTo(t, s.ship.pos)); }
+    expect(s.warp).toBe(0);
+    expect(near).toBeGreaterThan(0);
+  });
+
+  test('the way home from a tilted orbit round a moon really leads home', () => {
+    for (const moon of ['cinder', 'fen', 'marl'] as const) for (const tilt of [0, 1.1, 1.55]) {
+      const s = inOrbit();
+      placeInOrbit(s.ship, moon, 60_000, 0.7, tilt);
+      const p = planHome(s);
+      if ('why' in p) throw new Error(`${moon} ${tilt}: ${p.why}`);
+      const low = predict(s.state(), moon, s.time, p.nodes, 4).find((q, i) => i > 0 && q.body === 'tessel')!.orbit.el.rp - BODIES.tessel.radius;
+      expect(low).toBeLessThan(70_000);
+      expect(low).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('down on a moon', () => {
+  const land = (s: Sim): void => {
+    expect(s.startAuto('land')).toBeNull();
+    for (let i = 0; i < 30_000 / DT && !s.over && !s.ship.rest; i++) { if (s.auto?.idle && !s.warp) s.setWarp(4); s.tick(DT); }
+    expect(s.over).toBeFalsy();
+    expect(s.ship.rest).toBeTruthy();
+  };
+  test('Land here comes down beside the base that is the target', () => {
+    const s = drill('near');
+    expect(s.startAuto('approach')).toMatch(/ground/);
+    const t = s.targetShip()!;
+    land(s);
+    expect(len(sub(t.pos, s.ship.pos))).toBeLessThan(1000);
+  }, 60_000);
+  test('Crumb can be landed on from the orbits that ships arrive in', () => {
+    const s = drill('crumb');
+    placeInOrbit(s.ship, 'crumb', 50_000, 0.3, 0.2);
+    land(s);
+  }, 60_000);
+
+  test('a rover keeps driving through a hop and stays upright', () => {
+    const s = drill('drive');
+    for (let i = 0; i < 20 / DT; i++) s.tick(DT);
+    const up = (): number => dot(qrot(s.ship.q, v3(0, 1, 0)), norm(s.ship.pos));
+    const go = reject(sub(s.targetShip()?.pos ?? add(s.ship.pos, s.facing()), s.ship.pos), norm(s.ship.pos));
+    s.ctl.walk = norm(go);
+    for (let i = 0; i < 5 / DT; i++) s.tick(DT);
+    s.ship.vel = add(s.ship.vel, scale(norm(s.ship.pos), 3));
+    let high = 0;
+    for (let i = 0; i < 6 / DT; i++) { s.tick(DT); high = Math.max(high, s.groundHeight()); expect(s.canDrive()).toBe(true); expect(up()).toBeGreaterThan(0.6); }
+    expect(high).toBeGreaterThan(1.5);
+  });
 });
 
 describe('in the hangar', () => {
@@ -127,6 +201,13 @@ describe('in the hangar', () => {
       if (s.every((id) => byId(d, id)!.type.startsWith('chute')) && i < d.stages.length - 1) expect(rows[i]).toEqual([]);
     });
   });
+});
+
+test('the tutorial copes with a missing top half', () => {
+  const d = lessonRocket();
+  const halo = d.parts.find((p) => p.type === 'halo')!;
+  detach(d, halo.id);
+  expect(hangarAdvice({ design: d, held: null, sym: 1, tab: 'command', looked: true, read: true }).text).toMatch(/Undo/);
 });
 
 test('an unfinished tutorial rocket is sent back to the hangar', () => {

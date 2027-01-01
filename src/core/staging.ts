@@ -21,7 +21,7 @@ export interface StageStat {
   fuel: number;
 }
 
-export interface BurnPhase { m0: number; m1: number; mdot: number; veVac: number; time: number }
+export interface BurnPhase { m0: number; m1: number; mdot: number; veVac: number; time: number; /** how many rows of the stage list have fired */ row: number }
 
 type Lite = Pick<VPart, 'id' | 'type' | 'parent' | 'joint' | 'fuel' | 'ablator' | 'lit' | 'off'>;
 
@@ -77,7 +77,7 @@ export function stageStats(partsIn: Lite[], stagesIn: number[][], g: number, pre
   /** parts lost when stage `s` fires */
   const dropped = (s: number[] | undefined): Set<number> => falls(parts, s ?? []);
 
-  const burnStage = (next: number[] | undefined): StageStat => {
+  const burnStage = (next: number[] | undefined, row: number): StageStat => {
     const groups = groupsOf();
     const m0 = mass();
     const st: StageStat = { dv: 0, dvAt: 0, twr: 0, twrMax: 0, burn: 0, mass: m0, massEnd: m0, thrust: 0, fuel: 0 };
@@ -120,13 +120,13 @@ export function stageStats(partsIn: Lite[], stagesIn: number[][], g: number, pre
       st.burn += dt;
       st.fuel += a - b;
       st.twrMax = Math.max(st.twrMax, g > 0 ? fa / (b * g) : 0);
-      phases.push({ m0: a, m1: b, mdot, veVac: fv / mdot, time: dt });
+      phases.push({ m0: a, m1: b, mdot, veVac: fv / mdot, time: dt, row });
     }
     st.massEnd = mass();
     return st;
   };
 
-  if (includeCurrent) stats.push(burnStage(stages[0]));
+  if (includeCurrent) stats.push(burnStage(stages[0], 0));
   for (let i = 0; i < stages.length; i++) {
     const gone = dropped(stages[i]);
     for (const id of stages[i]) {
@@ -142,7 +142,7 @@ export function stageStats(partsIn: Lite[], stagesIn: number[][], g: number, pre
       const q = c === null ? undefined : parts.find((x) => x.id === c);
       if (q) { q.parent = null; q.joint = { kind: 'root' }; }
     }
-    stats.push(burnStage(stages[i + 1]));
+    stats.push(burnStage(stages[i + 1], i + 1));
   }
   return { stats, phases };
 }

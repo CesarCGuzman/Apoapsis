@@ -63,7 +63,12 @@ export class Game {
     }
   }
 
-  private saveCareer(): void { store.set('career', this.career); }
+  private full = false;
+  private saveCareer(): void {
+    const r = store.set('career', this.career);
+    if (!r.ok && !this.full) this.app.toasts.say(`Your progress is kept for now. ${r.why}`, 'bad', 8000);
+    this.full = !r.ok;
+  }
 
   // ---- badges and records
 
@@ -211,16 +216,19 @@ export class Game {
     if (!sim) { this.app.toasts.say('That ship cannot be flown', 'bad'); return; }
     this.fly(sim, sim.flight, id);
   }
+  /** The job that cannot be finished any more once this ship is gone. A rescue goes on for as long as the Bolt is out there, with or without the pod. */
+  private endedBy(id: number): Contract | undefined {
+    const out = (who: string): boolean => this.world().ships.some((v) => v.id !== id && (isBolt(v) ? v.name === who : crewList(v.parts).includes(who)));
+    return this.mode === 'missions' ? this.career.jobs.find((j) => j.taken && (j.kind === 'rescue' ? !out(j.who) : j.ship === id)) : undefined;
+  }
   ships(): void {
     showShips(this.app, this.world(), {
       fly: (id) => this.board(id),
+      ends: (id) => { const j = this.endedBy(id); return j ? jobTitle(j) : ''; },
       scrap: (id) => {
         const w = this.world();
-        const left = w.ships.filter((v) => v.id !== id);
-        store.set(`world.${this.mode}`, { ...w, ships: left });
-        // A job whose beacon is gone cannot be finished any more. A rescue goes on for as long as the Bolt is out there, with or without the pod.
-        const out = (who: string): boolean => left.some((v) => (isBolt(v) ? v.name === who : crewList(v.parts).includes(who)));
-        const lost = this.mode === 'missions' ? this.career.jobs.find((j) => j.taken && (j.kind === 'rescue' ? !out(j.who) : j.ship === id)) : undefined;
+        const lost = this.endedBy(id);
+        store.set(`world.${this.mode}`, { ...w, ships: w.ships.filter((v) => v.id !== id) });
         if (lost) {
           this.career.jobs = this.career.jobs.filter((j) => j !== lost);
           if (this.career.before) this.career.before.jobs = structuredClone(this.career.jobs);
@@ -475,6 +483,9 @@ export class Game {
       this.mode = q.mode;
       const why = this.catchUp(sim);
       if (why) { this.app.toasts.say(why, 'bad', 8000); return; }
+      // A rocket still on the pad makes way: roll it back in. A save of that same rocket just carries on.
+      const b = this.career.before;
+      if (this.mode === 'missions' && b?.flown === false && b.flight !== q.flight) this.undo(b.flight);
       sim.absent = this.waiting().map((j) => j.who);
       this.fly(sim, Number.isInteger(q.flight) ? q.flight : 0, Number.isInteger(q.boarded) ? q.boarded : 0);
     } catch (e) { this.app.toasts.say((e as Error).message, 'bad'); }
@@ -486,7 +497,7 @@ export class Game {
     this.app.dialog({ title: 'Controls', wide: true, body: helpBody(), onClose: done, choices: [{ label: 'Close', primary: true, run: done }] });
   }
   settings(done?: () => void): void { showSettings(this.app, done, this.app.screen instanceof MenuScreen); }
-  resetCareer(): void { this.career = newCareer(); this.saveCareer(); store.remove(this.key('missions')); store.remove('auto.missions'); store.remove('bench.missions'); store.remove('world.missions'); store.set('homes', (store.get<string[]>('homes') ?? []).filter((k) => !k.startsWith('missions'))); }
+  resetCareer(): void { this.career = newCareer(); this.saveCareer(); store.remove(this.key('missions')); store.remove('auto.missions'); store.remove('bench.missions'); store.remove('world.missions'); const homes = store.get<unknown>('homes'); store.set('homes', Array.isArray(homes) ? homes.filter((k) => typeof k === 'string' && !k.startsWith('missions')) : []); }
 
   private hangarMenu(): void {
     this.app.dialog({

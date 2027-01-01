@@ -519,7 +519,8 @@ html, body { overscroll-behavior: none; touch-action: none; -webkit-touch-callou
 .touch .handle { width: 46px; height: 46px; left: -23px; top: -23px; }
 
 /* tall */
-.tall .topbar { left: 0.4rem; right: 9.4rem; transform: none; }
+.tall .topbar { left: 0.4rem; right: 9.4rem; transform: none; gap: 0.3rem; padding-left: 0.6rem; }
+.tall .clock, .wide .in-map .clock { font-size: 1.02rem; }
 .tall .corner .round { width: 2.7rem; height: 3rem; border-radius: 1.4rem; }
 .tall .nudge { width: 2.65rem; }
 .tall .warp b { min-width: 2.9rem; }
@@ -534,7 +535,8 @@ html, body { overscroll-behavior: none; touch-action: none; -webkit-touch-callou
 .tall .bar .track { grid-column: 2; }
 .tall .bar b { grid-column: 3; min-width: 2.1rem; }
 .tall .ball { position: absolute; left: 0.4rem; bottom: 11rem; width: 8.6rem; height: 8.6rem; }
-.tall .holds { left: 9.4rem; right: 5.3rem; bottom: 11rem; justify-items: center; }
+.tall .holds { grid-template-columns: repeat(4, minmax(0, 1fr)); left: 9.4rem; right: 5.3rem; bottom: 11rem; justify-items: center; }
+.tall .round.hold { width: 100%; max-width: 2.8rem; height: auto; aspect-ratio: 1; }
 .tall .bars .legs { left: auto; right: 5.5rem; bottom: 17.2rem; }
 .tall .lever { height: 19.2rem; }
 .tall .stage-btn { left: 10.9rem; right: 5.3rem; bottom: 0.4rem; }
@@ -594,8 +596,9 @@ html, body { overscroll-behavior: none; touch-action: none; -webkit-touch-callou
 .slim .dash .panel { width: 8.6rem; }
 .slim .staging.open ~ .symbar, .slim .staging.open ~ .hint { display: none; }
 .slim .bars > .bar { display: none; }
+.slim .dash .bars { height: 0; padding: 0; }
 .wide .in-map .hud-side { top: 0.4rem; max-height: calc(100% - 0.8rem); width: 15.4rem; overflow-y: auto; pointer-events: auto; touch-action: pan-y; }
-.wide .in-map .topbar { left: 16.2rem; right: 10.4rem; transform: none; max-width: 24rem; width: auto; margin: 0; }
+.wide .in-map .topbar { left: 16.2rem; right: 10.4rem; transform: none; max-width: 24rem; width: auto; margin: 0; gap: 0.3rem; padding-left: 0.6rem; }
 .touch .in-map .map-panel .panel { background: #241712; }
 
 /* stick on the right */
@@ -684,6 +687,15 @@ html, body { overscroll-behavior: none; touch-action: none; -webkit-touch-callou
 .slim .staging { width: 10.4rem; }
 .roomy .staging { width: 14.4rem; }
 .wide .staging.open { top: 4rem; width: 15rem; }
+/* Low screens: the places and Auto order share one grid of four by two, the total and Launch share a row, and the list gets the rest. */
+.wide:not(.roomy) .staging.open { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: auto auto 1fr; gap: 0.3rem; }
+.wide:not(.roomy) .staging.open > * { grid-column: 1 / -1; }
+.wide:not(.roomy) .staging.open > .staging-head, .wide:not(.roomy) .staging.open > .chips { display: contents; }
+.wide:not(.roomy) .staging.open h3, .wide:not(.roomy) .staging.open .sum span { display: none; }
+.wide:not(.roomy) .staging.open > .chips .pchip { order: -2; }
+.wide:not(.roomy) .staging.open > .staging-head .pchip { order: -1; padding: 0; font-size: 0.76rem; line-height: 1.1; }
+.wide:not(.roomy) .staging.open > .sum { grid-column: 1 / 3; padding: 0.1rem 0.4rem; font-size: 0.92rem; white-space: nowrap; }
+.wide:not(.roomy) .staging.open > .launch { grid-column: 3 / 5; }
 .wide .stage-foot { flex-wrap: wrap; gap: 0 0.7rem; }
 .wide .symbar { left: 14.8rem; transform: none; }
 .wide .paintbox { left: 14.8rem; bottom: 0.4rem; transform: none; }
@@ -903,7 +915,8 @@ textarea.code { width: 100%; box-sizing: border-box; resize: none; font: 0.86rem
 .wide .dash .right { display: grid; grid-template-columns: 1fr 2.4rem; align-content: center; padding-right: 0.1rem; width: 14rem; }
 .wide .dash .right .bars { grid-column: 1; }
 .wide .more-dash { position: static; grid-column: 2; grid-row: 1; align-self: start; width: 2.4rem; margin-top: -0.2rem; }
-.slim .dash .right { width: 10rem; }
+.slim .dash .right { width: 10rem; grid-template-columns: 1fr; padding-right: 0.5rem; }
+.slim .more-dash { grid-column: 1; grid-row: auto; justify-self: center; width: 100%; height: 2.3rem; margin: 0; }
 
 /* the map's own panels */
 .going { display: flex; flex-direction: column; gap: 0.4rem; }
@@ -939,3 +952,8 @@ textarea.code { width: 100%; box-sizing: border-box; resize: none; font: 0.86rem
 .wide .hud:has(.dash.full) .deeds { bottom: 11.4rem; }
 .wide.lefty:not(.roomy) .hud:not(.in-map) .node-card { right: 15.4rem; }
 .slim.lefty .hud:has(.dash.full):not(.in-map) .bars .legs { left: 14.7rem; right: auto; }
+/* The mission banner comes in at the top, under the clock, and the other messages line up below it. */
+#ui.wide:not(:has(.veil)) .toasts:has(.banner) { top: 3.9rem; bottom: auto; width: calc(100% - 22rem); flex-direction: column; }
+.wide .toast.banner { padding: 0.35rem 1rem 0.5rem; }
+.wide .toast.banner b { font-size: 1.2rem; }
+.wide .toast.banner span { font-size: 0.9rem; line-height: 1.25; display: block; }

@@ -56,6 +56,8 @@ export function hangarAdvice(s: HangarState): Advice {
   if (!s.looked) return { id: 'look', at: 0, title: 'Welcome to the hangar', text: 'The Bolts have built the top half of a rocket. Drag to look around it and [[scroll|pinch]] to zoom.' };
   const d = s.design;
   const under = (part: string, above: string): boolean => d.parts.some((p) => p.type === part && p.joint.kind === 'stack' && p.parent !== null && byId(d, p.parent)?.type === above);
+  // Everything else hangs under the Halo, so a top half without it cannot be finished. Undo also brings back what New cleared.
+  if (!d.parts.some((p) => p.type === 'halo')) return { id: 'top', at: 1 / n, title: 'The top half is missing', text: 'The Halo Engine has come off. Press Undo until it is back under its tank.', mark: '[aria-label^=Undo]' };
   for (let i = 0; i < BUILD.length; i++) {
     const b = BUILD[i];
     if (under(b.part, b.under)) continue;
@@ -137,11 +139,12 @@ export function flightAdvice(s: Sim, inMap: boolean, cardOpen = true): Advice {
     if (!inMap) return a('map', 0.6, 'Look at the map', 'Press [[M|the map button]]. Your path is a long ellipse that falls back to the ground on the far side. A burn at its top will round it out.');
     return a('plan', 0.65, 'Plan the burn', 'Click your orbit right next to the Ap marker to place a maneuver there. You can also use the “At apoapsis” button.', { mark: '[data-add=ap]' });
   }
+  if (s.missed(node)) return a('missed', 0.7, 'Too late for that burn', inMap ? cardOpen ? 'Its moment has passed. Click Delete on its card.' : 'Its moment has passed. Click your burn to open its card, then click Delete.' : 'Its moment has passed. Click Remove on the maneuver card.', { mark: inMap ? '[data-act=delete-burn], [data-burn]' : '.node-card' });
   const past = predict({ r: s.ship.pos, v: s.ship.vel }, s.ship.body, s.time, s.nodes, 3).at(-1);
   const newPe = past && past.body === 'tessel' ? past.orbit.el.rp - T.radius : pe;
   const left = s.nodeDelta(node);
   // A little drag before leaving the air may nibble at the plan, so ask for some margin at first.
-  if (!node.rem && newPe < (s.ctl.hold === 'maneuver' ? SAFE - 1000 : SAFE + 4000)) {
+  if (!node.rem && node.t > s.time && newPe < (s.ctl.hold === 'maneuver' ? SAFE - 1000 : SAFE + 4000)) {
     const say = `Drag the yellow hexagon with the ring away from the star, along your path, until the new periapsis is above 66 km. It is ${newPe < -T.radius * 0.2 ? 'still deep underground' : `at ${km(newPe)}`}.`;
     if (inMap && !cardOpen) return a('pull', 0.7, 'Pull prograde', 'Click your burn to open its card again. Then make it stronger with the yellow hexagon.', { mark: '[data-burn], .mark.node' });
     return inMap ? a('pull', 0.7, 'Pull prograde', say, { mark: '.handle[data-axis="pro+"]' })

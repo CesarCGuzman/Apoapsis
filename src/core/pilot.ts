@@ -16,7 +16,7 @@ export const orbitGoal = (b: Body): number => (b.id === 'tessel' ? 80_000 : b.at
 /** Lowest height at which a ship can go round without touching air or hills. */
 const clearOf = (b: Body): number => (b.atmo ? b.atmo.top : b.maxTerrain);
 /** Highest orbit it will start a landing from. */
-const highest = (b: Body): number => b.radius;
+const highest = (b: Body): number => Math.max(b.radius, 60_000);
 /** How low the path is brought before braking. */
 const lowPass = (b: Body): number => (b.id === 'fen' ? 15_000 : b.id === 'marl' ? 5000 : b.maxTerrain + 1500);
 /** Height over which the climb tips from straight up to level flight. */
@@ -249,10 +249,16 @@ function pickSite(s: Sim, o: Orbit, from: number, to: number): { at: V3; t: numb
 }
 
 /** How far to the side of its path a landing can still be moved, metres. */
-const WIDE = 9000;
-/** When the ship next passes the oddity picked on the map, and how far to the side. */
-function pass(s: Sim, o: Orbit, from: number): { t: number; miss: number; odd: Odd } | null {
-  const odd = ODDS.find((x) => x.key === s.odd && x.body === s.ship.body);
+const wide = (b: Body): number => (b.id === 'crumb' ? 2500 : 9000);
+type Spot = Pick<Odd, 'dir'>;
+/** Where the player wants to come down: by the oddity picked on the map, or beside a target that stands on the ground. */
+function wanted(s: Sim): Spot | undefined {
+  const t = s.targetShip();
+  return ODDS.find((x) => x.key === s.odd && x.body === s.ship.body) ?? (t?.rest && t.body === s.ship.body ? { dir: norm(t.rest.pos) } : undefined);
+}
+/** When the ship next passes the place picked on the map, and how far to the side. */
+function pass(s: Sim, o: Orbit, from: number): { t: number; miss: number; odd: Spot } | null {
+  const odd = wanted(s);
   const P = o.el.period;
   if (!odd || !Number.isFinite(P)) return null;
   const b = s.body;
@@ -295,7 +301,7 @@ function think(s: Sim, a: AutoState): void {
   if (!r) {
     const o = s.orbit();
     const goal = pass(s, o, s.time + 90 + o.el.period / 2);
-    if (!goal || goal.miss > WIDE) { a.step = 'plan'; a.sure = true; return; }
+    if (!goal || goal.miss > wide(s.body)) { a.step = 'plan'; a.sure = true; return; }
     const low = b.radius + lowPass(b);
     const t = goal.t - o.el.period / 2;
     const save = s.snapshot();
@@ -338,11 +344,11 @@ function nearOdd(s: Sim, a: AutoState, o: Orbit, from: number, end: number): { a
   const p = pass(s, o, from);
   if (!p) return null;
   const b = s.body;
-  if (p.miss > WIDE || p.t > end || len(o.stateAt(p.t).r) > b.radius + lowPass(b) * 2 + 6000) { a.note = tooFar(p.miss); return null; }
+  if (p.miss > wide(s.body) || p.t > end || len(o.stateAt(p.t).r) > b.radius + lowPass(b) * 2 + 6000) { a.note = tooFar(p.miss); return null; }
   return { at: yard(b, p.odd), t: p.t };
 }
 /** The most level place a few steps from an oddity. */
-function yard(b: Body, odd: Odd): V3 {
+function yard(b: Body, odd: Spot): V3 {
   let best = odd.dir;
   let bc = Infinity;
   const { east, north } = localFrame(odd.dir);
@@ -362,8 +368,8 @@ function beside(s: Sim, at: V3, far: number): V3 | undefined {
   return odd && yard(s.body, odd);
 }
 /** The same question without the slow search for a place to stand. */
-function oddNear(s: Sim, at: V3, far: number): Odd | undefined {
-  const odd = ODDS.find((x) => x.key === s.odd && x.body === s.ship.body);
+function oddNear(s: Sim, at: V3, far: number): Spot | undefined {
+  const odd = wanted(s);
   return odd && angleBetween(norm(toFixed(s.body, at, s.time)), odd.dir) * s.body.radius < far ? odd : undefined;
 }
 /** The flattest dry spot within `far` metres of a point above the ground, as a direction fixed to the body. */
@@ -402,13 +408,13 @@ export function flyDown(s: Sim, a: AutoState): void {
     if (o.el.rp > low + (b.atmo ? 500 : 2500)) {
       // Half a lap before the place the player picked, if the orbit goes there.
       const goal = pass(s, o, s.time + 40 + o.el.period / 2);
-      if (b.atmo && goal && goal.miss < WIDE && !a.sure) { a.step = 'think'; return; }
-      const t = goal && goal.miss < WIDE ? goal.t - o.el.period / 2 : s.time + 40;
+      if (b.atmo && goal && goal.miss < wide(s.body) && !a.sure) { a.step = 'think'; return; }
+      const t = goal && goal.miss < wide(s.body) ? goal.t - o.el.period / 2 : s.time + 40;
       s.nodes = [brakeAt(o, t, low)];
       a.last = undefined;
       a.node = t;
       a.step = 'lower';
-      if (goal && goal.miss > WIDE) a.note = tooFar(goal.miss);
+      if (goal && goal.miss > wide(s.body)) a.note = tooFar(goal.miss);
       return;
     }
     settle(s, a, o);
@@ -482,7 +488,8 @@ function wait(s: Sim, a: AutoState): void {
   const left = a.at! + 25 - s.time;
   a.idle = s.time < a.at! - 1;
   a.say = left > 5 ? `${a.note ?? 'Place picked'}, braking in ${clock(left)}` : 'About to brake';
-  if (left < 60 && t.d < (vh * vh) / (2 * reachable(a)) + vh * 1.5) { a.step = 'brake'; a.at = undefined; }
+  // Past the time for it, brake anyway: a path that goes by to one side never gets close enough.
+  if (left < 60 && (left < -3 || t.d < (vh * vh) / (2 * reachable(a)) + vh * 1.5)) { a.step = 'brake'; a.at = undefined; }
 }
 
 /** Down through air: engine first, then let the air work, with parachutes if there are any for here. */
@@ -577,7 +584,7 @@ function touch(s: Sim, a: AutoState): void {
   const reach = Math.min(reachable(a), brakes(s) * 0.6);
   // Not while it still falls fast: turning across the wind then costs the height it needs to stop.
   const calm = vr > 0 || (vr * vr) / (2 * Math.max(0.2, brakes(s) * 0.6 - gravity(s))) < h * 0.5;
-  if (!a.aim && b.atmo && s.odd && vh < 60 && h > 60 && calm) a.aim = beside(s, v.pos, SIDE(b));
+  if (!a.aim && b.atmo && wanted(s) && vh < 60 && h > 60 && calm) a.aim = beside(s, v.pos, SIDE(b));
   // The wind may have brought it over the wall of a canyon, where nothing can stand: fly on to flatter ground.
   const wall = calm && h < 350 && vh < 40 && brakes(s) > gravity(s) * 1.4 && steep(s);
   if (wall && !a.aim) a.aim = pickNear(s, v.pos, SIDE(b), true);

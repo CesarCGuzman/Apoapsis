@@ -203,6 +203,13 @@ export function landingSpot(v: Vessel, path: Patch[], when: Landing['when'] = 'n
   return null;
 }
 
+/** The ship once the first rows of its stage list have fired. */
+function spent(v: Vessel, rows: number): Vessel {
+  let { parts } = v;
+  for (const row of v.stages.slice(0, rows)) { const gone = falls(parts, row); if (gone.size) parts = parts.filter((p) => !gone.has(p.id)); }
+  return parts.length === v.parts.length ? v : makeVessel(0, '', parts.map((p) => ({ ...p })), v.stages.slice(rows), v.body);
+}
+
 export interface Ahead {
   patches: Patch[];
   /** the burn under way, or the last one before the ground */
@@ -216,7 +223,7 @@ export interface Ahead {
  * Only when the ship comes down is it drawn with burns that take their time, because then it matters where they end.
  */
 export function lookAhead(s: Sim, max = 7): Ahead {
-  const v = s.ship;
+  let v = s.ship;
   const { nodes } = s;
   let phases = nodes.length ? stageStats(v.parts, v.stages, 1, 0, true).phases : [];
   const engines = phases.length > 0;
@@ -226,15 +233,20 @@ export function lookAhead(s: Sim, max = 7): Ahead {
   let t = s.time;
   let i = 0;
   let burn: Trace | null = null;
+  // A started burn that can never be finished does not count as one.
+  let lost = 0;
+  // Stages that run dry in a burn are not there to fall with.
+  const use = (r: ReturnType<typeof burnOff>): void => { const p = r.left[0] ?? phases.at(-1); if (p) v = spent(s.ship, p.row); ({ state, t, left: phases } = r); };
   const n = nodes[0];
   if (n?.rem && (s.thrusting() || s.nodeStart(n) <= t + 0.5)) {
     if (engines) {
       const r = burnOff(b, state, t, n.rem, phases, whole);
       burn = r.way;
       if (r.hit) return { patches: [], burn, after: -1, spot: { ...r.hit, body: b, leg: -1, way: r.way, when: 'late' } };
-      ({ state, t, left: phases } = r);
+      use(r);
     // Small thrusters can still finish it. Without them it will never be done.
     } else if (s.rcsForce() > 0) state = { r: state.r, v: add(state.v, n.rem) };
+    else lost = 1;
     i = 1;
   }
   const plan = predict(state, b.id, t, nodes, max, i);
@@ -244,7 +256,7 @@ export function lookAhead(s: Sim, max = 7): Ahead {
     const next = nodes[i];
     const ahead = !!next && next.t >= t;
     const k = path.findIndex((p) => p.end === 'maneuver');
-    const spot = landingSpot(v, k < 0 ? path : path.slice(0, k + 1), ahead ? 'late' : i > 0 ? 'burn' : 'now');
+    const spot = landingSpot(v, k < 0 ? path : path.slice(0, k + 1), ahead ? 'late' : i > lost ? 'burn' : 'now');
     if (spot) {
       if (path === plan) return { patches: plan.slice(0, spot.leg + 1), burn, after, spot };
       const head = plan.slice(0, after + 1);
@@ -263,7 +275,7 @@ export function lookAhead(s: Sim, max = 7): Ahead {
       const r = burnOff(b, leg.orbit.stateAt(go), go, dv, phases, whole);
       burn = r.way;
       if (r.hit) return { patches: plan.slice(0, after + 1), burn, after, spot: { ...r.hit, body: b, leg: -1, way: r.way, when: 'late' } };
-      ({ state, t, left: phases } = r);
+      use(r);
     } else {
       const at = leg.orbit.stateAt(next.t);
       burn = null;

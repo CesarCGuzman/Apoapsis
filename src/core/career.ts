@@ -287,7 +287,6 @@ export function parseCareer(raw: unknown): Career {
   c.jobNo = num(r.jobNo, 0);
   c.jobsDone = num(r.jobsDone, 0);
   c.pin = typeof r.pin === 'string' && MISSIONS.some((m) => m.id === r.pin) && !c.done.includes(r.pin) ? r.pin : null;
-  topUp(c);
   return c;
 }
 

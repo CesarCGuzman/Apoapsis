@@ -250,7 +250,21 @@ export class Editor implements Screen {
     }
     return a;
   }
-  reshape(): void { if (layout.now.touch && !layout.now.roomy) this.openStages(false); this.drawHint(); this.frameRocket(); }
+  /** the window when `mouse` was last worked out */
+  private shape = { w: layout.now.w, h: layout.now.h };
+  reshape(): void {
+    const L = layout.now;
+    // A part left floating keeps its place on the new screen, clear of the panels.
+    if (this.held && this.finger) {
+      const f = this.covered();
+      this.mouse.x = clamp((this.mouse.x * L.w) / this.shape.w, f.left + 24, L.w - f.right - 24);
+      this.mouse.y = clamp((this.mouse.y * L.h) / this.shape.h, f.top + 24, L.h - f.bottom - 24);
+    }
+    this.shape = { w: L.w, h: L.h };
+    if (L.touch && !L.roomy) this.openStages(false);
+    this.drawHint();
+    this.frameRocket();
+  }
   undo(): void { if (this.held) this.restore(this.at); else if (this.at > 0) this.restore(this.at - 1); }
   redo(): void { if (!this.held && this.at < this.history.length - 1) this.restore(this.at + 1); }
 
@@ -456,6 +470,8 @@ export class Editor implements Screen {
   private point(): THREE.Vector2 { return new THREE.Vector2((this.mouse.x / this.app.width) * 2 - 1, 1 - (this.mouse.y / this.app.height) * 2); }
   private hit(): { id: number; at: THREE.Vector3 } | null {
     this.ray.setFromCamera(this.point(), this.room.camera);
+    // Sides count where they were too, like the joints in aim(), or a rocket that rises and sinks would swap one for the other for ever.
+    if (this.raised) this.ray.ray.origin.y += this.liftNow - this.base;
     const list: THREE.Object3D[] = [];
     for (const g of this.meshes.values()) for (const c of g.children) if (c.name === 'hull') list.push(c);
     const r = this.ray.intersectObjects(list, false)[0];
@@ -636,7 +652,7 @@ export class Editor implements Screen {
   drag(dx: number, dy: number, e: PointerEvent): void {
     if (!this.press?.moved) return;
     this.looked = true;
-    if (e.buttons & 6) this.pan = clamp(this.pan + dy * this.distNow * 0.0014, -25, 25);
+    if (e.buttons & 6) this.pan = clamp(this.pan + dy * this.distNow * 0.0014, -this.sway, this.sway);
     else {
       this.az += dx * 0.006;
       this.el = clamp(this.el + dy * 0.005, -0.12, 1.3);
@@ -644,7 +660,7 @@ export class Editor implements Screen {
   }
   slide(dx: number, dy: number): void {
     this.looked = true;
-    this.pan = clamp(this.pan + dy * this.distNow * 0.0016, -25, 25);
+    this.pan = clamp(this.pan + dy * this.distNow * 0.0016, -this.sway, this.sway);
     this.az += dx * 0.006;
   }
   wheel(f: number): void { this.looked = true; this.dist = clamp(this.dist * f, 5, 31); }
@@ -734,6 +750,9 @@ export class Editor implements Screen {
   }
   private tint(g: THREE.Object3D, m: THREE.Material): void { g.traverse((o) => { if (o instanceof THREE.Mesh && o.material !== m) o.material = m; }); }
 
+  /** how high the view may look, and how far it may be moved up and down */
+  private top = 34;
+  private sway = 25;
   private frameRocket(soft = false): void {
     let lo = 0;
     let hi = 2;
@@ -744,6 +763,9 @@ export class Editor implements Screen {
     const tall = hi - lo;
     // Leave room at the top for the tutorial card.
     const card = this.app.ui.querySelector('.coach') && !layout.now.touch ? 1 : 0;
+    this.top = Math.max(34, tall);
+    this.sway = Math.max(25, tall / 2);
+    this.room.raise(tall + 6);
     this.look = tall / 2 + 0.4 + card * (0.4 + tall * 0.1);
     if (!soft) this.pan = 0;
     const L = layout.now;
@@ -757,13 +779,14 @@ export class Editor implements Screen {
   frame(dt: number): void {
     this.clock += dt;
     const k = this.app.input;
-    this.pan = clamp(this.pan + (k.axis('ArrowUp', 'ArrowDown') + k.axis('KeyW', 'KeyS')) * dt * 8, -25, 25);
+    this.pan = clamp(this.pan + (k.axis('ArrowUp', 'ArrowDown') + k.axis('KeyW', 'KeyS')) * dt * 8, -this.sway, this.sway);
     this.az += k.axis('ArrowLeft', 'ArrowRight') * dt * 1.6 + k.axis('KeyA', 'KeyD') * dt * 1.6;
     const e = Math.min(1, dt * 8);
     this.liftNow += (this.lift - this.liftNow) * e;
-    this.lookNow += (clamp(this.look + this.pan, 0.5, 34) - this.lookNow) * e;
+    this.lookNow += (clamp(this.look + this.pan, 0.5, this.top) - this.lookNow) * e;
     this.distNow += (this.dist - this.distNow) * e;
     this.room.stand.position.y = this.liftNow;
+    this.room.stand.updateMatrixWorld();
     const cam = this.room.camera;
     const ce = Math.cos(this.el);
     const W = this.app.width;

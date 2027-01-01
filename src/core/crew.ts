@@ -227,11 +227,13 @@ export function moveCrew(v: Vessel, name: string, to: number): boolean {
   return true;
 }
 
+/** Are the feet on the ground itself, and not up on a hull? */
+export const onSoil = (s: Sim): boolean => s.walkGround && s.groundHeight() < HALF + 0.5;
 /** Plant a flag in front of the Bolt. */
 export function plantFlag(s: Sim): string | null {
   const v = s.ship;
   if (!isBolt(v) || s.over) return 'Only a Bolt can do that';
-  if (!s.walkGround || !v.rest && len(s.surfaceVelocity()) > 6) return 'Stand on solid ground first';
+  if (!onSoil(s) || !v.rest && len(s.surfaceVelocity()) > 6) return 'Stand on solid ground first';
   const b = s.body;
   const id = s.nextId();
   const flag = makeVessel(id, `${v.name}’s flag`, [lonePart(id, 'flag')], [], v.body);
