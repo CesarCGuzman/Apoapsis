@@ -888,7 +888,7 @@ export class Sim {
       if (o.el.rp < floor) consider({ t: o.timeAtRadius(floor, t, -1), kind: 'ground', body: b.id });
     }
     if (this.auto?.at !== undefined) consider({ t: this.auto.at, kind: 'maneuver', body: b.id });
-    const n = this.nodes[0];
+    const n = this.nodes.find((x) => x.t > t);
     if (n) {
       const start = this.nodeStart(n);
       for (const at of [start - 20, start, n.t]) consider({ t: at, kind: 'maneuver', body: b.id });
@@ -896,7 +896,22 @@ export class Sim {
     return best;
   }
 
+  /** Forget burns that are over: flown by hand, or missed with another one planned after it. */
+  private tidyNodes(): void {
+    const n = this.nodes[0];
+    if (!n || this.auto || this.ship.rest || this.time < n.t + 60 || this.thrusting()) return;
+    const bt = this.nodeBurnTime(n);
+    if (this.time < n.t + 60 + (Number.isNaN(bt) ? 0 : bt)) return;
+    const flown = !!n.rem && len(n.rem) < Math.max(2, n.total * 0.02);
+    if (!flown && this.nodes.length < 2) return;
+    this.nodes.shift();
+    if (!flown) this.events.push({ kind: 'note', text: `${n.rem ? 'The rest of a burn was' : 'A burn was'} missed and is off the plan. Check the next one on the map.` });
+  }
+  /** A planned burn whose moment has gone by without the engine being lit. */
+  missed(n: ManeuverNode): boolean { return !n.rem && this.time > n.t + 60 && this.time > 2 * n.t - this.nodeStart(n) + 30; }
+
   private allowedWarp(): number {
+    this.tidyNodes();
     if (this.warp === 0) { this.wait = null; return 1; }
     if (this.warpBlock()) { this.warp = 0; this.wait = null; return 1; }
     if (this.ship.rest) {

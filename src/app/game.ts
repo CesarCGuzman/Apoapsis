@@ -1,6 +1,6 @@
 /** Ties the screens together: modes, career, tutorial, saving and starting over. */
 import { Career, MISSIONS, Mission, NEARBY, REFUND, addNotes, beginFlight, cashedIn, fillJobs, finishJob, floorFunds, homeKey, isUnlocked, lockNote, newCareer, parseCareer, recover, settle, topUp, undoFlight } from '../core/career';
-import { canSteer, emptySeats, freeSeats, seating, untwin } from '../core/crew';
+import { canSteer, crewList, emptySeats, freeSeats, isBolt, seating, untwin } from '../core/crew';
 import { Contract, dropJob, jobHome, jobMet, jobTitle, openJob } from '../core/contracts';
 import { isFlag } from '../core/crew';
 import { hangarGap } from '../core/fall';
@@ -216,9 +216,11 @@ export class Game {
       fly: (id) => this.board(id),
       scrap: (id) => {
         const w = this.world();
-        store.set(`world.${this.mode}`, { ...w, ships: w.ships.filter((v) => v.id !== id) });
-        // A job whose pod or beacon is gone cannot be finished any more.
-        const lost = this.mode === 'missions' ? this.career.jobs.find((j) => j.taken && j.ship === id) : undefined;
+        const left = w.ships.filter((v) => v.id !== id);
+        store.set(`world.${this.mode}`, { ...w, ships: left });
+        // A job whose beacon is gone cannot be finished any more. A rescue goes on for as long as the Bolt is out there, with or without the pod.
+        const out = (who: string): boolean => left.some((v) => (isBolt(v) ? v.name === who : crewList(v.parts).includes(who)));
+        const lost = this.mode === 'missions' ? this.career.jobs.find((j) => j.taken && (j.kind === 'rescue' ? !out(j.who) : j.ship === id)) : undefined;
         if (lost) {
           this.career.jobs = this.career.jobs.filter((j) => j !== lost);
           if (this.career.before) this.career.before.jobs = structuredClone(this.career.jobs);
@@ -226,6 +228,7 @@ export class Game {
           this.saveCareer();
         }
         this.hangar(this.mode);
+        if (lost) this.app.toasts.say(`${jobTitle(lost)} is off the board: it cannot be finished any more.`, 'bad', 7000);
       },
     });
   }
@@ -435,7 +438,7 @@ export class Game {
   /** The newest flight that can be picked up again from the main menu. */
   latest(): { q: QuickSave; auto: boolean } | null {
     const all: { q: QuickSave; auto: boolean }[] = [];
-    for (const m of ['missions', 'sandbox'] as const) for (const auto of [false, true]) {
+    for (const m of ['missions', 'sandbox', 'tutorial'] as const) for (const auto of [false, true]) {
       const q = this.savedFlight(m, auto ? `auto.${m}` : undefined);
       if (q) all.push({ q, auto });
     }
@@ -497,7 +500,7 @@ export class Game {
         { label: 'The Bolts', hint: 'Who flies, and what they have done', run: () => this.bolts() },
         { label: 'Controls', hint: 'H', run: () => this.help() },
         { label: 'Settings', run: () => this.settings() },
-        { label: 'Main menu', hint: 'Your rocket stays on the bench', run: () => this.menu() },
+        { label: 'Main menu', hint: this.mode === 'tutorial' ? 'The lesson starts from the beginning next time' : 'Your rocket stays on the bench', run: () => this.menu() },
       ],
     });
   }
@@ -513,7 +516,7 @@ export class Game {
     this.coach = new Coach(this.app.ui, ask, {
       next: () => { this.lessonRead = true; },
       leave: () => this.app.dialog({ title: 'Leave the tutorial?', body: ['You can start it again from the main menu at any time.'], choices: [{ label: 'Keep learning', primary: true }, { label: 'Leave', run: () => this.menu() }] }),
-      finish: () => this.menu(),
+      finish: () => { store.remove('quick.tutorial'); this.menu(); },
     }, side);
   }
   private dropCoach(): void {

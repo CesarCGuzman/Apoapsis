@@ -79,7 +79,8 @@ export function daily(day: number): Daily {
   const name = NAMES[Math.floor(r() * NAMES.length)];
   const between = (a: number, z: number): number => a + r() * (z - a);
   // These flights start at zero, and taking over another ship must not start the clock again.
-  const time = (s: Sim): number => s.time;
+  // Whole seconds, as shown, so that the stars and the figure agree.
+  const time = (s: Sim): number => Math.floor(s.time);
   const quick = (limit: number): Pick<Daily, 'stars' | 'tell'> => ({ stars: (s) => [true, time(s) <= limit, !s.log.did.auto], tell: () => '' });
   const base = { day, kind, body, id: `day${day}` };
   const near = (s: Sim, m: number): boolean => s.fleet.some((t) => t.id === s.target && len(sub(t.pos, s.ship.pos)) < m);

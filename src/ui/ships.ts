@@ -18,10 +18,10 @@ export function showShips(app: App, world: World, act: { fly(id: number): void; 
       h('button', { class: 'small', onclick: () => {
         card.close(false);
         app.dialog({
-          title: `Scrap ${n.name}?`, body: [n.crew ? 'Its crew is picked up safely, but the ship is gone for good and nothing is paid for it.' : 'The ship is gone for good and nothing is paid for it.'],
-          choices: [{ label: 'Keep it', primary: true, run: () => showShips(app, world, act) }, { label: 'Scrap it', danger: true, run: () => act.scrap(n.id) }],
+          title: n.bolt ? `Bring ${n.name} home?` : `Scrap ${n.name}?`, body: [n.bolt ? `${n.name} is picked up safely, and whatever they were doing out there ends.` : n.crew ? 'Its crew is picked up safely, but the ship is gone for good and nothing is paid for it.' : 'The ship is gone for good and nothing is paid for it.'],
+          choices: [{ label: n.bolt ? 'Leave them there' : 'Keep it', primary: true, run: () => showShips(app, world, act) }, { label: n.bolt ? 'Pick up' : 'Scrap it', danger: !n.bolt, run: () => act.scrap(n.id) }],
         });
-      } }, 'Scrap'));
+      } }, n.bolt ? 'Pick up' : 'Scrap'));
   });
   card = app.dialog({
     title: 'Ships', wide: true, body: rows.length ? [h('ul', { class: 'ship-list' }, ...rows)] : ['Ships you leave in orbit or on the ground wait here, ready to be flown again.'],

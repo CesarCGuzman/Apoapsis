@@ -156,7 +156,7 @@ export class Editor implements Screen {
       h('button', { class: 'tool word', title: tip, onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); fn(); } }, name);
     this.undoBtn = tool('undo', 'Undo (Ctrl+Z)', () => this.undo());
     this.redoBtn = tool('redo', 'Redo (Ctrl+Y)', () => this.redo());
-    this.name.addEventListener('change', () => { this.design.name = this.name.value.trim().slice(0, 40) || 'Untitled Rocket'; this.name.value = this.design.name; this.commit(); });
+    this.name.addEventListener('change', () => { const name = this.name.value.trim().slice(0, 40) || 'Untitled Rocket'; this.putBack(); this.design.name = this.name.value = name; this.commit(); });
     this.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.name.blur(); });
     const bar = h('div', { class: 'hangar-bar paper' }, tool('pause', 'Menu (Esc)', hooks.menu), this.name,
       word('New', 'Start with an empty hangar', () => this.blank()), word('Open', 'Open a saved rocket or a ready-made one', () => this.openList()),
@@ -177,7 +177,7 @@ export class Editor implements Screen {
       this.envBtns.set(e.id, b);
       envs.append(b);
     }
-    this.autoBtn = h('button', { class: 'pchip', title: 'Let the hangar work out the order', onclick: () => { this.design.custom = false; autoStage(this.design); this.commit(); } }, 'Auto order');
+    this.autoBtn = h('button', { class: 'pchip', title: 'Let the hangar work out the order', onclick: () => { this.putBack(); this.design.custom = false; autoStage(this.design); this.commit(); } }, 'Auto order');
     this.launchBtn = h('button', { class: 'launch', onclick: () => this.launch() }, 'Launch');
     const right = this.side = h('aside', { class: `paper staging${layout.now.roomy ? ' open' : ''}` },
       h('div', { class: 'staging-head' }, h('h3', null, 'Stages'), this.autoBtn), envs,
@@ -254,8 +254,19 @@ export class Editor implements Screen {
   undo(): void { if (this.held) this.restore(this.at); else if (this.at > 0) this.restore(this.at - 1); }
   redo(): void { if (!this.held && this.at < this.history.length - 1) this.restore(this.at + 1); }
 
+  /** Changes to the rest of the rocket would be written down without a part that is in hand, so that goes back first. New parts are not on it yet and can stay in hand. */
+  private putBack(): void {
+    if (this.held && (JSON.parse(this.history[this.at]) as Design).parts.length !== this.design.parts.length) this.restore(this.at);
+  }
+  /** Where stage `i` of the list on screen ended up after `putBack`. */
+  private stageNow(first: number | undefined, i: number): number {
+    const at = first === undefined ? -1 : this.design.stages.findIndex((s) => s.includes(first));
+    return at < 0 ? Math.min(i, this.design.stages.length) : at;
+  }
+
   private blank(): void {
     this.design = emptyDesign();
+    this.loadedAs = '';
     this.held = null;
     this.commit();
     this.frameRocket();
@@ -264,16 +275,18 @@ export class Editor implements Screen {
   private saved(): Record<string, unknown> { const r = store.get<Record<string, unknown>>('designs'); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; }
   private loadedAs = '';
   private save(): void {
-    if (!this.design.parts.length) { this.app.toasts.say('Nothing to save yet'); return; }
+    if (!this.design.parts.length && !(this.held && (JSON.parse(this.history[this.at]) as Design).parts.length)) { this.app.toasts.say('Nothing to save yet'); return; }
     const all = this.saved();
-    const name = this.design.name;
+    // A part in hand belongs to the rocket until it is put somewhere else.
+    const d = this.held ? JSON.parse(this.history[this.at]) as Design : this.design;
+    const name = d.name;
     const put = (): void => {
-      all[name] = this.design;
+      all[name] = d;
       const r = store.set('designs', all);
       this.loadedAs = name;
       this.app.toasts.say(r.ok ? `Saved ${name}` : `${name} was not saved for good. ${r.why}`, r.ok ? 'good' : 'bad');
     };
-    if (Object.hasOwn(all, name) && this.loadedAs !== name && JSON.stringify(all[name]) !== JSON.stringify(this.design))
+    if (Object.hasOwn(all, name) && this.loadedAs !== name && JSON.stringify(all[name]) !== JSON.stringify(d))
       this.app.dialog({ title: `Replace ${name}?`, body: ['A different rocket is already saved under this name.'], choices: [{ label: 'Replace it', primary: true, run: put }, { label: 'Keep both', hint: 'Cancel, then rename this one' }] });
     else put();
   }
@@ -410,9 +423,11 @@ export class Editor implements Screen {
       if (f) this.hold(f);
       return;
     }
+    const side = byId(this.design, id)?.joint.kind === 'side';
     const f = detach(this.design, id);
     if (!f) return;
-    if (SYMS.includes(f.copies) && f.copies > 1) this.setSym(f.copies);
+    // Put back in the same place, it comes in the same number as before.
+    if (SYMS.includes(f.copies) && (side || f.copies > 1)) this.setSym(f.copies);
     this.hold(f);
   }
   /** Put the held part down where it is. */
@@ -462,7 +477,8 @@ export class Editor implements Screen {
     const rd = def(f.parts[0]);
     const cam = this.room.camera;
     const px = (x: number, y: number, z: number): { x: number; y: number } => {
-      const v = new THREE.Vector3(x, y + this.liftNow, z).project(cam);
+      // Joints count where they were when the part was picked up, or a rocket rising to make room would slip away from the cursor.
+      const v = new THREE.Vector3(x, y + (this.raised ? this.base : this.liftNow), z).project(cam);
       return { x: (v.x * 0.5 + 0.5) * this.app.width, y: (0.5 - v.y * 0.5) * this.app.height };
     };
     const open = freeNodes({ ...this.design, parts: f.parts }, f.parts[0]);
@@ -687,8 +703,8 @@ export class Editor implements Screen {
     }
     let low = 0;
     if (this.design.parts.length) low = Math.min(...this.design.parts.map((p) => p.pos.y - def(p).h / 2));
-    // The rest of the rocket stays where it is while a piece is in hand.
-    if (!this.held || !this.design.parts.length) this.lift = 0.2 - low;
+    // The rest of the rocket stays where it is while a piece is in hand, unless that needs room below.
+    if (!this.held || !this.design.parts.length) { this.lift = this.base = 0.2 - low; this.raised = false; }
     if (this.coat !== null && !this.design.parts.length) this.brush(false);
     this.name.value = this.design.name;
     this.undoBtn.disabled = this.at <= 0;
@@ -696,6 +712,18 @@ export class Editor implements Screen {
     this.lit.clear();
     this.drawStages();
     this.drawHint();
+  }
+  /** height of the rocket over the floor before the part in hand was tried under it */
+  private base = 0;
+  private raised = false;
+  /** A part that snaps on underneath lifts the rocket, so that it is seen before it is let go. */
+  private makeRoom(): void {
+    if (!this.held || !this.design.parts.length) return;
+    let low = 0;
+    if (this.mount?.kind === 'stack') low = Math.min(...placements(this.design, this.held, this.mount).flatMap((s) => this.held!.parts.map((p) => s.pos.y + p.pos.y - def(p).h / 2)));
+    this.lift = Math.max(this.base, 0.2 - low);
+    if (this.lift > this.base) this.raised = true;
+    else if (this.liftNow - this.base < 0.02) this.raised = false;
   }
   private addGhost(): void {
     const g = new THREE.Group();
@@ -753,6 +781,7 @@ export class Editor implements Screen {
     this.room.update(this.clock);
 
     this.aim();
+    this.makeRoom();
     this.placeGhosts();
     const over = !this.held && !this.finger && !this.press?.moved && !this.carry ? this.under() : 0;
     this.hover = over;
@@ -889,13 +918,13 @@ export class Editor implements Screen {
         const key = p.sym ? `s${p.sym}` : `p${id}`;
         chips.set(key, [...(chips.get(key) ?? []), id]);
       }
-      const move = (by: 1 | -1, name: string, ic: string): HTMLElement => h('button', { class: 'mini', disabled: !d.stages[i + by], title: name, 'aria-label': name, onclick: () => { shiftStage(d, i, by); this.commit(); } }, icon(ic, 14) as unknown as Node);
+      const move = (by: 1 | -1, name: string, ic: string): HTMLElement => h('button', { class: 'mini', disabled: !d.stages[i + by], title: name, 'aria-label': name, onclick: () => { const first = d.stages[i][0]; this.putBack(); shiftStage(this.design, this.stageNow(first, i), by); this.commit(); } }, icon(ic, 14) as unknown as Node);
       rows.push(h('div', { class: `stage${i === 0 ? ' first' : ''}`, 'data-stage': String(i) },
         h('div', { class: 'stage-head' }, h('span', { class: 'num' }, String(d.stages.length - i)), h('b', null, st.dv > 1 ? speed(st.dv) : 'No burn'),
           st.twr > 0 ? h('span', { class: st.twr < 1 && ((this.env === 'launch' && i === first) || env.body !== 'tessel') ? 'low' : '', title: `Thrust-to-weight: ${st.twr.toFixed(2)} at ignition, ${st.twrMax.toFixed(2)} at burnout` }, `TWR ${st.twr.toFixed(2)}`) : null,
           h('span', { class: 'movers' }, move(1, 'Fire this stage later', 'up'), move(-1, 'Fire this stage sooner', 'down'))),
         h('div', { class: 'stage-chips' }, ...[...chips.values()].map((ids) => this.chip(ids))),
-        h('div', { class: 'stage-foot' }, ...(m > 0 ? [h('span', null, mass(m)), h('span', null, `${money(c)} cogs`)] : [h('span', null, 'Separation only')]), st.burn > 0 ? h('span', null, `${span(st.burn)} burn`) : null)));
+        h('div', { class: 'stage-foot' }, ...(m > 0 ? [h('span', null, mass(m)), h('span', null, `${money(c)} cogs`)] : st.burn > 0 ? [] : [h('span', null, 'Separation only')]), st.burn > 0 ? h('span', null, `${span(st.burn)} burn`) : null)));
       rows.push(h('div', { class: 'gap', 'data-gap': String(i) }, i === 0 ? 'Drop here to fire first' : 'Drop here for a new stage'));
     }
     // Keep the first stage, at the bottom, in view as the list grows.
@@ -935,6 +964,7 @@ export class Editor implements Screen {
       if (!by) return;
       e.preventDefault();
       e.stopPropagation();
+      this.putBack();
       const from = this.design.stages.findIndex((s) => s.includes(ids[0]));
       moveToStage(this.design, ids, from + by, !this.design.stages[from + by]);
       this.commit();
@@ -964,12 +994,16 @@ export class Editor implements Screen {
     if (!g) return;
     this.carry = null;
     g.el.remove();
+    // Look before the gaps close again, which moves the whole list under the cursor.
+    const t = this.dropTarget(e);
     flag(this.stagesEl, 'dragging', false);
     if (!g.moved || e.type === 'pointercancel') return;
-    const t = this.dropTarget(e);
-    if (t?.dataset.stage !== undefined) moveToStage(this.design, g.ids, Number(t.dataset.stage));
-    else if (t?.dataset.gap !== undefined) moveToStage(this.design, g.ids, Number(t.dataset.gap), true);
-    else return;
+    const fresh = t?.dataset.gap !== undefined;
+    const to = Number(t?.dataset.stage ?? t?.dataset.gap ?? NaN);
+    if (Number.isNaN(to)) return;
+    const first = this.design.stages[to]?.[0];
+    this.putBack();
+    moveToStage(this.design, g.ids, this.stageNow(first, to), fresh);
     this.commit();
   };
 

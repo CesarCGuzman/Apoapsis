@@ -31,7 +31,7 @@ export const crewOf = (p: VPart): string[] => p.crew ?? (seats(p) ? NAMES.slice(
 export const crewList = (parts: VPart[]): string[] => parts.flatMap(crewOf);
 /** A ship can be flown from a core, or from a cabin with somebody in it. */
 export const canSteer = (p: VPart): boolean => !!PART[p.type].command && (!seats(p) || crewOf(p).length > 0);
-export const isBolt = (v: Vessel): boolean => v.parts.length === 1 && v.parts[0].type === 'bolt';
+export const isBolt = (v: { parts: { type: string }[] }): boolean => v.parts.length === 1 && v.parts[0].type === 'bolt';
 export const isFlag = (v: { parts: { type: string }[] }): boolean => v.parts.length === 1 && v.parts[0].type === 'flag';
 
 /** Fill every seat with somebody who is not already out in space. */
@@ -276,7 +276,7 @@ function floatPush(s: Sim): V3 {
   if (!t || floatBlock(s, t.id)) { s.floating = null; return v3(); }
   const { gap, n } = s.nearestHull(t, v.pos);
   const rel = sub(v.vel, t.vel);
-  if (gap < 1 && len(rel) < 0.3) { s.floating = null; return v3(); }
+  if (gap < 1 && len(rel) < 0.04) { s.floating = null; return v3(); }
   const goal = scale(n, -Math.min(5, Math.sqrt(3 * Math.max(0, gap - 0.6))));
   const push = scale(sub(goal, rel), 1 / (PACK * 0.3));
   return scale(push, 1 / Math.max(1, len(push)));
@@ -302,7 +302,9 @@ export function walk(s: Sim, dt: number): boolean {
   const alt = len(v.pos) - b.radius;
   const gap = alt - g.height - HALF;
   const sv = surfaceVel(b, v.pos);
-  if (!asked && gap > 30 && s.free(v, dt)) { s.walkGround = false; return false; }
+  // Beside a ship a drifting Bolt has to be moved step by step, or it would coast right through the hull.
+  const beside = s.fleet.some((t) => t.body === v.body && t.parts.length > 0 && !isBolt(t) && !isFlag(t) && len(sub(t.pos, v.pos)) < t.size + 3 + len(sub(v.vel, t.vel)) * dt);
+  if (!asked && gap > 30 && !beside && s.free(v, dt)) { s.walkGround = false; return false; }
   let rel = sub(v.vel, sv);
   const rho = airDensity(b, alt);
   const pull = b.mu / len(v.pos) ** 2;
@@ -340,8 +342,11 @@ export function walk(s: Sim, dt: number): boolean {
   s.standing = false;
   // The hull of a ship is solid.
   for (const t of [...s.fleet, ...s.debris.filter((d) => d.rest)]) {
-    if (t.body !== v.body || !t.parts.length || isBolt(t) || isFlag(t) || len(sub(t.pos, v.pos)) > t.size + 1.5) continue;
-    const hit = s.nearestHull(t, addS(v.pos, t.vel, -dt));
+    if (t.body !== v.body || !t.parts.length || isBolt(t) || isFlag(t)) continue;
+    // The Bolt has moved already and the ship has not, which in orbit is a gap of tens of metres.
+    const here = addS(v.pos, t.vel, -dt);
+    if (len(sub(t.pos, here)) > t.size + 1.5) continue;
+    const hit = s.nearestHull(t, here);
     const over = 0.24 - hit.gap;
     if (over <= 0) continue;
     if (len(sub(v.vel, t.vel)) > TOUGH) { s.fail(`${v.name} flew into ${t.name}.`); return true; }

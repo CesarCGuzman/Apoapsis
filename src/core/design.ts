@@ -181,8 +181,11 @@ export function detach(d: Design, id: number): Fragment | null {
   const p = byId(d, id);
   if (!p) return null;
   const parts = subtree(d, id);
+  // Side parts go onto every twin of what they sit on, so only the ones around a single twin count as copies.
+  const on = p.joint.kind === 'side' && p.parent !== null ? byId(d, p.parent) : undefined;
+  const twins = on && def(on).decoupler !== 'radial' ? siblings(d, on).length : 1;
   const frag: Fragment = {
-    copies: siblings(d, p).length,
+    copies: Math.max(1, Math.round(siblings(d, p).length / twins)),
     parts: parts.map((q, i) => ({
       ...q,
       parent: i === 0 ? null : q.parent,
@@ -320,19 +323,19 @@ export function autoStage(d: Design): void {
   d.stages = stages.filter((s) => s.length);
 }
 
-/** Keep a hand-edited order, slotting new parts next to the ones automatic staging would pair them with. */
+/** Keep a hand-edited order, slotting new parts in next to the ones automatic staging would pair them with, or where it would fire them. */
 export function restage(d: Design): void {
   if (!d.custom) return autoStage(d);
   const mine = d.stages;
   autoStage(d);
   const auto = d.stages;
   const known = new Set(mine.flat());
+  let at = 0;
   for (const row of auto) {
     const fresh = row.filter((id) => !known.has(id));
-    if (!fresh.length) continue;
-    const mate = mine.find((s) => s.some((id) => row.includes(id)));
-    if (mate) mate.push(...fresh);
-    else mine.push(fresh);
+    const i = mine.findIndex((s) => s.some((id) => row.includes(id)));
+    if (i >= 0) { mine[i].push(...fresh); at = i + 1; }
+    else if (fresh.length) mine.splice(at++, 0, fresh);
   }
   d.stages = mine;
 }

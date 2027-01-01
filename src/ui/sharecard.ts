@@ -3,11 +3,12 @@ import type { App } from '../app/app';
 import { canShare, copy, saveFile, share } from '../app/device';
 import { store } from '../app/store';
 import type { Design } from '../core/design';
-import { readCode, rocketCode } from '../core/share';
+import { MOST_PARTS, readCode, rocketCode } from '../core/share';
 import { h } from './dom';
 import type { Choice } from './dialog';
 
 export function showCode(app: App, d: Design): void {
+  if (d.parts.length > MOST_PARTS) { app.toasts.say(`${d.name} is too big to share: ${MOST_PARTS} parts at most.`, 'bad'); app.sound('deny'); return; }
   const code = rocketCode(d);
   const box = h('textarea', { class: 'code', readonly: true, rows: '5', 'aria-label': 'Rocket code', onfocus: (e: Event) => (e.currentTarget as HTMLTextAreaElement).select() }, code);
   const choices: Choice[] = [{ label: 'Copy the code', primary: true, stay: true, run: () => { void copy(code, box).then((ok) => app.toasts.say(ok ? 'Copied' : 'Press and hold the code to copy it', ok ? 'good' : 'bad')); } }];

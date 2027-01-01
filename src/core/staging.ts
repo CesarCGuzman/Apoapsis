@@ -166,7 +166,10 @@ export function stageParts(partsIn: Lite[], stages: number[][]): number[][] {
     const ctl = controlPart(parts) ?? parts[0];
     const gone = new Set<number>();
     for (const c of components(parts, cut)) if (!c.includes(ctl)) c.forEach((p) => gone.add(p.id));
-    out[Math.max(0, i - 1)].push(...gone);
+    // They belong to the stage that burned them, not to one in between that only opens parachutes.
+    let j = i - 1;
+    while (j > 0 && stages[j].every((id) => { const p = partsIn.find((q) => q.id === id); return !p || !!PART[p.type].chute; })) j--;
+    out[Math.max(0, j)].push(...gone);
     parts = parts.filter((p) => !gone.has(p.id)).map((p) => (p.parent !== null && (gone.has(p.parent) || cut.has(p.id)) ? { ...p, parent: null, joint: { kind: 'root' as const } } : p));
   });
   out[stages.length - 1].push(...parts.map((p) => p.id));

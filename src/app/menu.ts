@@ -78,7 +78,7 @@ export class MenuScreen implements Screen {
   }
   private reset(): void {
     this.game.app.dialog({
-      title: 'Start missions over?', body: ['This clears your cogs, finished missions, unlocked parts and the mission quicksave. Saved rockets stay.'],
+      title: 'Start missions over?', body: ['This clears your cogs, finished missions, unlocked parts and field notes, the ships and Bolts you left in space, and the mission quicksave. Saved rockets stay.'],
       choices: [{ label: 'Keep my progress', primary: true }, { label: 'Start over', danger: true, run: () => { this.game.resetCareer(); this.game.menu(); } }],
     });
   }

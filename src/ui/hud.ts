@@ -236,6 +236,8 @@ export class Hud {
     };
     this.meet.append(h('div', { class: 'node-head' }, icon('target', 16, TINT.target) as unknown as Node, this.meetName, this.meetDist), this.meetTxt, this.meetSay,
       this.meetRow = h('div', { class: 'row' }, pilot('approach', 'Close in', 'Fly to about 100 m from the target and stop there'), pilot('match', 'Match', 'Stop moving relative to the target'), pilot('dock', 'Dock', 'Line up the ports and join the ships'), this.skipBtn = h('button', { class: 'small', 'data-act': 'skip', title: 'Speed time up until there is something to do', onclick: (e: Event) => { (e.currentTarget as HTMLElement).blur(); act.warpNext(); } }, 'Warp'), pilot(null, 'Take over', 'Switch the autopilot off')));
+    // Messages keep clear of these buttons, however many rows they take.
+    new ResizeObserver(() => this.deeds.closest<HTMLElement>('#ui')?.style.setProperty('--deeds', `${this.deeds.offsetHeight}px`)).observe(this.deeds);
     this.side.append(this.meet, this.goal);
     this.root = h('div', { class: 'hud' }, top, menu, this.side, rail, this.alarm, this.deeds, dash, ...pad.nodes);
   }
@@ -521,10 +523,11 @@ export class Hud {
     const bt = sim.nodeBurnTime(n);
     const start = sim.nodeStart(n) - sim.time;
     if (this.flying && sim.auto!.say) text(this.nodeT, sim.auto!.say);
+    else if (sim.missed(n)) text(this.nodeT, `Missed, ${span(sim.time - n.t)} ago`);
     else if (n.rem && left < Math.max(1, total * 0.004)) text(this.nodeT, 'Burn complete: cut the engine');
     else if (Number.isNaN(bt)) text(this.nodeT, `Not enough propellant · node in ${span(n.t - sim.time)}`);
     else if (start > 0) text(this.nodeT, `Burn ${span(bt)}, starts in ${span(start)}`);
     else text(this.nodeT, sim.thrusting() ? `Burning · ${span(bt)} left` : `Burn now · ${span(bt)}`);
-    flag(this.node, 'now', start < 10 && !(n.rem && left < 1));
+    flag(this.node, 'now', start < 10 && !sim.missed(n) && !(n.rem && left < 1));
   }
 }

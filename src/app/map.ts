@@ -468,11 +468,16 @@ export class MapView {
   private addAt(at: 'ap' | 'pe'): void {
     const s = this.sim;
     if (s.ship.rest) { this.say('Launch first, then plan burns'); return; }
-    const o = s.orbit();
+    // A second burn belongs on the path the first one leads to.
+    const end = s.nodes.reduce((k, n, i) => (n.rem || nodeSize(n) >= BARE ? i : k), -1);
+    const last = end < 0 ? undefined : this.legs.map((l) => l.patch).find((p) => p.node === end);
+    const o = last?.orbit ?? s.orbit();
+    const from = last ? last.t0 + 1 : s.time;
     if (at === 'ap' && o.el.e >= 1) { this.say('This path escapes, so it has no apoapsis'); return; }
-    const t = at === 'ap' ? o.nextAp(s.time) : o.nextPe(s.time);
-    if (at === 'pe' && o.el.rp < s.body.radius) { this.say('The periapsis is underground'); return; }
-    if (!Number.isFinite(t) || t < s.time) { this.say('That point is already behind you'); return; }
+    const t = at === 'ap' ? o.nextAp(from) : o.nextPe(from);
+    if (at === 'pe' && o.el.rp < (last ? BODIES[last.body] : s.body).radius) { this.say('The periapsis is underground'); return; }
+    if (!Number.isFinite(t) || t < from) { this.say('That point is already behind you'); return; }
+    if (last && last.end !== 'closed' && t > last.t1) { this.say('The planned path ends before it gets there'); return; }
     this.addNode(t);
   }
   private addNode(t: number): void {
@@ -882,8 +887,8 @@ export class MapView {
       }
       if (best && !met) {
         this.closest = { t: best.t, distance: best.distance };
-        this.mark('cl-ship', add(best.leg.base, best.leg.patch.orbit.stateAt(best.t).r), `Closest: ${dist(best.distance)}`, 'close');
-        this.mark('cl-moon', bodyState(T, best.t).r, `${T.name} then`, 'close');
+        if (best.t > time + 5) this.mark('cl-ship', add(best.leg.base, best.leg.patch.orbit.stateAt(best.t).r), `Closest: ${dist(best.distance)}`, 'close');
+        if (best.t > time + 5) this.mark('cl-moon', bodyState(T, best.t).r, `${T.name} then`, 'close');
       }
     }
     if (this.hover && this.mouse && ++this.hoverTick % 5 === 0) this.hover = this.pick(this.mouse.x, this.mouse.y, 16);
@@ -973,7 +978,7 @@ export class MapView {
       const bt = s.nodeBurnTime(n);
       const flown = this.flown();
       text(this.nodeSum, speed(dv));
-      text(this.nodeInfo, flown && s.auto!.say ? s.auto!.say : !n.rem && dv < BARE ? 'Pull a yellow handle to speed up or slow down there' : `${Number.isNaN(bt) ? 'More than the ship has' : `Burn lasts ${span(bt)}`} · in ${span(n.t - s.time)}`);
+      text(this.nodeInfo, flown && s.auto!.say ? s.auto!.say : !n.rem && dv < BARE ? 'Pull a yellow handle to speed up or slow down there' : `${Number.isNaN(bt) ? 'More than the ship has' : `Burn lasts ${span(bt)}`} · ${s.missed(n) ? `missed, ${span(s.time - n.t)} ago` : `in ${span(n.t - s.time)}`}`);
       text(this.flyBtn, flown ? 'Take over' : 'Fly it');
       // The autopilot and the warp always go for the first burn.
       for (const b of this.goRow.children) flag(b, 'hidden', b === this.flyBtn || (b as HTMLElement).dataset.act === 'warp-burn' ? this.sel > 0 || (!n.rem && dv < BARE) : flown);
@@ -987,7 +992,7 @@ export class MapView {
       if (!t) this.setTarget(null);
       else if (t.rest) text(this.targetInfo, `${t.name} is on the ground at ${BODIES[t.body].name}.`);
       else if (t.body !== s.ship.body) text(this.targetInfo, `${t.name} is at ${BODIES[t.body].name}. Go there first.`);
-      else if (this.closest) text(this.targetInfo, `Closest approach ${dist(this.closest.distance)} in ${span(this.closest.t - s.time)}, passing at ${speed(this.closing)}.`);
+      else if (this.closest && this.closest.t > s.time + 5) text(this.targetInfo, `Closest approach ${dist(this.closest.distance)} in ${span(this.closest.t - s.time)}, passing at ${speed(this.closing)}.`);
       else text(this.targetInfo, `${dist(gap(t.pos, s.ship.pos))} away.`);
     } else {
       const T = BODIES[s.target];
@@ -997,7 +1002,7 @@ export class MapView {
       else if (met) {
         const o = met.patch.orbit.el;
         text(this.targetInfo, `Arrival in ${span(met.patch.t0 - s.time)}. ${o.rp < T.radius ? `The path hits ${T.name}.` : `Closest pass ${dist(o.rp - T.radius)} up.`}`);
-      } else if (this.closest) text(this.targetInfo, `Closest approach ${dist(this.closest.distance)} in ${span(this.closest.t - s.time)}. ${T.name}’s pull reaches out to ${dist(T.soi)}.`);
+      } else if (this.closest && this.closest.t > s.time + 5) text(this.targetInfo, `Closest approach ${dist(this.closest.distance)} in ${span(this.closest.t - s.time)}. ${T.name}’s pull reaches out to ${dist(T.soi)}.`);
       else text(this.targetInfo, `${dist(now)} away.`);
     }
   }

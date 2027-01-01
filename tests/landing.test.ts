@@ -151,9 +151,13 @@ test('it is quick enough to be worked out for every picture', () => {
   for (const [body, alt, along] of [['cinder', 2400, 0], ['wisp', 1100, 0], ['tessel', 89_000, 1500]] as const) {
     const s = roast(alt, 1, 0, body);
     s.ship.vel = scale(norm(s.ship.vel), along || Math.sqrt(s.body.mu / (s.body.radius + alt)));
-    const t = performance.now();
-    for (let i = 0; i < 40; i++) lookAhead(s);
-    const each = (performance.now() - t) / 40;
-    expect(each).toBeLessThan(25);
+    // The best of many: the average would also count whatever else the computer is doing.
+    let best = Infinity;
+    for (let i = 0; i < 40; i++) {
+      const t = performance.now();
+      lookAhead(s);
+      best = Math.min(best, performance.now() - t);
+    }
+    expect(best).toBeLessThan(20);
   }
 });

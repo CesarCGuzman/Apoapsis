@@ -47,6 +47,8 @@ export interface AutoState {
 /** The jobs that take a ship up or down by themselves, start to finish. */
 export const trips = (m: AutoMode | undefined): boolean => m === 'orbit' || m === 'land' || m === 'home';
 
+export const PAST = 'The moment for that burn has passed. Remove it and plan a new one.';
+
 /** How fast the docking pilot moves in for the last few metres, m/s. */
 const CREEP = 0.35;
 
@@ -74,6 +76,7 @@ export function autoBlock(s: Sim, mode: AutoMode): string | null {
   if (v.rest) return 'Take off first';
   if (mode === 'node') {
     if (!s.nodes.length) return 'Plan a maneuver on the map first';
+    if (s.missed(s.nodes[0])) return PAST;
     return engineForce(s) > 0 ? null : 'Light an engine with propellant first: stage it, throttle at zero';
   }
   const t = s.targetShip();

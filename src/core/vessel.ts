@@ -386,8 +386,10 @@ export function reroot(parts: VPart[], id: number): void {
 
 /** Join ship `b` to ship `a` at two port faces. `a` keeps its frame; momentum is kept too. */
 export function joinVessels(a: Vessel, fa: DockFace, b: Vessel, fb: DockFace, nextId: () => number): void {
-  const la = add(qrot(a.q, symMul(a.inertia, a.w)), scale(cross(a.pos, a.vel), a.mass));
-  const lb = add(qrot(b.q, symMul(b.inertia, b.w)), scale(cross(b.pos, b.vel), b.mass));
+  // Spin about the common centre of mass. Taken about the planet, the few centimetres the ports are pulled together
+  // would count at orbital speed and set the pair whirling.
+  const turn = add(add(qrot(a.q, symMul(a.inertia, a.w)), qrot(b.q, symMul(b.inertia, b.w))),
+    scale(cross(sub(b.pos, a.pos), sub(b.vel, a.vel)), (a.mass * b.mass) / (a.mass + b.mass)));
   const mom = add(scale(a.vel, a.mass), scale(b.vel, b.mass));
   const r0 = qmul(qconj(a.q), b.q);
   const R = qnorm(qmul(qbetween(qrot(r0, fb.dir), scale(fa.dir, -1)), r0));
@@ -414,7 +416,7 @@ export function joinVessels(a: Vessel, fa: DockFace, b: Vessel, fb: DockFace, ne
   updateMass(a, true);
   updateShape(a);
   a.vel = scale(mom, 1 / a.mass);
-  a.w = symMul(a.invInertia, qrotInv(a.q, sub(add(la, lb), scale(cross(a.pos, a.vel), a.mass))));
+  a.w = symMul(a.invInertia, qrotInv(a.q, turn));
 }
 
 /** Joints that can be let go on command, newest first. */

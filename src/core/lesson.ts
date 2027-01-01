@@ -7,7 +7,7 @@ import { Design, byId } from './design';
 import type { Sim } from './sim';
 import { Builder } from './stock';
 import { predict } from './trajectory';
-import { clamp, dot, norm, qrot, v3 } from './vec';
+import { clamp, dot, len, norm, qrot, v3 } from './vec';
 
 export interface Advice {
   id: string;
@@ -94,6 +94,10 @@ export function flightAdvice(s: Sim, inMap: boolean, cardOpen = true): Advice {
   const a = (id: string, at: number, title: string, text: string, more: Partial<Advice> = {}): Advice => ({ id, at, title, text, ...more });
   if (s.over) return a('lost', 1, 'That happens', 'Every Bolt gets rebuilt. Choose Revert to launch and try again.');
   if (s.log.orbited && s.ctl.throttle === 0) return a('done', 1, 'You are in orbit', 'Your whole path now stays above the air. You could coast like this forever.');
+  // Full of push and going nowhere: the lower stage is still missing.
+  const stuck = s.thrustNow < s.ship.mass * T.g && s.altitude < 200 && len(s.surfaceVelocity()) < 0.5;
+  const unfinished = (): Advice => a('heavy', 0.1, 'It cannot lift off', 'This rocket is not finished: it is too heavy for the engine it has. Press [[Esc|the pause button]], choose Revert to hangar and build the lower stage.');
+  if (stuck && s.ctl.throttle > 0.95 && s.thrusting() && s.thrustNow > 0) return unfinished();
   if (s.launched === null) {
     if (s.ctl.throttle < 0.9) return a('throttle', 0, 'Open the throttle', back + '[[Press Z for full throttle. The left arc around the ball shows it.|Slide the throttle lever all the way up.]]', go);
     if (s.thrusting()) return a('climb', 0.1, 'Straight up', 'Let it climb for a few seconds before you turn.', { pitch: 90 });
@@ -105,6 +109,7 @@ export function flightAdvice(s: Sim, inMap: boolean, cardOpen = true): Advice {
   const pe = el.rp - T.radius;
   const alt = s.altitude;
   const empty = s.ctl.throttle > 0 && !s.thrusting();
+  if (stuck && s.fuelLeft() < 1) return unfinished();
   if (s.fuelLeft() < 1) return a('dry', 1, 'Out of propellant', 'This flight cannot reach orbit any more. Press [[Esc|the pause button]] and choose Revert to launch.');
   if (empty) return a('stage', 0.35, 'Drop the empty stage', 'The first stage has burned out. Press [[Space|Stage]] to let it go and light the next one.', { mark: '.stage-btn', pitch: Math.max(4, climbPitch(alt)) });
   const node = s.nodes[0];
@@ -137,7 +142,7 @@ export function flightAdvice(s: Sim, inMap: boolean, cardOpen = true): Advice {
   const left = s.nodeDelta(node);
   // A little drag before leaving the air may nibble at the plan, so ask for some margin at first.
   if (!node.rem && newPe < (s.ctl.hold === 'maneuver' ? SAFE - 1000 : SAFE + 4000)) {
-    const say = `Drag the yellow hexagon away from your path until the new periapsis is above 66 km. It is ${newPe < -T.radius * 0.2 ? 'still deep underground' : `at ${km(newPe)}`}.`;
+    const say = `Drag the yellow hexagon with the ring away from the star, along your path, until the new periapsis is above 66 km. It is ${newPe < -T.radius * 0.2 ? 'still deep underground' : `at ${km(newPe)}`}.`;
     if (inMap && !cardOpen) return a('pull', 0.7, 'Pull prograde', 'Click your burn to open its card again. Then make it stronger with the yellow hexagon.', { mark: '[data-burn], .mark.node' });
     return inMap ? a('pull', 0.7, 'Pull prograde', say, { mark: '.handle[data-axis="pro+"]' })
       : a('pull', 0.7, 'Pull prograde', 'Press [[M|the map button]] to go back to the map and make the planned burn stronger.');

@@ -15,6 +15,7 @@ export class Coach {
   private root: HTMLElement;
   private ring = h('div', { class: 'coach-ring hidden' });
   private id = '';
+  private mark = '';
   private timer = 0;
   private room = 0;
 
@@ -37,7 +38,11 @@ export class Coach {
       this.root.classList.remove('pop');
       void this.root.offsetWidth;
       this.root.classList.add('pop');
-      if (a.mark) document.querySelector(a.mark)?.scrollIntoView({ block: 'nearest' });
+    }
+    // The mark can move within a step, from a tab to a card in it.
+    if ((a.mark ?? '') !== this.mark) {
+      this.mark = a.mark ?? '';
+      if (a.mark) document.querySelector(a.mark)?.scrollIntoView({ block: 'nearest', inline: 'center' });
     }
     text(this.title, phrase(a.title));
     text(this.words, phrase(a.text));
