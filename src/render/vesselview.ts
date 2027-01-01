@@ -249,7 +249,8 @@ export class VesselView {
       return;
     }
     if (!c) {
-      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.DoubleSide });
+      // The cloth and its lining lie in the same place, so each may only show its own side. Drawn from both, they flicker.
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.FrontSide, shadowSide: THREE.DoubleSide });
       const canopy = new THREE.Mesh(canopyGeometry(coatOf(p.paint)), mat);
       canopy.castShadow = true;
       const lg = new THREE.BufferGeometry();

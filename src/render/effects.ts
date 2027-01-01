@@ -286,15 +286,18 @@ export class ReentryGlow {
         varying vec3 vV;
         varying float vA;
         void main() {
-          // k runs from the stagnation point back along the wake.
-          float k = -position.y;
+          // k runs from the stagnation point back along the wake, with most of the rings near the front.
+          float k = pow(-position.y, 2.5);
           vK = k;
-          float r = uR * sqrt(k) * (1.55 + 0.25 * k);
+          // A blunt cap, wider than the ship by the time it reaches the ship's front, so that no part of the ship pokes through it.
+          float q = 1.0 - min(k * uL / (uR * 0.35), 1.0);
+          float cap = sqrt(max(1.0 - q * q, 0.0));
+          float r = uR * (1.15 * cap + 0.65 * sqrt(k));
           float a = atan(position.z, position.x);
           vA = a;
           r *= 1.0 + 0.05 * k * sin(a * 5.0 + uTime * 31.0 - k * 9.0);
           vec3 p = vec3(cos(a) * r, -k * uL, sin(a) * r);
-          vN2 = normalMatrix * normalize(vec3(cos(a), uR * 0.8 / (uL * sqrt(max(k, 0.01))), sin(a)));
+          vN2 = normalMatrix * normalize(vec3(cos(a) * max(cap, 0.01), q * 3.0 + uR * 0.33 / (uL * sqrt(max(k, 0.01))), sin(a) * max(cap, 0.01)));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           vV = -mv.xyz;
           gl_Position = projectionMatrix * mv;
@@ -312,7 +315,7 @@ export class ReentryGlow {
         void main() {
           #include <logdepthbuf_fragment>
           float f = 1.0 - abs(dot(normalize(vN2), normalize(vV)));
-          float streak = 0.72 + 0.28 * sin(vA * 9.0 + sin(vK * 14.0 - uTime * 26.0) * 1.6);
+          float streak = 0.72 + 0.28 * smoothstep(0.01, 0.08, vK) * sin(vA * 9.0 + sin(vK * 14.0 - uTime * 26.0) * 1.6);
           float a = (0.18 + 0.82 * pow(f, 1.6)) * pow(1.0 - vK, 1.4) * streak * uPower;
           a += uPower * 0.55 * smoothstep(0.10, 0.0, vK);
           vec3 c = mix(vec3(1.0, 0.80, 0.52), vec3(1.0, 0.27, 0.10), smoothstep(0.0, 0.35, vK));
