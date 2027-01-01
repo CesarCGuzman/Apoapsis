@@ -129,6 +129,13 @@ try {
   check('the flight is waiting after the app was closed', await js('document.body.textContent.includes("Continue flight")'));
   check('badges were kept', (await js('game.tally.launches')) === 1);
 
+  // The game loads itself afresh after a backup is restored, and when a phone's graphics were not ready yet.
+  await js('window.before = true; setTimeout(() => location.reload(), 100); 1');
+  await wait(1500);
+  const fresh = await until('the game to load afresh', () => js('!window.before && !!(window.game && apoapsis.screen)'), 60).catch(() => false);
+  check('the game can load itself afresh', fresh);
+  await wait(1500);
+
   await js('JustAddThrust.share("hello")');
   await wait(3000);
   shot('7-share');
