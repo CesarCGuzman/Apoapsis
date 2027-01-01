@@ -205,8 +205,9 @@ public class MainActivity extends Activity {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
         }
 
+        /** True stops the page from going there. The game may load itself afresh, which it does after restoring a backup. */
         @Override
-        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !HOME.equals(request.getUrl().toString()); }
 
         /** Android may stop the page to free memory. Start again: the flight was saved when the game was last hidden. */
         @Override
