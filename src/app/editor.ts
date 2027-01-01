@@ -239,6 +239,8 @@ export class Editor implements Screen {
     this.held = null;
     store.set(this.hooks.bench, this.design);
     this.refresh();
+    // Undoing New or Open can bring back a rocket of quite another size.
+    if (Math.abs(this.span()[1] - this.span()[0] - this.framed) > 0.01) this.frameRocket(true);
   }
   openStages(on: boolean): void { flag(this.side, 'open', on); if (on) this.stagesEl.scrollTop = this.stagesEl.scrollHeight; }
   /** The tutorial's next step, with the panel it talks about open. */
@@ -557,6 +559,8 @@ export class Editor implements Screen {
     flag(this.paintBtn, 'on', on);
     this.showPots();
     this.drawHint();
+    // Beside the controls of a phone held sideways the paint box takes room from the rocket.
+    if (on && layout.now.touch && !layout.now.tall) this.frameRocket(true);
   }
   private showPots(): void {
     this.pots.forEach((b, i) => { flag(b, 'on', i === this.coat); b.setAttribute('aria-pressed', String(i === this.coat)); });
@@ -620,7 +624,7 @@ export class Editor implements Screen {
     const r = L.rem;
     const card = document.querySelector('.coach:not(.hidden)') ? 8 : 0;
     if (!L.touch) return { top: 0, bottom: 0, left: 0, right: 0 };
-    return plus(L.safe, L.tall ? { top: (6.6 + card) * r, bottom: 23.3 * r, left: 0, right: 0 } : { top: (3.6 + card * 0.6) * r, bottom: (card ? 7.2 : 3.6) * r, left: 14.6 * r, right: (L.slim ? 11 : 13.6) * r });
+    return plus(L.safe, L.tall ? { top: (6.6 + card) * r, bottom: 23.3 * r, left: 0, right: 0 } : { top: (3.6 + card * 0.6) * r, bottom: Math.max(card ? 7.2 : 3.6, this.coat === null ? 0 : 8) * r, left: 14.6 * r, right: (L.slim ? 11 : 13.6) * r });
   }
   pointer(kind: 'down' | 'move' | 'up' | 'leave', e: PointerEvent): boolean {
     if (kind === 'leave') { this.press = null; return false; }
@@ -753,14 +757,16 @@ export class Editor implements Screen {
   /** how high the view may look, and how far it may be moved up and down */
   private top = 34;
   private sway = 25;
+  /** height of the rocket the view was last set up for */
+  private framed = 0;
+  /** lowest and highest point of the rocket */
+  private span(): [number, number] {
+    const ps = this.design.parts;
+    return ps.length ? [Math.min(...ps.map((p) => p.pos.y - def(p).h / 2)), Math.max(...ps.map((p) => p.pos.y + def(p).h / 2))] : [0, 2];
+  }
   private frameRocket(soft = false): void {
-    let lo = 0;
-    let hi = 2;
-    if (this.design.parts.length) {
-      lo = Math.min(...this.design.parts.map((p) => p.pos.y - def(p).h / 2));
-      hi = Math.max(...this.design.parts.map((p) => p.pos.y + def(p).h / 2));
-    }
-    const tall = hi - lo;
+    const [lo, hi] = this.span();
+    const tall = this.framed = hi - lo;
     // Leave room at the top for the tutorial card.
     const card = this.app.ui.querySelector('.coach') && !layout.now.touch ? 1 : 0;
     this.top = Math.max(34, tall);

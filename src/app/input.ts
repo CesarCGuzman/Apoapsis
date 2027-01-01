@@ -1,3 +1,5 @@
+import { topDialog } from '../ui/dialog';
+
 /** Keyboard state. Game keys never trigger browser shortcuts while a flight or the hangar has focus. */
 const GAME = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyT', 'KeyG', 'KeyM', 'KeyH', 'KeyV', 'KeyC', 'KeyI', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyO',
@@ -21,11 +23,13 @@ export class Input {
         this.down.add(e.code);
         if (this.onPress(e.code, e)) { e.preventDefault(); return; }
       }
+      // On a card these keys press its buttons and move its sliders. A key still held from the flight does not.
+      if (topDialog() && !(e.repeat && e.code === 'Space') && /^(Tab|Space|Arrow)/.test(e.code)) return;
       if (this.capture && GAME.has(e.code) && !e.metaKey) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => {
       this.down.delete(e.code);
-      if (this.capture && (e.code === 'Space' || e.code.startsWith('Alt'))) e.preventDefault();
+      if (this.capture && !(topDialog() && e.code === 'Space') && (e.code === 'Space' || e.code.startsWith('Alt'))) e.preventDefault();
     });
     window.addEventListener('blur', () => this.down.clear());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.down.clear(); });

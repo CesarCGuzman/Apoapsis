@@ -950,6 +950,10 @@ textarea.code { width: 100%; box-sizing: border-box; resize: none; font: 0.86rem
 .wide .holds { grid-template-columns: repeat(5, 1fr); }
 .wide:not(.roomy) .hud.all .goal { display: none; }
 .wide .hud:has(.dash.full) .deeds { bottom: 11.4rem; }
+/* Low screens with big text: keep the burn card clear of the legs button and the throttle. */
+.wide:not(.roomy) .hud:not(.in-map) .node-card { right: 8.5rem; }
+.slim:not(.lefty) .hud:has(.dash.full) .node-card { right: 0.4rem; }
+.slim .hud:has(.dash.full) .lever { height: 12.1rem; }
 .wide.lefty:not(.roomy) .hud:not(.in-map) .node-card { right: 15.4rem; }
 .slim.lefty .hud:has(.dash.full):not(.in-map) .bars .legs { left: 14.7rem; right: auto; }
 /* The mission banner comes in at the top, under the clock, and the other messages line up below it. */

@@ -6,15 +6,19 @@ import { boardable, floatPlaces, stepOut } from '../src/core/crew';
 import { daily } from '../src/core/daily';
 import { Design, attach, byId, detach, restage } from '../src/core/design';
 import { flightAdvice, hangarAdvice, lessonRocket } from '../src/core/lesson';
-import { planHome } from '../src/core/planner';
-import { DRILLS } from '../src/core/practice';
-import { placeInOrbit, simFor } from '../src/core/scenario';
+import { planCircle, planHome, planMoon } from '../src/core/planner';
+import { DRILLS, roverDesign } from '../src/core/practice';
+import { levelNear, placeInOrbit, setDown, shipFrom, simFor } from '../src/core/scenario';
 import { DT, Sim, newWorld } from '../src/core/sim';
 import { liteParts, stageParts } from '../src/core/staging';
-import { Builder, STOCK } from '../src/core/stock';
+import { Builder, STOCK, skitterbug } from '../src/core/stock';
 import { predict } from '../src/core/trajectory';
-import { add, dot, len, norm, qrot, reject, scale, sub, v3 } from '../src/core/vec';
-import { dockLinks, vesselFromDesign } from '../src/core/vessel';
+import { add, addS, cross, dot, len, norm, qaxis, qmul, qrot, reject, scale, sub, v3 } from '../src/core/vec';
+import { dockLinks, reviveVessel, vesselFromDesign } from '../src/core/vessel';
+import { lookAhead } from '../src/core/fall';
+import { pieceName } from '../src/core/pieces';
+import { PART } from '../src/core/parts';
+import { parseWorld } from '../src/core/world';
 
 const make = (id: string): Design => STOCK.find((x) => x.id === id)!.make();
 const drill = (id: string): Sim => DRILLS.find((d) => d.id === id)!.make();
@@ -231,4 +235,121 @@ test('the flight of the day judges the time it shows', () => {
     s.time = limit + 1;
     expect(d.stars(s)[1]).toBe(false);
   }
+});
+
+describe('third round', () => {
+  test('a wreck that tumbles over the ground never breaks the sums', () => {
+    let seed = 7;
+    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 80; i++) {
+      const s = simFor(setDown(shipFrom(skitterbug()), 'cinder', levelNear('cinder', v3(1, 0.1, 0))));
+      const v = s.ship;
+      v.rest = null;
+      const up = norm(v.pos);
+      v.pos = addS(v.pos, up, 20 + rnd() * 20);
+      v.vel = addS(addS(v.vel, up, -10 - rnd() * 20), norm(cross(up, v3(0, 1, 0))), rnd() * 15);
+      v.w = v3(rnd() * 8 - 4, rnd() * 8 - 4, rnd() * 8 - 4);
+      let most = 0;
+      for (let t = 0; t < 40 && !s.over; t += DT) { s.tick(DT); most = Math.max(most, len(s.surfaceVelocity(s.ship))); }
+      // Math.max keeps a NaN, and nothing may be flung away faster than it came.
+      expect(most, `fall ${i}`).toBeLessThan(60);
+      if (!s.over) expect(() => Sim.restore(JSON.parse(JSON.stringify(s.snapshot())))).not.toThrow();
+    }
+  }, 60_000);
+
+  test('a rover on its side or its back gets back on its wheels', () => {
+    for (const turn of [90, 180, -90]) {
+      const s = simFor(setDown(shipFrom(roverDesign()), 'cinder', levelNear('cinder', v3(1, 0.1, 0))));
+      const v = s.ship;
+      v.rest = null;
+      v.pos = addS(v.pos, norm(v.pos), 1.5);
+      v.q = qmul(v.q, qaxis(v3(1, 0, 0), (turn * Math.PI) / 180));
+      const tilt = (): number => dot(qrot(s.ship.q, v3(0, 1, 0)), norm(s.ship.pos));
+      for (let t = 0; t < 15; t += DT) s.tick(DT);
+      if (tilt() < 0.4) s.ctl.pitch = 1;
+      // Let go as soon as it could drive: it still finishes the roll.
+      for (let t = 0; t < 15 && !s.canDrive(); t += DT) s.tick(DT);
+      s.ctl.pitch = 0;
+      for (let t = 0; t < 5; t += DT) s.tick(DT);
+      expect(tilt(), `${turn}`).toBeGreaterThan(0.9);
+    }
+  });
+
+  test('the rest of a burn that was given up is missed in the end, but not while it is being flown', () => {
+    const s = inOrbit();
+    const n = node(s.time + 100, 50);
+    n.rem = v3(0, 20, 0);
+    n.last = s.time + 300;
+    s.nodes = [n];
+    s.time += 320;
+    expect(s.missed(n)).toBe(false);
+    s.time += 3600;
+    expect(s.missed(n)).toBe(true);
+    expect(lookAhead(s).burn).toBeNull();
+  });
+
+  test('no correction at the very edge of a moon, and Stay here lifts a path that hits it', () => {
+    const s = inOrbit();
+    const go = planMoon(s, 'cinder');
+    if ('why' in go) throw new Error(go.why);
+    const at = predict(s.state(), 'tessel', s.time, go.nodes, 5).find((p) => p.body === 'cinder')!;
+    // As a path straight at the ground, just before and just after the pull changes over.
+    const inside = inOrbit();
+    inside.time = at.t0;
+    const b = BODIES.cinder;
+    inside.ship.body = 'cinder';
+    const o = at.orbit.stateAt(at.t0);
+    inside.ship.pos = o.r;
+    inside.ship.vel = scale(norm(o.r), -len(o.v));
+    inside.ship.vel = addS(inside.ship.vel, norm(cross(o.r, v3(0, 1, 0))), 3);
+    expect(inside.orbit().el.rp).toBeLessThan(b.radius);
+    const up = planCircle(inside);
+    if ('why' in up) throw new Error(up.why);
+    expect(up.say).toMatch(/lifts the low point/);
+    const after = predict(inside.state(), 'cinder', inside.time, up.nodes, 2).at(-1)!.orbit.el.rp;
+    expect(after).toBeGreaterThan(b.radius + b.maxTerrain);
+    const before = predict(s.state(), 'tessel', s.time, go.nodes, 5);
+    const k = before.findIndex((p) => p.body === 'cinder');
+    const edge = before[k - 1].orbit.stateAt(at.t0 - 5);
+    s.time = at.t0 - 5;
+    s.ship.pos = edge.r;
+    s.ship.vel = edge.v;
+    s.nodes = [];
+    expect(planMoon(s, 'cinder')).toMatchObject({ why: expect.stringMatching(/Too close to Cinder/) });
+  });
+
+  test('Land here says how far to the side of the target it ends in air', () => {
+    const s = drill('dock');
+    const t = s.fleet[0];
+    const body = BODIES.fen;
+    placeInOrbit(s.ship, 'fen', 50_000, 0);
+    const side = norm(add(v3(0, 20_000 / body.radius, 0), norm(cross(norm(s.ship.pos), s.orbit().el.n))));
+    setDown(t, 'fen', side, s.time);
+    s.target = t.id;
+    expect(s.startAuto('land')).toBeNull();
+    const said = new Set<string>();
+    for (let i = 0; i < 4000 / DT && s.auto && s.altitude > body.atmo!.top - 1000; i++) { s.tick(DT); if (s.auto) said.add(s.auto.say); }
+    expect([...said].some((x) => /km from/.test(x)), [...said].slice(-3).join()).toBe(true);
+  });
+
+  test('damage deep inside a saved ship leaves that ship out, or is mended', () => {
+    const s = inOrbit();
+    const ship = (): Record<string, any> => JSON.parse(JSON.stringify(s.snapshot().ship));
+    const load = (spoil: (v: Record<string, any>) => void) => { const v = ship(); spoil(v); return parseWorld({ ...newWorld(), ships: [v, ship()] }).ships; };
+    expect(load((v) => { v.parts[0].joint = null; })).toHaveLength(1);
+    expect(load((v) => { v.rest = {}; })).toHaveLength(1);
+    expect(load((v) => { v.q.w = null; })).toHaveLength(1);
+    expect(reviveVessel(load((v) => { v.meta = {}; })[0]).meta).toBeUndefined();
+    const save = (): Record<string, any> => JSON.parse(JSON.stringify(s.snapshot()));
+    expect(() => Sim.restore({ ...save(), ctl: {} } as never)).toThrow(/damaged/);
+    expect(Sim.restore({ ...save(), target: 'x' } as never).target).toBeNull();
+    const lit = save();
+    lit.ship.parts[0].lit = 'x';
+    expect(Sim.restore(lit as never).ship.parts[0].lit).toBe(false);
+  });
+
+  test('a kept booster is not called a booster twice', () => {
+    const name = pieceName({ parts: [{ type: Object.values(PART).find((p) => p.name === 'Bonfire Booster')!.id }], copies: 2 } as never);
+    expect(name).toBe('Bonfire booster');
+  });
 });

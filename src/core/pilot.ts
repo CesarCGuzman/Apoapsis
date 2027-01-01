@@ -417,6 +417,8 @@ export function flyDown(s: Sim, a: AutoState): void {
       if (goal && goal.miss > wide(s.body)) a.note = tooFar(goal.miss);
       return;
     }
+    // Nothing is left to time here, and the air cannot be steered through.
+    if (b.atmo && wanted(s)) a.note = 'Already on the way down, so it cannot aim for your target';
     settle(s, a, o);
     return;
   }
@@ -443,6 +445,9 @@ function settle(s: Sim, a: AutoState, o: Orbit): void {
   if (b.atmo) {
     standReady(s, a);
     a.step = 'air';
+    // The air takes care of the distance along the path. What is left is how far the path goes by to one side.
+    const aside = a.note ? 0 : pass(s, o, s.time)?.miss ?? 0;
+    if (aside > 1500) a.note = `It can land about ${Math.round(aside / 1000)} km from your target at best`;
     a.at = o.timeAtRadius(b.radius + b.atmo.top, s.time, -1);
     return;
   }
@@ -500,7 +505,7 @@ function ride(s: Sim, a: AutoState): void {
   s.ctl.throttle = 0;
   if (s.altitude >= b.atmo!.top) {
     a.idle = true;
-    a.say = `Falling toward the air, ${clock((a.at ?? s.time) - s.time)}`;
+    a.say = `${a.note ?? 'Falling toward the air'}, ${a.note ? 'air in ' : ''}${clock((a.at ?? s.time) - s.time)}`;
     return;
   }
   if (!s.ship.legsDown) s.toggleLegs();

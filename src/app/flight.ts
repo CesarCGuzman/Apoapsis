@@ -414,10 +414,10 @@ export class FlightScreen implements Screen {
     const L = s.log;
     const row = (a: string, b: string): HTMLElement[] => [h('dt', null, a), h('dd', null, b)];
     const moons = MOONS.map((m) => m.id).filter((m) => L.passed[m] !== undefined);
-    const far = moons.map((m) => (L.landed[m] ? `Landed on ${BODIES[m].name}` : `Passed ${BODIES[m].name} at ${dist(L.passed[m]!)}`));
-    return h('dl', { class: 'facts' }, ...row('Flight time', span(s.time - (s.launched ?? s.time))), ...row('Highest point over Tessel', dist(L.maxAlt)),
+    const far = moons.map((m) => (L.landed[m] ? `Landed on ${BODIES[m].name}` : s.over && s.ship.body === m && L.passed[m]! < BODIES[m].maxTerrain ? `Crashed on ${BODIES[m].name}` : `Passed ${BODIES[m].name} at ${dist(L.passed[m]!)}`));
+    return h('dl', { class: 'facts' }, ...row('Flight time', span(s.time - (s.launched ?? s.time))), ...(L.maxAlt > 0 ? row('Highest point over Tessel', dist(L.maxAlt)) : []),
       ...row('Top speed', speed(L.maxSpeed)), ...row('Hardest push', `${L.maxG.toFixed(1)} g`),
-      ...(L.orbited ? row('Tessel', 'Orbited') : []), ...far.flatMap((f) => row('Moon', f)));
+      ...(L.orbited && L.maxAlt > 0 ? row('Tessel', 'Orbited') : []), ...far.flatMap((f) => row('Moon', f)));
   }
   /** The ship is gone: offer the ways to go on. */
   /** who was on the ship when it was last in one piece */

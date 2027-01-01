@@ -19,7 +19,7 @@ import { ManeuverNode, PathEvent, nextSoiChange, nodeSize, nodeVector, orbitAxes
 import {
   Quat, V3, add, addS, clamp, cross, dot, len, neg, norm, qaxis, qbasis, qconj, qmul, qnorm, qrot, qrotInv, reject, scale, sub, symMul, v3,
 } from './vec';
-import { DockFace, ShipMeta, VPart, Vessel, dockFaces, dockLinks, joinVessels, legFoot, partMass, partRot, pdef, reviveVessel, splitVessel, totalFuel, updateMass, updateShape, vesselFromDesign } from './vessel';
+import { DockFace, ShipMeta, VPart, Vessel, dockFaces, dockLinks, joinVessels, legFoot, partMass, partRot, pdef, reviveVessel, soundVessel, splitVessel, totalFuel, updateMass, updateShape, vesselFromDesign } from './vessel';
 
 /** Physics step, seconds. */
 export const DT = 0.02;
@@ -388,6 +388,13 @@ export class Sim {
     const v = this.ship;
     return this.controllable() && v.parts.some((p) => PART[p.type].wheel) && !v.rest?.water && this.ctl.throttle === 0 && !this.auto
       && dot(qrot(v.q, v3(0, 1, 0)), norm(v.pos)) > 0.4 && (!!v.rest || this.groundHeight() < (this.wheeling ? 40 : 1.2)) && this.onWheels(v);
+  }
+  /** until when it is being rolled back onto its wheels */
+  private righting = 0;
+  /** A rover lying on its side or its back, and not moving much. */
+  private toppled(v: Vessel): boolean {
+    return v === this.ship && !v.rest && this.controllable() && this.ctl.throttle === 0 && !this.auto && v.parts.filter((p) => PART[p.type].wheel).length > 1
+      && dot(qrot(v.q, v3(0, 1, 0)), norm(v.pos)) <= 0.4 && this.groundHeight() < 1.2 && len(this.surfaceVelocity(v)) < 4;
   }
   /** Are the wheels what it stands on, rather than cargo further up? */
   private onWheels(v: Vessel): boolean {
@@ -908,7 +915,7 @@ export class Sim {
     if (!flown) this.events.push({ kind: 'note', text: `${n.rem ? 'The rest of a burn was' : 'A burn was'} missed and is off the plan. Check the next one on the map.` });
   }
   /** A planned burn whose moment has gone by without the engine being lit. */
-  missed(n: ManeuverNode): boolean { return !n.rem && this.time > n.t + 60 && this.time > 2 * n.t - this.nodeStart(n) + 30; }
+  missed(n: ManeuverNode): boolean { return this.time > Math.max(n.t, n.last ?? n.t) + 60 && this.time > 2 * n.t - this.nodeStart(n) + 30; }
 
   /** Will the ship or Bolt meet the hull of another one within so many seconds? Warp would go right through it. */
   private hullAhead(secs: number): boolean {
@@ -1157,6 +1164,16 @@ export class Sim {
   private steerWheels(v: Vessel, dt: number): void {
     const want = this.ctl.walk;
     this.wheeling = !!want && this.canDrive();
+    // On its side it cannot drive, so any push on the stick rolls it back onto its wheels first, all the way.
+    if (!this.wheeling && (this.ctl.pitch || this.ctl.yaw) && this.toppled(v)) this.righting = this.time + 5;
+    if (this.time < this.righting) {
+      const up = norm(v.pos);
+      const lean = cross(qrot(v.q, v3(0, 1, 0)), up);
+      if (this.wheeling || v.rest || this.ctl.throttle > 0 || this.auto || this.groundHeight() > 3 || (len(lean) < 0.1 && dot(qrot(v.q, v3(0, 1, 0)), up) > 0)) this.righting = 0;
+      const l = len(lean);
+      const way = l > 0.05 ? scale(lean, dot(qrot(v.q, v3(0, 1, 0)), up) > 0.4 ? 1 : 1 / l) : qrot(v.q, v3(1, 0, 0));
+      if (this.righting) v.w = addS(v.w, qrotInv(v.q, sub(scale(way, 14), scale(qrot(v.q, v.w), 5))), dt);
+    }
     if (!this.wheeling || !want) { this.drive = v3(); return; }
     if (len(want) > 0.05 && v.rest) {
       this.wake();
@@ -1453,7 +1470,12 @@ export class Sim {
       this.spin(v, dt, tau);
     } else {
       v.vel = addS(v.vel, add(g, acc), dt);
-      v.w = add(v.w, scale(symMul(v.invInertia, sub(tau, cross(v.w, symMul(v.inertia, v.w)))), dt));
+      // Turn the angular momentum with the ship instead of adding w x Iw to the spin: that feeds itself in a fast tumble.
+      const w0 = len(v.w);
+      const L = addS(symMul(v.inertia, v.w), tau, dt);
+      v.w = symMul(v.invInertia, w0 > 1e-12 ? qrot(qaxis(scale(v.w, 1 / w0), -w0 * dt), L) : L);
+      const turn = len(v.w);
+      if (turn > 10) v.w = scale(v.w, 10 / turn);
       if (!this.contacts(v, b, dt, active)) {
         const left = active ? this.ship : v;
         left.pos = addS(left.pos, left.vel, dt);
@@ -2023,12 +2045,9 @@ export class Sim {
     const d = raw as SimSave;
     const bad = (): never => { throw new Error('This save is damaged or from another version.'); };
     if (!d || typeof d !== 'object' || d.version !== 1 || typeof d.time !== 'number' || !d.ship || !Array.isArray(d.ship.parts)) bad();
-    const okVec = (v: V3): boolean => !!v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
-    for (const v of [d.ship, ...(d.debris ?? []), ...(d.fleet ?? [])]) {
-      if (!Object.hasOwn(BODIES, v.body) || !okVec(v.pos) || !okVec(v.vel) || !okVec(v.w) || !okVec(v.q)) bad();
-      for (const p of v.parts) if (!Object.hasOwn(PART, p.type) || !okVec(p.pos) || !Number.isFinite(p.fuel)) bad();
-    }
-    if (!d.ship.parts.length || !d.ctl || !Array.isArray(d.nodes) || !d.log) bad();
+    if (![d.ship, ...(d.debris ?? []), ...(d.fleet ?? [])].every(soundVessel)) bad();
+    const ctl = d.ctl as Control | undefined;
+    if (!ctl || ![ctl.pitch, ctl.yaw, ctl.roll, ctl.throttle].every(Number.isFinite) || !Array.isArray(d.nodes) || !d.log) bad();
     const c = JSON.parse(JSON.stringify(d)) as SimSave;
     const s = new Sim(reviveVessel(c.ship));
     s.debris = c.debris.map(reviveVessel);
@@ -2036,7 +2055,7 @@ export class Sim {
     s.ctl = { ...c.ctl, slide: c.ctl.slide ?? v3() };
     s.speedFrame = c.speedFrame;
     s.nodes = c.nodes;
-    s.target = c.target;
+    s.target = typeof c.target === 'number' || Object.hasOwn(BODIES, c.target ?? '') ? c.target : null;
     s.odd = typeof c.odd === 'string' ? c.odd : null;
     s.log = { ...newLog(), ...c.log };
     s.fleet = (c.fleet ?? []).map(reviveVessel);

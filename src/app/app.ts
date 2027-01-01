@@ -172,6 +172,10 @@ export class App {
     const d = topDialog();
     if (d) {
       if (code === 'Escape' && d.closable) d.close();
+      if (code === 'Tab') { d.next(e.shiftKey ? -1 : 1); return true; }
+      const way = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, [number, number]>)[code];
+      // Left and right on a slider are the browser's own job.
+      if (way && !(way[0] && (e.target as HTMLInputElement).type === 'range')) { this.pad.step(way[0], way[1]); return true; }
       return code === 'Escape' || code === 'F6' || code === 'F8';
     }
     return this.screen?.key(code, e) ?? false;

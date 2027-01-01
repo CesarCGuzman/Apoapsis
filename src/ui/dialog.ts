@@ -37,6 +37,12 @@ export class Dialog {
     (buttons.find((b) => b.classList.contains('primary')) ?? buttons[0])?.focus({ preventScroll: true });
   }
   get closable(): boolean { return this.spec.closable !== false; }
+  /** Move the focus on or back, round and round within this card. */
+  next(by: 1 | -1): void {
+    const all = [...this.root.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, textarea')].filter((e) => e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden');
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    all[i < 0 ? (by > 0 ? 0 : all.length - 1) : (i + by + all.length) % all.length]?.focus();
+  }
   close(tell = true): void {
     const i = open.indexOf(this);
     if (i < 0) return;

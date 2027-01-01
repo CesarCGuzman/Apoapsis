@@ -13,7 +13,7 @@ export function pieceName(f: Fragment): string {
   const engine = ds.filter((d) => d.engine).sort((a, b) => b.engine!.thrust - a.engine!.thrust)[0];
   const pod = ds.find((d) => d.crew);
   const main = pod ?? engine ?? ds[0];
-  return `${main.name.replace(/ (Engine|Pod)$/, '')} ${pod ? 'ship' : engine ? (def(f.parts[0]).side && f.copies > 1 ? 'booster' : 'stage') : 'set'}`.slice(0, LONGEST);
+  return `${main.name.replace(/ (Engine|Pod|Booster)$/, '')} ${pod ? 'ship' : engine ? (def(f.parts[0]).side && f.copies > 1 ? 'booster' : 'stage') : 'set'}`.slice(0, LONGEST);
 }
 
 /** The same name with a number behind it when it is taken. */

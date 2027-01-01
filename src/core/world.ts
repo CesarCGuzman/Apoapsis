@@ -2,9 +2,8 @@
 import { BODIES } from './bodies';
 import { Orbit } from './orbit';
 import { canSteer, crewOf, isBolt, isFlag, seats as seatsOf } from './crew';
-import { PART } from './parts';
 import { World, newWorld } from './sim';
-import { Vessel, fuelOf } from './vessel';
+import { Vessel, fuelOf, soundVessel } from './vessel';
 
 /** Rebuild the parked ships from storage, leaving out anything damaged. */
 export function parseWorld(raw: unknown): World {
@@ -13,9 +12,7 @@ export function parseWorld(raw: unknown): World {
   const r = raw as Partial<World>;
   if (typeof r.time === 'number' && Number.isFinite(r.time) && r.time >= 0) w.time = r.time;
   if (Number.isInteger(r.ids)) w.ids = Math.max(1000, r.ids!);
-  const ok = (v: unknown): boolean => !!v && typeof v === 'object' && ['x', 'y', 'z'].every((k) => Number.isFinite((v as Record<string, number>)[k]));
-  if (Array.isArray(r.ships)) w.ships = r.ships.filter((s) => s && Object.hasOwn(BODIES, s.body) && ok(s.pos) && ok(s.vel) && ok(s.w) && ok(s.q) && Array.isArray(s.stages) && Array.isArray(s.parts) && s.parts.length > 0
-    && s.parts.every((p) => p && Object.hasOwn(PART, p.type) && ok(p.pos) && Number.isFinite(p.fuel)));
+  if (Array.isArray(r.ships)) w.ships = r.ships.filter(soundVessel);
   return w;
 }
 

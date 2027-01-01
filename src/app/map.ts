@@ -837,7 +837,7 @@ export class MapView {
       const on = (d: V3): V3 => add(base, toInertial(body, scale(d, body.radius), down?.ghost ? down.patch.t0 : time));
       const home = body.id === 'tessel';
       const gap = fromHangar(at);
-      const lands = body.atmo ? 'Lands here' : `Hits ${body.name} in ${span(q.t - time)}`;
+      const lands = body.atmo ? (q.rough ? 'Lands near here' : 'Lands here') : `Hits ${body.name} in ${span(q.t - time)}`;
       const say = lands + (q.when === 'late' ? ' before the burn is done' : q.when === 'burn' ? ' after the burn' : '');
       const high = body.radius * 1.002 + Math.max(0, rawHeight(body, at));
       this.mark('spot', on(scale(at, high / body.radius)), `${say}${water ? ', in the sea' : ''}${home ? `, ${away(gap)}` : ''}`, 'spot');
@@ -982,7 +982,7 @@ export class MapView {
       const bt = s.nodeBurnTime(n);
       const flown = this.flown();
       text(this.nodeSum, speed(dv));
-      text(this.nodeInfo, flown && s.auto!.say ? s.auto!.say : !n.rem && dv < BARE ? 'Pull a yellow handle to speed up or slow down there' : `${Number.isNaN(bt) ? 'More than the ship has' : `Burn lasts ${span(bt)}`} · ${s.missed(n) ? `missed, ${span(s.time - n.t)} ago` : `in ${span(n.t - s.time)}`}`);
+      text(this.nodeInfo, flown && s.auto!.say ? s.auto!.say : !n.rem && dv < BARE ? 'Pull a yellow handle to speed up or slow down there' : `${Number.isNaN(bt) ? 'More than the ship has' : `Burn lasts ${span(bt)}`} · ${s.missed(n) ? `missed, ${span(s.time - n.t)} ago` : n.t > s.time ? `in ${span(n.t - s.time)}` : 'now'}`);
       text(this.flyBtn, flown ? 'Take over' : 'Fly it');
       // The autopilot and the warp always go for the first burn.
       for (const b of this.goRow.children) flag(b, 'hidden', b === this.flyBtn || (b as HTMLElement).dataset.act === 'warp-burn' ? this.sel > 0 || (!n.rem && dv < BARE) : flown);

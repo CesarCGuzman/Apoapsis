@@ -1,5 +1,5 @@
 /** A vessel in flight: one rigid body assembled from parts. */
-import type { BodyId } from './bodies';
+import { BODIES, BodyId } from './bodies';
 import { Design, DockNode, Joint, components, controlPart, neighbourAt, painted, severs } from './design';
 import { PART, PartDef } from './parts';
 import type { FlightLog } from './sim';
@@ -460,7 +460,7 @@ export function pump(v: Vessel, child: number, how: 'a' | 'b' | 'even'): void {
 
 /** Rebuild derived fields after loading a saved vessel. */
 export function reviveVessel(s: Omit<Vessel, 'com' | 'mass' | 'inertia' | 'invInertia' | 'aero' | 'fuelGroups' | 'size'>): Vessel {
-  const v = makeVessel(s.id, s.name, s.parts.map((p) => ({ ...p })), s.stages.map((x) => [...x]), s.body, s.debris);
+  const v = makeVessel(s.id, s.name, s.parts.map((p) => ({ ...p, lit: p.lit === true })), s.stages.map((x) => [...x]), s.body, s.debris);
   v.pos = { ...s.pos };
   v.vel = { ...s.vel };
   v.q = { ...s.q };
@@ -472,9 +472,18 @@ export function reviveVessel(s: Omit<Vessel, 'com' | 'mass' | 'inertia' | 'invIn
   v.rest = s.rest ? { pos: { ...s.rest.pos }, q: { ...s.rest.q }, water: s.rest.water } : null;
   v.age = s.age;
   if (s.ctl !== undefined) v.ctl = s.ctl;
-  if (s.meta) v.meta = s.meta;
+  if (s.meta && typeof s.meta.log === 'object' && s.meta.log && Array.isArray(s.meta.nodes)) v.meta = s.meta;
   if (s.at !== undefined) v.at = s.at;
   return v;
+}
+
+const JOINTS = ['root', 'stack', 'side', 'dock'];
+/** Can this ship from storage be used? */
+export function soundVessel(s: Parameters<typeof reviveVessel>[0] | null): boolean {
+  const ok = (v: unknown, ...more: string[]): boolean => !!v && typeof v === 'object' && ['x', 'y', 'z', ...more].every((k) => Number.isFinite((v as Record<string, number>)[k]));
+  return !!s && Object.hasOwn(BODIES, s.body) && ok(s.pos) && ok(s.vel) && ok(s.w) && ok(s.q, 'w') && (!s.rest || (ok(s.rest.pos) && ok(s.rest.q, 'w')))
+    && Array.isArray(s.stages) && s.stages.every((x) => Array.isArray(x)) && Array.isArray(s.parts) && s.parts.length > 0
+    && s.parts.every((p) => p && Object.hasOwn(PART, p.type) && ok(p.pos) && Number.isFinite(p.fuel) && JOINTS.includes(p.joint?.kind));
 }
 
 export const totalFuel = (v: Vessel): number => v.parts.reduce((s, p) => s + p.fuel, 0);

@@ -69,7 +69,7 @@ export class Controller {
   private box(): HTMLElement { return topDialog()?.root ?? this.app.ui; }
   private scroller(): HTMLElement | null { return [...this.box().querySelectorAll<HTMLElement>('.missions, .card, .card-body, .part-list')].find((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) ?? null; }
   /** Move to the closest button that way. */
-  private step(dx: number, dy: number): void {
+  step(dx: number, dy: number): void {
     const now = document.activeElement as HTMLElement | null;
     this.app.ui.classList.add('by-pad');
     if (dx && now instanceof HTMLInputElement && now.type === 'range') {

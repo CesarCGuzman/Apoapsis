@@ -3,6 +3,7 @@ import { BODIES, BodyId } from '../src/core/bodies';
 import { autoBlock } from '../src/core/auto';
 import { orbitGoal } from '../src/core/pilot';
 import { DRILLS } from '../src/core/practice';
+import { PART } from '../src/core/parts';
 import { placeInOrbit, shipFrom, simFor } from '../src/core/scenario';
 import { DT, Sim } from '../src/core/sim';
 import { Builder, STOCK, cinderLander, farewell, helping, skitterbug, suborbital, supper } from '../src/core/stock';
@@ -26,8 +27,12 @@ function fly(s: Sim, mode: 'orbit' | 'land', rush = true): string {
 test('the autopilot takes every ready-made orbital rocket from the pad to orbit', () => {
   for (const k of STOCK.filter((x) => x.id !== 'suborbital')) {
     const s = Sim.launch(k.make());
+    const gear = (): number => s.ship.parts.filter((p) => PART[p.type].dock || PART[p.type].brew).length;
+    const had = gear();
     const said = fly(s, 'orbit');
     expect(said, k.id).toMatch(/^In orbit around Tessel/);
+    // Docking ports and soup pots are what some of them are for, so they may not burn off on the climb.
+    expect(gear(), k.id).toBe(had);
     expect(s.orbit().el.rp - BODIES.tessel.radius, k.id).toBeGreaterThan(65_000);
     expect(s.orbit().el.ra - BODIES.tessel.radius, k.id).toBeLessThan(orbitGoal(BODIES.tessel) + 15_000);
     expect(s.ship.parts.some((p) => p.chute === 'open' || p.chute === 'armed'), k.id).toBe(false);

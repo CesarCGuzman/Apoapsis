@@ -110,6 +110,30 @@ export function fallFrom(b: Body, at: StateVec, t: number, slow: number, way?: T
   return null;
 }
 
+/** Where a ship on this path is at `end`, with what the air takes off it on the way. */
+function coast(b: Body, o: Orbit, t: number, end: number, slow: number): StateVec {
+  const top = b.radius + (b.atmo?.top ?? 0);
+  if (!b.atmo || o.el.rp >= top - 500) return o.stateAt(end);
+  let at = o.stateAt(t);
+  if (len(at.r) >= top) {
+    t = o.timeAtRadius(top - 2, t, -1);
+    if (!(t < end)) return o.stateAt(end);
+    at = o.stateAt(t);
+  }
+  let { r, v } = at;
+  while (t < end - 1e-6) {
+    // Out of the air again: the rest of the way is a plain orbit, and may dip in once more.
+    if (len(r) >= top) return coast(b, new Orbit(b.mu, r, v, t), t, end, slow);
+    const dt = Math.min(1, end - t);
+    const r2 = addS(r, v, dt / 2);
+    const v2 = addS(v, pull(b, r, v, slow), dt / 2);
+    r = addS(r, v2, dt);
+    v = addS(v, pull(b, r2, v2, slow), dt);
+    t += dt;
+  }
+  return { r, v };
+}
+
 /** Without air the path itself leads to the ground, or into a hill on the way. */
 function fallBare(b: Body, at: StateVec, t: number, way?: Trace): Spot | null {
   const o = new Orbit(b.mu, at.r, at.v, t);
@@ -184,6 +208,8 @@ export interface Landing extends Spot {
   way: Trace;
   /** `now`: nothing else is planned. `burn`: once the planned burns are done. `late`: before they are. */
   when: 'now' | 'burn' | 'late';
+  /** a burn starts inside the air on the way, where the ship's own attitude decides how much the air takes off: this can be tens of km out */
+  rough?: boolean;
 }
 
 /** Where the path the player is looking at ends, if it ends on the ground. */
@@ -239,7 +265,8 @@ export function lookAhead(s: Sim, max = 7): Ahead {
   const use = (r: ReturnType<typeof burnOff>): void => { const p = r.left[0] ?? phases.at(-1); if (p) v = spent(s.ship, p.row); ({ state, t, left: phases } = r); };
   const n = nodes[0];
   if (n?.rem && (s.thrusting() || s.nodeStart(n) <= t + 0.5)) {
-    if (engines) {
+    if (s.missed(n)) lost = 1;
+    else if (engines) {
       const r = burnOff(b, state, t, n.rem, phases, whole);
       burn = r.way;
       if (r.hit) return { patches: [], burn, after: -1, spot: { ...r.hit, body: b, leg: -1, way: r.way, when: 'late' } };
@@ -252,12 +279,14 @@ export function lookAhead(s: Sim, max = 7): Ahead {
   const plan = predict(state, b.id, t, nodes, max, i);
   const none: Ahead = { patches: plan, burn, after: -1, spot: null };
   let after = -1;
+  let rough = false;
   for (let path = plan; ; path = predict(state, b.id, t, nodes, max, i)) {
     const next = nodes[i];
     const ahead = !!next && next.t >= t;
     const k = path.findIndex((p) => p.end === 'maneuver');
     const spot = landingSpot(v, k < 0 ? path : path.slice(0, k + 1), ahead ? 'late' : i > lost ? 'burn' : 'now');
     if (spot) {
+      spot.rough = rough;
       if (path === plan) return { patches: plan.slice(0, spot.leg + 1), burn, after, spot };
       const head = plan.slice(0, after + 1);
       return { patches: [...head, ...path.slice(0, spot.leg + 1)], burn, after, spot: { ...spot, leg: head.length + spot.leg } };
@@ -272,9 +301,11 @@ export function lookAhead(s: Sim, max = 7): Ahead {
     if (engines) {
       const long = burnTime(phases, len(dv));
       const go = Math.max(leg.t0, next.t - (Number.isNaN(long) ? 0 : long / 2));
-      const r = burnOff(b, leg.orbit.stateAt(go), go, dv, phases, whole);
+      const from = coast(b, leg.orbit, leg.t0, go, whole);
+      if (len(sub(from.r, leg.orbit.stateAt(go).r)) > 1000) rough = true;
+      const r = burnOff(b, from, go, dv, phases, whole);
       burn = r.way;
-      if (r.hit) return { patches: plan.slice(0, after + 1), burn, after, spot: { ...r.hit, body: b, leg: -1, way: r.way, when: 'late' } };
+      if (r.hit) return { patches: plan.slice(0, after + 1), burn, after, spot: { ...r.hit, rough, body: b, leg: -1, way: r.way, when: 'late' } };
       use(r);
     } else {
       const at = leg.orbit.stateAt(next.t);

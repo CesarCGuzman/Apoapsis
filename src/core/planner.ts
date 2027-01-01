@@ -181,6 +181,8 @@ export function planMoon(s: Sim, to: BodyId): Plan {
   // Already on the way: a small correction is all it takes.
   const now = predict(s.state(), s.ship.body, s.time, [], 4);
   if (now.some((p, i) => i > 0 && p.body === to)) {
+    // A burn made while crossing over would be flown along the axes of the wrong world.
+    if (now[0].t1 - s.time < 300) return { why: `Too close to ${m.name} to correct now. Once its pull takes over, press Stay here` };
     const lead = Math.min(120, (now[0].t1 - s.time) * 0.2);
     const r = refine(blank(s.time + lead), missed(s, to, want), { pro: 4, rad: 4, nrm: 4 }, 300);
     return nodeSize(r.n) < 0.1 ? { why: `The path already passes ${m.name} at a good height` } : { nodes: [r.n], say: `A small correction for a safe pass over ${m.name}.` };
@@ -227,9 +229,15 @@ export function planCircle(s: Sim): Plan {
   const open = e >= 1 || (Number.isFinite(s.body.soi) && ra > s.body.soi);
   let t: number;
   if (open) {
-    if (rp < floorOf(s.body)) return { why: 'The low point is too low. Raise it first' };
     t = o.nextPe(s.time);
     if (!(t > s.time)) return { why: 'The low point is already behind you' };
+    if (rp < floorOf(s.body)) {
+      // Lift the pass clear of the ground first: cheap while the ship is still far out.
+      if (t - s.time < 600) return { why: 'The low point is too low. Raise it first' };
+      const want = floorOf(s.body) + 5000;
+      const r = refine(blank(s.time + 60), (n) => Math.abs(predict(s.state(), s.ship.body, s.time, [n], 2).at(-1)!.orbit.el.rp - want) + nodeSize(n) * 0.5, { pro: 4, rad: 4, nrm: 4 }, 300);
+      return r.c < 3000 ? { nodes: [r.n], say: 'This burn lifts the low point clear of the ground. Press Stay here again after it.' } : { why: 'The low point is too low. Raise it first' };
+    }
   } else if (rp < floorOf(s.body)) {
     if (ra < floorOf(s.body)) return { why: 'The path is too low for an orbit' };
     t = o.nextAp(s.time);

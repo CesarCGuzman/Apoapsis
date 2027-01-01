@@ -9,7 +9,7 @@ import { h } from './dom';
 export const shipFacts = (n: ShipNote): string =>
   [n.bolt ? n.where.replace('Standing', 'On foot') : n.where, n.crew ? `${n.crew} ${n.crew === 1 ? 'Bolt' : 'Bolts'} aboard` : '', n.cap ? `propellant ${Math.round((n.fuel / n.cap) * 100)}%` : ''].filter(Boolean).join(' · ');
 
-export function showShips(app: App, world: World, act: { fly(id: number): void; scrap(id: number): void; /** the odd job that would end with it */ ends(id: number): string }): void {
+export function showShips(app: App, world: World, act: { fly(id: number): void; scrap(id: number): void; /** the odd jobs that would end with it */ ends(id: number): string[] }): void {
   let card: Dialog;
   const rows = world.ships.filter((v) => !isFlag(v)).map((v) => {
     const n = shipNote(v);
@@ -18,7 +18,7 @@ export function showShips(app: App, world: World, act: { fly(id: number): void; 
       h('button', { class: 'small', onclick: () => {
         card.close(false);
         app.dialog({
-          title: n.bolt ? `Bring ${n.name} home?` : `Scrap ${n.name}?`, body: [n.bolt ? `${n.name} is picked up safely, and whatever they were doing out there ends.` : n.crew ? 'Its crew is picked up safely, but the ship is gone for good and nothing is paid for it.' : 'The ship is gone for good and nothing is paid for it.', ...(act.ends(n.id) ? [`The odd job ${act.ends(n.id)} ends unpaid.`] : [])],
+          title: n.bolt ? `Bring ${n.name} home?` : `Scrap ${n.name}?`, body: [n.bolt ? `${n.name} is picked up safely, and whatever they were doing out there ends.` : n.crew ? 'Its crew is picked up safely, but the ship is gone for good and nothing is paid for it.' : 'The ship is gone for good and nothing is paid for it.', ...act.ends(n.id).map((j) => `The odd job ${j} ends unpaid.`)],
           choices: [{ label: n.bolt ? 'Leave them there' : 'Keep it', primary: true, run: () => showShips(app, world, act) }, { label: n.bolt ? 'Pick up' : 'Scrap it', danger: !n.bolt, run: () => act.scrap(n.id) }],
         });
       } }, n.bolt ? 'Pick up' : 'Scrap'));

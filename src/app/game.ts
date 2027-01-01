@@ -216,27 +216,30 @@ export class Game {
     if (!sim) { this.app.toasts.say('That ship cannot be flown', 'bad'); return; }
     this.fly(sim, sim.flight, id);
   }
-  /** The job that cannot be finished any more once this ship is gone. A rescue goes on for as long as the Bolt is out there, with or without the pod. */
-  private endedBy(id: number): Contract | undefined {
-    const out = (who: string): boolean => this.world().ships.some((v) => v.id !== id && (isBolt(v) ? v.name === who : crewList(v.parts).includes(who)));
-    return this.mode === 'missions' ? this.career.jobs.find((j) => j.taken && (j.kind === 'rescue' ? !out(j.who) : j.ship === id)) : undefined;
+  /** The jobs that cannot be finished any more once this ship is gone. A rescue goes on for as long as the Bolt is out there, with or without the pod. */
+  private endedBy(id: number): Contract[] {
+    const ships = this.world().ships;
+    const gone = ships.find((v) => v.id === id);
+    if (this.mode !== 'missions' || !gone) return [];
+    const has = (v: World['ships'][number], who: string): boolean => (isBolt(v) ? v.name === who : crewList(v.parts).includes(who));
+    return this.career.jobs.filter((j) => j.taken && (j.kind === 'rescue' ? has(gone, j.who) && !ships.some((v) => v !== gone && has(v, j.who)) : j.ship === id));
   }
   ships(): void {
     showShips(this.app, this.world(), {
       fly: (id) => this.board(id),
-      ends: (id) => { const j = this.endedBy(id); return j ? jobTitle(j) : ''; },
+      ends: (id) => this.endedBy(id).map(jobTitle),
       scrap: (id) => {
         const w = this.world();
         const lost = this.endedBy(id);
         store.set(`world.${this.mode}`, { ...w, ships: w.ships.filter((v) => v.id !== id) });
-        if (lost) {
-          this.career.jobs = this.career.jobs.filter((j) => j !== lost);
+        if (lost.length) {
+          this.career.jobs = this.career.jobs.filter((j) => !lost.includes(j));
           if (this.career.before) this.career.before.jobs = structuredClone(this.career.jobs);
           fillJobs(this.career);
           this.saveCareer();
         }
         this.hangar(this.mode);
-        if (lost) this.app.toasts.say(`${jobTitle(lost)} is off the board: it cannot be finished any more.`, 'bad', 7000);
+        for (const j of lost) this.app.toasts.say(`${jobTitle(j)} is off the board: it cannot be finished any more.`, 'bad', 7000);
       },
     });
   }
